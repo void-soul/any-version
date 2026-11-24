@@ -39,9 +39,8 @@ function kindLabelKey(kind: SessionKind): string {
   }
 }
 
-// 字号按 App.css 的语义：按钮默认 caption(11px)，输入框 body(12px)，不再压到 tiny(10px)
-const btn = "inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-caption border border-white/10 bg-black/30 text-slate-200 hover:bg-white/10 disabled:opacity-40";
-const field = "w-full rounded border border-white/10 bg-black/30 px-2 py-1.5 text-body text-slate-100 outline-none focus:border-sky-500/60";
+const btn = "inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-tiny border border-white/10 bg-black/30 text-slate-200 hover:bg-white/10 disabled:opacity-40";
+const field = "w-full rounded border border-white/10 bg-black/30 px-2 py-1.5 text-tiny text-slate-100 outline-none focus:border-sky-500/60";
 
 export default function RdpPanel() {
   const { t } = useTranslation();
@@ -70,8 +69,8 @@ export default function RdpPanel() {
   const [passwordDraft, setPasswordDraft] = useState("");
   const [passphraseDraft, setPassphraseDraft] = useState("");
   const [tabs, setTabs] = useState<TabsState>({ tabs: [], activeId: null, splitId: null });
-  /** 连接管理页：会话与列表不再互斥切换，管理页只是覆盖层 */
-  const [manageVisible, setManageVisible] = useState(false);
+  /** 首次进入默认展示连接管理；打开会话后切换到工作区。 */
+  const [manageVisible, setManageVisible] = useState(true);
   /** 同一主机多开终端时给 tab id 加序号，避免与已有会话冲突 */
   const sessionSeq = useRef(0);
   /** 空文件夹清单（连接为空的文件夹只能靠它存在）。 */
@@ -282,6 +281,11 @@ export default function RdpPanel() {
     setManageVisible(false);
   };
 
+  const connect = (conn: RdpConnection) => {
+    if (conn.kind === "ssh") openSession(conn, "terminal");
+    else void launch(conn.id);
+  };
+
   const hasTabs = tabs.tabs.length > 0;
   const activeTab = tabs.tabs.find((tab) => tab.id === tabs.activeId) ?? null;
   const activeConnection = activeTab
@@ -315,7 +319,7 @@ export default function RdpPanel() {
       {showTrusted && <TrustedHostsDialog onClose={() => setShowTrusted(false)} />}
       {showTerminalSettings && <TerminalSettingsDialog onClose={() => setShowTerminalSettings(false)} />}
 
-      {toast && <div className="rounded border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-caption text-amber-200">{toast}</div>}
+      {toast && <div className="rounded border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-tiny text-amber-200">{toast}</div>}
 
       <ConnectionTree
         connections={list}
@@ -326,6 +330,10 @@ export default function RdpPanel() {
         onRenameFolder={(from, to) => void renameFolder(from, to)}
         onDeleteFolder={(path) => void deleteFolder(path)}
         onCreateFolder={(path) => void createFolder(path)}
+        onActivateConnection={(id) => {
+          const conn = list.find((item) => item.id === id);
+          if (conn) connect(conn);
+        }}
         renderActions={(c) => {
           const conn = list.find((item) => item.id === c.id);
           if (!conn) return null;
@@ -353,25 +361,25 @@ export default function RdpPanel() {
         <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/70 p-4">
           <div className="w-[440px] max-w-full rounded border border-white/10 bg-slate-900 p-4 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-title font-semibold">{editing.id ? t("rdp.edit") : t("rdp.add")}</h3>
+              <h3 className="text-caption font-semibold">{editing.id ? t("rdp.edit") : t("rdp.add")}</h3>
               <button className={btn} onClick={() => setEditing(null)}><X className="h-3.5 w-3.5" /></button>
             </div>
             <div className="space-y-2">
-              <label className="block text-caption text-slate-400">{t("rdp.kind")}
+              <label className="block text-tiny text-slate-400">{t("rdp.kind")}
                 <select className={field} value={editing.kind} onChange={(e) => changeKind(e.target.value)}>
                   <option value="rdp">{t("rdp.kindRdp")}</option>
                   <option value="ssh">{t("rdp.kindSsh")}</option>
                 </select>
               </label>
-              <label className="block text-caption text-slate-400">{t("rdp.name")}<input className={field} value={editing.name} onChange={(e) => patch("name", e.target.value)} /></label>
+              <label className="block text-tiny text-slate-400">{t("rdp.name")}<input className={field} value={editing.name} onChange={(e) => patch("name", e.target.value)} /></label>
               <div className="grid grid-cols-[1fr_90px] gap-2">
-                <label className="block text-caption text-slate-400">{t("rdp.host")}<input className={field} value={editing.host} onChange={(e) => patch("host", e.target.value)} /></label>
-                <label className="block text-caption text-slate-400">{t("rdp.port")}<input className={field} type="number" value={editing.port} onChange={(e) => patch("port", Number(e.target.value))} /></label>
+                <label className="block text-tiny text-slate-400">{t("rdp.host")}<input className={field} value={editing.host} onChange={(e) => patch("host", e.target.value)} /></label>
+                <label className="block text-tiny text-slate-400">{t("rdp.port")}<input className={field} type="number" value={editing.port} onChange={(e) => patch("port", Number(e.target.value))} /></label>
               </div>
-              <label className="block text-caption text-slate-400">{t("rdp.username")}<input className={field} value={editing.username} onChange={(e) => patch("username", e.target.value)} /></label>
+              <label className="block text-tiny text-slate-400">{t("rdp.username")}<input className={field} value={editing.username} onChange={(e) => patch("username", e.target.value)} /></label>
               {editing.kind === "ssh" && (
                 <>
-                  <label className="block text-caption text-slate-400">{t("rdp.authType")}
+                  <label className="block text-tiny text-slate-400">{t("rdp.authType")}
                     <select className={field} value={editing.authType} onChange={(e) => patch("authType", e.target.value)}>
                       <option value="password">{t("rdp.authPassword")}</option>
                       <option value="key">{t("rdp.authKey")}</option>
@@ -379,7 +387,7 @@ export default function RdpPanel() {
                   </label>
                   {editing.authType === "key" && (
                     <>
-                      <label className="block text-caption text-slate-400">{t("rdp.keyPath")}
+                      <label className="block text-tiny text-slate-400">{t("rdp.keyPath")}
                         <div className="flex gap-1">
                           <input className={field} value={editing.privateKeyPath} onChange={(e) => patch("privateKeyPath", e.target.value)} placeholder="id_ed25519 / id_rsa" />
                           <button className={btn} title={t("rdp.pickKeyFile")} onClick={() => void pickKeyPath()}><FolderOpen className="h-3.5 w-3.5" /></button>
@@ -392,7 +400,7 @@ export default function RdpPanel() {
                           </select>
                         )}
                       </label>
-                      <label className="block text-caption text-slate-400">{t("rdp.keyPassphrase")}
+                      <label className="block text-tiny text-slate-400">{t("rdp.keyPassphrase")}
                         <input className={field} type="password" autoComplete="new-password" value={passphraseDraft} onChange={(e) => setPassphraseDraft(e.target.value)} />
                       </label>
                     </>
@@ -401,8 +409,8 @@ export default function RdpPanel() {
               )}
               {editing.kind === "rdp" && (
                 <>
-                  <label className="block text-caption text-slate-400">{t("rdp.domain")}<input className={field} value={editing.domain} onChange={(e) => patch("domain", e.target.value)} /></label>
-                  <label className="flex items-center gap-2 text-caption text-slate-300">
+                  <label className="block text-tiny text-slate-400">{t("rdp.domain")}<input className={field} value={editing.domain} onChange={(e) => patch("domain", e.target.value)} /></label>
+                  <label className="flex items-center gap-2 text-tiny text-slate-300">
                     <input
                       type="checkbox"
                       checked={editing.mapDrives}
@@ -410,7 +418,7 @@ export default function RdpPanel() {
                     />
                     {t("rdp.mapDrives")}
                   </label>
-                  <label className="flex items-center gap-2 text-caption text-slate-300">
+                  <label className="flex items-center gap-2 text-tiny text-slate-300">
                     <input
                       type="checkbox"
                       checked={editing.clipboard}
@@ -418,10 +426,10 @@ export default function RdpPanel() {
                     />
                     {t("rdp.clipboard")}
                   </label>
-                  <div className="text-tiny text-slate-500">{t("rdp.mapDrivesHint")}</div>
+                  <div className="text-micro text-slate-500">{t("rdp.mapDrivesHint")}</div>
                 </>
               )}
-              <label className="block text-caption text-slate-400">{t("rdp.password")}
+              <label className="block text-tiny text-slate-400">{t("rdp.password")}
                 <div className="flex gap-1">
                   <input className={field} type="password" autoComplete="new-password" placeholder={t("rdp.passwordPlaceholder")} value={passwordDraft} onChange={(e) => setPasswordDraft(e.target.value)} />
                   {editing.finalshellCipher && (
@@ -429,8 +437,8 @@ export default function RdpPanel() {
                   )}
                 </div>
               </label>
-              {editing.finalshellCipher && <div className="text-tiny text-amber-300">{t("rdp.fsCipherNote")}</div>}
-              <label className="block text-caption text-slate-400">{t("rdp.note")}<input className={field} value={editing.note} onChange={(e) => patch("note", e.target.value)} /></label>
+              {editing.finalshellCipher && <div className="text-micro text-amber-300">{t("rdp.fsCipherNote")}</div>}
+              <label className="block text-tiny text-slate-400">{t("rdp.note")}<input className={field} value={editing.note} onChange={(e) => patch("note", e.target.value)} /></label>
             </div>
             <div className="mt-4 flex justify-end gap-2">
               <button className={btn} onClick={() => setEditing(null)}>{t("rdp.cancel")}</button>
@@ -449,7 +457,7 @@ export default function RdpPanel() {
       {/* 这两个对话框必须在每个分支都渲染，否则在会话视图里点按钮只会改 state 而不出界面 */}
       {showTrusted && <TrustedHostsDialog onClose={() => setShowTrusted(false)} />}
       {showTerminalSettings && <TerminalSettingsDialog onClose={() => setShowTerminalSettings(false)} />}
-      {toast && <div className="mx-3 mt-2 rounded border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-caption text-amber-200">{toast}</div>}
+      {toast && <div className="mx-3 mt-2 rounded border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-tiny text-amber-200">{toast}</div>}
       <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2">
         <ConnectionSwitcher
           connections={list}
@@ -457,9 +465,7 @@ export default function RdpPanel() {
           onPick={(picked) => {
             // 切换器只依赖连接的最小字段；这里取回完整连接再开会话
             const conn = list.find((item) => item.id === picked.id);
-            if (!conn) return;
-            if (conn.kind === "ssh") openSession(conn, "terminal");
-            else void launch(conn.id);
+            if (conn) connect(conn);
           }}
           onManage={() => setManageVisible(true)}
         />
@@ -486,7 +492,7 @@ export default function RdpPanel() {
           />
         </div>
       ) : (
-        <div className="flex flex-1 items-center justify-center text-caption text-slate-500">{t("rdp.noSessions")}</div>
+        <div className="flex flex-1 items-center justify-center text-tiny text-slate-500">{t("rdp.noSessions")}</div>
       )}
     </div>
   );

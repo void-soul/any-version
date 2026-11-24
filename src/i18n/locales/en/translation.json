@@ -6635,6 +6635,7 @@
     "rename": "Rename folder",
     "remove": "Delete folder",
     "removeConfirm": "Delete folder '{{name}}'? Its connections move one level up and are not deleted.",
+    "rootDropHint": "Drag here to move to the root",
     "hint": "Drag a connection or folder here to file it"
   }
 }
