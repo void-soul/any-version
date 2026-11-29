@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { FolderPlus, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 
+import { theamedPrompt } from "../shared/ThemedAlert";
 import { reportInvokeError } from "../../utils/invokeOrReport";
 
 interface SnippetItem {
@@ -71,7 +72,10 @@ export function SshSnippetPanel({ onRun }: { onRun: (command: string) => void })
   const active = data.folders.find((folder) => folder.id === activeId) ?? data.folders[0];
 
   const addFolder = async () => {
-    const name = window.prompt(t("snippets.folderName"));
+    const name = await theamedPrompt(t("snippets.folderName"), {
+      title: t("snippets.newFolder"),
+      confirmText: t("common.create"),
+    });
     if (!name?.trim()) return;
     const folder: SnippetFolder = { id: crypto.randomUUID(), name: name.trim(), items: [] };
     const next = { ...data, folders: [...data.folders, folder] };
@@ -80,7 +84,11 @@ export function SshSnippetPanel({ onRun }: { onRun: (command: string) => void })
   };
 
   const renameFolder = async (folder: SnippetFolder) => {
-    const name = window.prompt(t("snippets.folderName"), folder.name);
+    const name = await theamedPrompt(t("snippets.folderName"), {
+      title: t("snippets.edit"),
+      initial: folder.name,
+      confirmText: t("snippets.save"),
+    });
     if (!name?.trim()) return;
     await persist({
       ...data,
