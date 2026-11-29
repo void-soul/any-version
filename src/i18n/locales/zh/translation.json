@@ -4866,7 +4866,7 @@
     "npxBadgeTitle": "npx 模式：通过 npm 包直接安装/启动，免 git clone 与编译",
     "pipBadgeTitle": "pip 模式：直接从 PyPI 安装（pip install），免 git clone",
     "autoStart": "随应用启动",
-    "autoStartTitle": "kira 启动后自动拉起该服务（需已安装）",
+    "autoStartTitle": "Kira 启动后自动拉起该服务（需已安装）",
     "logsToggleOpen": "收起日志",
     "logsToggleClosed": "查看日志",
     "logLines": "({{count}} 行)",
