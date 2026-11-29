@@ -161,27 +161,33 @@ export default function FavoritesPanel() {
 
   const refresh = useCallback(async () => {
     const epoch = ++listEpoch.current;
-    const [list, overview, creds, deleted] = await Promise.all([
-      invoke<FavoriteRow[]>("fav_list", {
-        source,
-        categoryId: categoryId ?? undefined,
-        status: null,
-        keyword: keyword.trim() || null,
-        sort: "favorited",
-        favoritedSince: sinceToLocalString(since),
-        starredOnly: starredOnly || null,
-        limit: 0,
-      }),
+    void Promise.allSettled([
       invoke<FavoriteStats>("fav_stats"),
       invoke<CredentialStatus[]>("fav_credential_status"),
       invoke<FavoriteDeletedRow[]>("fav_list_deleted"),
-    ]);
+    ]).then(([overview, creds, deleted]) => {
+      if (epoch !== listEpoch.current) return;
+      if (overview.status === "fulfilled") setStats(overview.value);
+      else toast(String(overview.reason), "err");
+      if (creds.status === "fulfilled") setCredStatus(creds.value);
+      else toast(String(creds.reason), "err");
+      if (deleted.status === "fulfilled") setDeletedRows(deleted.value ?? []);
+      else toast(String(deleted.reason), "err");
+    });
+    const list = await invoke<FavoriteRow[]>("fav_list", {
+      source,
+      categoryId: categoryId ?? undefined,
+      status: null,
+      keyword: keyword.trim() || null,
+      sort: "favorited",
+      favoritedSince: sinceToLocalString(since),
+      starredOnly: starredOnly || null,
+      limit: 0,
+    });
     if (epoch !== listEpoch.current) return;
     setItems(list);
-    setStats(overview);
-    setCredStatus(creds);
-    setDeletedRows(deleted ?? []);
-  }, [source, categoryId, keyword, since, starredOnly]);
+    vlist.scrollToTop();
+  }, [source, categoryId, keyword, since, starredOnly, vlist.scrollToTop]);
 
 
   /** 星标开关：乐观更新（先改 UI 再发请求），失败时回滚并提示。
@@ -608,7 +614,7 @@ export default function FavoritesPanel() {
         <div
           ref={vlist.scrollRef}
           onScroll={vlist.onScroll}
-          className="flex-1 overflow-y-auto glass-panel relative"
+          className="flex-1 min-w-0 overflow-y-auto glass-panel relative"
         >
           {items.length === 0 && (
             <VexEmptyState
@@ -796,23 +802,23 @@ export default function FavoritesPanel() {
             );
           })}
           </div>
-
-          {/* AI 检索助手：常驻右栏（原先是全屏弹窗，一开就挡住列表）。
-              与条目列表同屏，边看结果边翻收藏；宽度可拖、可关，状态持久化。 */}
-          {aiOpen && (
-            <>
-              <div
-                role="separator"
-                aria-orientation="vertical"
-                aria-label={t("favorites.resizeAiTip")}
-                title={t("favorites.resizeAiTip")}
-                onMouseDown={startAiResize}
-                className="w-2 shrink-0 cursor-col-resize rounded transition-colors hover:bg-[var(--module-accent-soft)]"
-              />
-              {renderAiAssistant()}
-            </>
-          )}
         </div>
+
+        {/* AI 检索助手：常驻右栏（原先是全屏弹窗，一开就挡住列表）。
+          与条目列表同屏，边看结果边翻收藏；宽度可拖、可关，状态持久化。 */}
+        {aiOpen && (
+          <>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t("favorites.resizeAiTip")}
+              title={t("favorites.resizeAiTip")}
+              onMouseDown={startAiResize}
+              className="w-2 shrink-0 cursor-col-resize rounded transition-colors hover:bg-[var(--module-accent-soft)]"
+            />
+            {renderAiAssistant()}
+          </>
+        )}
       </div>
 
       <FavoriteLibrarySummary

@@ -92,6 +92,7 @@ export interface UseVirtualListResult<T> {
   visible: { item: T; index: number; key: string }[];
   /** 行元素的 ref（交给渲染函数挂到行根节点上，用于量高度） */
   measureRef: (key: string) => (el: HTMLElement | null) => void;
+  scrollToTop: () => void;
 }
 
 export function useVirtualList<T>({
@@ -154,6 +155,14 @@ export function useVirtualList<T>({
     [],
   );
 
+  const scrollToTop = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    setScrollTop(0);
+    setViewport(el.clientHeight);
+  }, []);
+
   // 每次渲染后校正可见行的高度：展开正文 / 标签换行 / 内容异步到达都会改变行高，
   // 不校正的话滚动条长度与实际内容不一致（滚到底会跳）。
   useEffect(() => {
@@ -185,5 +194,6 @@ export function useVirtualList<T>({
     offsets,
     visible,
     measureRef,
+    scrollToTop,
   };
 }
