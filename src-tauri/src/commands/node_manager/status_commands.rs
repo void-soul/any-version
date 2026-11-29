@@ -374,10 +374,8 @@ pub(super) fn status_for(def: &NodeProjectDef) -> NodeProjectStatus {
         } else {
             status = "port_conflict".to_string();
             pid = Some(p);
-            // 借用 port.rs 的 tasklist 查询占用进程名，供前端明确展示
-            conflict_process =
-                crate::commands::port::find_port_owner(&def.default_port.to_string())
-                    .map(|o| o.process_name);
+            // 补充占用进程名，供前端明确展示
+            conflict_process = crate::commands::utils::process_name_by_pid(p);
         }
     } else if let Some(p) = recorded_pid(&def.id) {
         // 进程被本应用 spawn 但端口未监听（启动慢/异常）

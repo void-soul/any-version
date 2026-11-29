@@ -188,7 +188,7 @@ pub(super) fn docker_status_for(def: &NodeProjectDef) -> NodeProjectStatus {
     let owner = crate::commands::utils::port_owner_pid(port);
     let status = crate::commands::docker::compose_state(containers, owner.is_some());
     let conflict_process = if status == "port_conflict" {
-        crate::commands::port::find_port_owner(&port.to_string()).map(|o| o.process_name)
+        owner.and_then(crate::commands::utils::process_name_by_pid)
     } else {
         None
     };

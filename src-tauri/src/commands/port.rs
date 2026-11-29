@@ -1,7 +1,4 @@
-use serde::{Serialize, Deserialize};
-
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
+use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct PortOwner {
@@ -102,7 +99,12 @@ fn parse_excluded_ranges(text: &str) -> Vec<ExcludedPortRange> {
         } else {
             new_format // 新格式无标记行 = 动态保留；旧格式无标记行 = 静态排除
         };
-        ranges.push(ExcludedPortRange { start, end, managed, label });
+        ranges.push(ExcludedPortRange {
+            start,
+            end,
+            managed,
+            label,
+        });
     }
     ranges.sort_by_key(|r| r.start);
     ranges
@@ -127,7 +129,7 @@ fn get_excluded_port_ranges() -> Vec<ExcludedPortRange> {
 fn is_port_reserved(port: i32, ranges: &[ExcludedPortRange]) -> bool {
     for r in ranges {
         if port >= r.start && port <= r.end {
-            return true
+            return true;
         }
     }
     false
@@ -136,7 +138,9 @@ fn is_port_reserved(port: i32, ranges: &[ExcludedPortRange]) -> bool {
 /// 端口是否已被**静态排除段**（管理员手工添加、持久生效的那种）覆盖。
 /// 动态保留段不算 —— 它随时可能消失，不能当作「已禁止被预留」的凭据。
 fn is_port_statically_excluded(port: i32, ranges: &[ExcludedPortRange]) -> bool {
-    ranges.iter().any(|r| !r.managed && port >= r.start && port <= r.end)
+    ranges
+        .iter()
+        .any(|r| !r.managed && port >= r.start && port <= r.end)
 }
 
 /// 覆盖该端口的**系统动态保留段**（Hyper-V / WSL / 容器网络抢的那批）。
@@ -147,157 +151,66 @@ fn find_dynamic_range(port: i32, ranges: &[ExcludedPortRange]) -> Option<&Exclud
         .find(|r| r.managed && port >= r.start && port <= r.end)
 }
 
-pub(crate) fn find_port_owner(port_str: &str) -> Option<PortOwner> {
-    eprintln!("[port] ====== find_port_owner port_str=\"{}\" ======", port_str);
-
-    // Use cmd /c wrapper for reliable execution from GUI subsystem
-    // Pass command after /c as single string (standard cmd /c behavior)
-    // NOTE: do NOT use `-p tcp` — it drops IPv6 (TCPv6) entries, so a port
-    // bound only to [::1] would be missed. `netstat -ano` includes both
-    // TCP and TCPv6; our parser accepts any line starting with "TCP".
-    let output = match super::hidden_cmd::hidden_cmd("cmd")
-        .args(&["/c", "chcp 65001 >nul & netstat -ano"])
-        .output()
-    {
-        Ok(out) => {
-            eprintln!(
-                "[port] netstat exit_code={:?} stdout_len={} stderr_len={}",
-                out.status.code(),
-                out.stdout.len(),
-                out.stderr.len()
-            );
-            if !out.status.success() {
-                eprintln!("[port] netstat stderr: {}", String::from_utf8_lossy(&out.stderr));
-            }
-            // Log first 500 chars of stdout
-            let stdout_preview = String::from_utf8_lossy(&out.stdout);
-            let preview = if stdout_preview.len() > 500 { &stdout_preview[..500] } else { &stdout_preview };
-            eprintln!("[port] netstat stdout preview (first 500):\n{}", preview);
-            // Count matching lines
-            let port_keyword = format!(":{}", port_str);
-            let matching_lines: Vec<&str> = stdout_preview.lines()
-                .filter(|l| l.contains(&port_keyword))
-                .collect();
-            eprintln!("[port] lines containing \":{}\": {} total", port_str, matching_lines.len());
-            for (i, l) in matching_lines.iter().enumerate().take(10) {
-                eprintln!("[port]   match[{}]: {}", i, l);
-            }
-            out
-        }
-        Err(e) => {
-            eprintln!("[port] netstat 启动失败: {}", e);
-            return None;
-        }
-    };
-
-    let text = String::from_utf8_lossy(&output.stdout);
-    let mut pid = String::new();
-    let mut lines_scanned = 0usize;
-    let mut tcp_lines = 0usize;
-    let mut lines_skipped_short = 0usize;
-
-    for line in text.lines() {
-        lines_scanned += 1;
-        let line_trimmed = line.trim();
-        if line_trimmed.is_empty() || !line_trimmed.to_uppercase().starts_with("TCP") {
-            continue;
-        }
-        tcp_lines += 1;
-        let fields: Vec<&str> = line_trimmed.split_whitespace().collect();
-        if fields.len() < 5 {
-            lines_skipped_short += 1;
-            eprintln!("[port] SKIP (fields<5) line: {}", line_trimmed);
-            continue;
-        }
-        let local_addr = fields[1];
-        let state = fields[3];
-        let row_pid = fields[4];
-
-        let mut row_port = "";
-        if local_addr.contains(']') {
-            let parts: Vec<&str> = local_addr.split("]:").collect();
-            if parts.len() == 2 {
-                row_port = parts[1];
-            }
-        } else {
-            let parts: Vec<&str> = local_addr.split(':').collect();
-            if !parts.is_empty() {
-                row_port = parts[parts.len() - 1];
-            }
-        }
-
-        // Log every port we're checking that matches the target number
-        if row_port == port_str {
-            eprintln!(
-                "[port] CANDIDATE local={} state={} pid={} row_port={} MATCH_STATE={}",
-                local_addr, state, row_pid, row_port,
-                state == "LISTENING"
-            );
-        }
-
-        if row_port == port_str && state == "LISTENING" {
-            pid = row_pid.to_string();
-            eprintln!("[port] FOUND LISTENING: port={} pid={}", port_str, pid);
-            break;
-        }
+fn parse_port(port_str: &str) -> Result<u16, String> {
+    let port = port_str
+        .parse::<u16>()
+        .map_err(|_| "端口号无效".to_string())?;
+    if port == 0 {
+        return Err("端口号必须在 1..65535 之间".to_string());
     }
+    Ok(port)
+}
 
-    eprintln!(
-        "[port] scan summary: total_lines={} tcp_lines={} skipped_short={} pid_found=\"{}\"",
-        lines_scanned, tcp_lines, lines_skipped_short, pid
+#[cfg(windows)]
+fn find_port_owner_pid(port: u16) -> Result<Option<u32>, String> {
+    if let Some(pid) = super::utils::port_owner_pid(port) {
+        return Ok(Some(pid));
+    }
+    // GetExtendedTcpTable 只覆盖 listen/connect 等状态，看不到仍被进程持有的 Bound 端口。
+    let script = format!(
+        "Get-NetTCPConnection -LocalPort {} -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique",
+        port
     );
-
-    if pid.is_empty() {
-        eprintln!("[port] NO LISTENING PID found, returning None");
-        return None;
-    }
-
-    // tasklist to find process name (via cmd /c wrapper)
-    // Use raw_arg so Rust does NOT auto-add outer quotes around the command.
-    // `cmd /c "tasklist /fi \"pid eq X\" ..."` (auto-quoted) breaks tasklist's
-    // filter parser; we need `cmd /c tasklist /fi "pid eq X" /fo csv /nh`.
-    let tasklist_cmd = format!("chcp 65001 >nul & tasklist /fi \"pid eq {}\" /fo csv /nh", pid);
-    let task_output = match super::hidden_cmd::hidden_cmd("cmd")
-        .raw_arg("/c")
-        .raw_arg(&tasklist_cmd)
+    let output = super::hidden_cmd::hidden_cmd("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .output()
-    {
-        Ok(out) => {
-            eprintln!(
-                "[port] tasklist PID={}: exit={:?} stdout_len={}",
-                pid, out.status.code(), out.stdout.len()
-            );
-            let stdout_preview = String::from_utf8_lossy(&out.stdout);
-            eprintln!("[port] tasklist stdout: {}", stdout_preview.trim());
-            out
-        }
-        Err(e) => {
-            eprintln!("[port] tasklist 启动失败 (PID={}): {}", pid, e);
-            return Some(PortOwner {
-                port: port_str.to_string(),
-                pid: pid.clone(),
-                process_name: "Unknown".to_string(),
-                self_owned: is_self_pid(&pid),
-            });
-        }
-    };
-
-    let task_text = String::from_utf8_lossy(&task_output.stdout).trim().to_string();
-    let mut process_name = "Unknown".to_string();
-    if !task_text.is_empty() {
-        let parts: Vec<&str> = task_text.split(',').collect();
-        if !parts.is_empty() {
-            process_name = parts[0].trim_matches('"').to_string();
+        .map_err(|e| format!("查询端口 {} 的 Bound 状态失败: {}", port, e))?;
+    if !output.status.success() {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if !stdout.trim().is_empty() || !stderr.trim().is_empty() {
+            let detail = format!("{}{}", stdout.trim(), stderr.trim());
+            return Err(format!(
+                "查询端口 {} 的 Bound 状态失败: {}",
+                port,
+                detail.chars().take(300).collect::<String>()
+            ));
         }
     }
-    eprintln!("[port] RESULT port={} pid={} process={}", port_str, pid, process_name);
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.trim().parse::<u32>().ok())
+        .find(|pid| *pid != 0))
+}
 
-    Some(PortOwner {
-        port: port_str.to_string(),
-        self_owned: is_self_pid(&pid),
-        pid,
+#[cfg(not(windows))]
+fn find_port_owner_pid(port: u16) -> Result<Option<u32>, String> {
+    Ok(super::utils::port_owner_pid(port))
+}
+
+fn find_port_owner(port: u16) -> Result<Option<PortOwner>, String> {
+    let Some(pid) = find_port_owner_pid(port)? else {
+        return Ok(None);
+    };
+    let pid_text = pid.to_string();
+    let process_name =
+        super::utils::process_name_by_pid(pid).unwrap_or_else(|| "Unknown".to_string());
+    Ok(Some(PortOwner {
+        port: port.to_string(),
+        self_owned: is_self_pid(&pid_text),
+        pid: pid_text,
         process_name,
-    })
+    }))
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -367,7 +280,12 @@ fn validate_range(start: i32, count: i32) -> Result<(), String> {
 /// 执行 `netsh int ipv4 <add|delete> excludedportrange`（**需要管理员权限**）。
 ///
 /// 失败时优先给出可操作提示：权限不足 → 提示以管理员身份运行；其余原样返回 netsh 输出。
-fn run_netsh_range(verb: &str, protocol: Option<&str>, start: i32, count: i32) -> Result<(), String> {
+fn run_netsh_range(
+    verb: &str,
+    protocol: Option<&str>,
+    start: i32,
+    count: i32,
+) -> Result<(), String> {
     let proto = normalize_protocol(protocol)?;
     validate_range(start, count)?;
 
@@ -410,7 +328,11 @@ pub fn add_reserved_ports(start: i32, count: i32, protocol: Option<String>) -> R
 /// 删除一段 Windows 保留端口。系统动态保留的段（列表里带 `*`）通常删不掉，
 /// 此时 netsh 会报错，错误原样返回给用户。需要管理员权限。
 #[tauri::command]
-pub fn delete_reserved_ports(start: i32, count: i32, protocol: Option<String>) -> Result<(), String> {
+pub fn delete_reserved_ports(
+    start: i32,
+    count: i32,
+    protocol: Option<String>,
+) -> Result<(), String> {
     run_netsh_range("delete", protocol.as_deref(), start, count)
 }
 
@@ -500,9 +422,7 @@ pub fn protect_port_from_reservation(
     validate_range(port, 1)?;
 
     if !super::env::is_admin() {
-        return Err(
-            "需要管理员权限：请以管理员身份运行 AnyVersion 后再禁止端口被预留".to_string(),
-        );
+        return Err("需要管理员权限：请以管理员身份运行 AnyVersion 后再禁止端口被预留".to_string());
     }
 
     // 已经有了静态排除段：重复操作只会得到 netsh 的「已存在」报错，直接幂等返回。
@@ -529,7 +449,11 @@ pub fn protect_port_from_reservation(
         let (ok, msg) = run_net_service("stop", "winnat");
         detail.push_str(&format!(
             "net stop winnat -> {}\n",
-            if msg.is_empty() { "(无输出)" } else { msg.as_str() }
+            if msg.is_empty() {
+                "(无输出)"
+            } else {
+                msg.as_str()
+            }
         ));
         if !ok && !is_winnat_already_stopped(&msg) {
             return Err(format!(
@@ -556,7 +480,11 @@ pub fn protect_port_from_reservation(
         }
         let attempt_res = run_netsh_range("add", Some(proto), port, 1);
         if let Err(e) = &attempt_res {
-            detail.push_str(&format!("netsh add excludedportrange(第{}次) -> {}\n", attempt + 1, e));
+            detail.push_str(&format!(
+                "netsh add excludedportrange(第{}次) -> {}\n",
+                attempt + 1,
+                e
+            ));
             add_err = Some(e.clone());
         }
         if is_port_statically_excluded(port, &get_excluded_port_ranges()) {
@@ -564,7 +492,11 @@ pub fn protect_port_from_reservation(
             detail.push_str(&format!(
                 "netsh add excludedportrange -> 回读确认已生效（第{}次，退出码{}）\n",
                 attempt + 1,
-                if attempt_res.is_ok() { "成功" } else { "报错但实际已写入" }
+                if attempt_res.is_ok() {
+                    "成功"
+                } else {
+                    "报错但实际已写入"
+                }
             ));
             break;
         }
@@ -575,7 +507,11 @@ pub fn protect_port_from_reservation(
         let (ok, msg) = run_net_service("start", "winnat");
         detail.push_str(&format!(
             "net start winnat -> {}\n",
-            if msg.is_empty() { "(无输出)" } else { msg.as_str() }
+            if msg.is_empty() {
+                "(无输出)"
+            } else {
+                msg.as_str()
+            }
         ));
         started = ok || is_winnat_already_running(&msg);
     }
@@ -615,9 +551,9 @@ pub fn protect_port_from_reservation(
 
 #[tauri::command]
 pub fn check_port_status(port_str: String) -> Result<PortStatus, String> {
-    let port = port_str.parse::<i32>().map_err(|_| "端口号无效".to_string())?;
+    let port = parse_port(&port_str)?;
     let mut status = PortStatus {
-        port,
+        port: i32::from(port),
         free: true,
         reserved: false,
         protected: false,
@@ -625,7 +561,7 @@ pub fn check_port_status(port_str: String) -> Result<PortStatus, String> {
         owner: None,
     };
 
-    if let Some(owner) = find_port_owner(&port_str) {
+    if let Some(owner) = find_port_owner(port)? {
         status.occupied = true;
         status.free = false;
         status.owner = Some(owner);
@@ -634,12 +570,12 @@ pub fn check_port_status(port_str: String) -> Result<PortStatus, String> {
     let ranges = get_excluded_port_ranges();
     // 「系统动态保留」才是真的绑不上；「管理员排除段」只是不会被动态分走，
     // 应用仍可显式 bind。两者必须分开报，否则禁止成功后会显示成「无法使用」。
-    if find_dynamic_range(port, &ranges).is_some() {
+    if find_dynamic_range(i32::from(port), &ranges).is_some() {
         status.reserved = true;
         if !status.occupied {
             status.free = false;
         }
-    } else if is_port_statically_excluded(port, &ranges) {
+    } else if is_port_statically_excluded(i32::from(port), &ranges) {
         status.protected = true;
     }
 
@@ -652,17 +588,24 @@ pub fn check_port_status(port_str: String) -> Result<PortStatus, String> {
 
 #[tauri::command]
 pub fn kill_port_owner(port_str: String) -> Result<String, String> {
-    let port = port_str.parse::<i32>().map_err(|_| "端口号无效".to_string())?;
+    let port = parse_port(&port_str)?;
     let ranges = get_excluded_port_ranges();
-    if is_port_reserved(port, &ranges) {
-        return Err(format!("端口 {} 位于 Windows 保留端口范围内，无法强行释放", port_str));
+    if is_port_reserved(i32::from(port), &ranges) {
+        return Err(format!(
+            "端口 {} 位于 Windows 保留端口范围内，无法强行释放",
+            port_str
+        ));
     }
 
-    let owner = find_port_owner(&port_str).ok_or_else(|| format!("未找到占用端口 {} 的进程", port_str))?;
+    let owner =
+        find_port_owner(port)?.ok_or_else(|| format!("未找到占用端口 {} 的进程", port_str))?;
     // 内置服务（HTTP / 聚合）监听的端口属于本进程，杀它等于自杀 —— 后端兜底拒绝，
     // 前端就算绕过 self_owned 判断也杀不掉自己。
     if owner.self_owned {
-        return Err(format!("端口 {} 的占用进程就是 Kira 自己，已拒绝终止", port_str));
+        return Err(format!(
+            "端口 {} 的占用进程就是 Kira 自己，已拒绝终止",
+            port_str
+        ));
     }
 
     // 先尝试普通权限杀死
@@ -673,7 +616,10 @@ pub fn kill_port_owner(port_str: String) -> Result<String, String> {
         .map_err(|e| e.to_string())?;
 
     if output.status.success() {
-        return Ok(format!("成功终止进程 {} (PID: {})", owner.process_name, owner.pid));
+        return Ok(format!(
+            "成功终止进程 {} (PID: {})",
+            owner.process_name, owner.pid
+        ));
     }
 
     // taskkill 失败，检查错误原因
@@ -681,8 +627,10 @@ pub fn kill_port_owner(port_str: String) -> Result<String, String> {
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
 
     // 检测是否是权限不足（拒绝访问）
-    let is_access_denied = stderr.contains("拒绝访问") || stdout.contains("拒绝访问")
-        || stderr.contains("Access is denied") || stdout.contains("Access is denied");
+    let is_access_denied = stderr.contains("拒绝访问")
+        || stdout.contains("拒绝访问")
+        || stderr.contains("Access is denied")
+        || stdout.contains("Access is denied");
 
     if is_access_denied {
         return Err(format!(
@@ -703,9 +651,77 @@ pub fn kill_port_owner(port_str: String) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        find_dynamic_range, is_port_statically_excluded, is_self_pid, normalize_protocol,
-        parse_excluded_ranges, validate_range,
+        find_dynamic_range, find_port_owner, is_port_statically_excluded, is_self_pid,
+        normalize_protocol, parse_excluded_ranges, parse_port, validate_range,
     };
+
+    #[test]
+    fn port_parser_normalizes_and_validates_range() {
+        assert_eq!(parse_port("5188").unwrap(), 5188);
+        assert_eq!(parse_port("05188").unwrap(), 5188);
+        assert!(parse_port("0").is_err());
+        assert!(parse_port("65536").is_err());
+        assert!(parse_port("not-a-port").is_err());
+    }
+
+    #[test]
+    fn detects_listening_socket_owner() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("loopback listener");
+        let port = listener.local_addr().unwrap().port();
+        let owner = find_port_owner(port)
+            .expect("port owner query succeeds")
+            .expect("listener must have an owner");
+        assert_eq!(owner.pid, std::process::id().to_string());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reports_unbound_port_as_free() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("reserve test port");
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        assert!(find_port_owner(port)
+            .expect("port owner query succeeds")
+            .is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn detects_socket_bound_before_listen() {
+        use std::io::BufRead;
+        use std::process::Stdio;
+
+        let script = concat!(
+            "$socket = [System.Net.Sockets.Socket]::new(",
+            "[System.Net.Sockets.AddressFamily]::InterNetwork,",
+            "[System.Net.Sockets.SocketType]::Stream,",
+            "[System.Net.Sockets.ProtocolType]::Tcp);",
+            "$socket.Bind([System.Net.IPEndPoint]::new([System.Net.IPAddress]::Loopback, 0));",
+            "[Console]::Out.WriteLine($socket.LocalEndPoint.Port);",
+            "[Console]::Out.Flush();",
+            "Start-Sleep -Seconds 10"
+        );
+        let mut child = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("start PowerShell socket holder");
+        let mut port_line = String::new();
+        let holder_pid = child.id();
+        let mut stdout = child.stdout.take().expect("holder stdout");
+        std::io::BufReader::new(&mut stdout)
+            .read_line(&mut port_line)
+            .expect("read holder port");
+        let port = port_line.trim().parse::<u16>().expect("valid holder port");
+        let result = find_port_owner(port);
+        let _ = child.kill();
+        let _ = child.wait();
+        let owner = result
+            .expect("native TCP table query succeeds")
+            .expect("bound socket must have an owner");
+        assert_eq!(owner.pid, holder_pid.to_string());
+        assert!(owner.process_name.to_lowercase().contains("powershell"));
+    }
 
     /// 内置服务（HTTP / 聚合）占用端口时 netstat 给出的 PID 就是本进程，
     /// 识别不出来会被「结束进程」按钮杀掉 —— 这是自杀，必须挡住。
@@ -789,10 +805,16 @@ Start Port    End Port
             "动态段不能算作已禁止被预留（否则会谎报成功）"
         );
 
-        assert!(find_dynamic_range(1455, &ranges).is_none(), "受保护端口不在动态段里");
+        assert!(
+            find_dynamic_range(1455, &ranges).is_none(),
+            "受保护端口不在动态段里"
+        );
         assert!(is_port_statically_excluded(1455, &ranges));
 
-        assert!(find_dynamic_range(1234, &ranges).is_none(), "没被任何段覆盖");
+        assert!(
+            find_dynamic_range(1234, &ranges).is_none(),
+            "没被任何段覆盖"
+        );
         assert!(!is_port_statically_excluded(1234, &ranges));
     }
 
