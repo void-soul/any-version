@@ -4,10 +4,9 @@
 //! 密钥只能从 WorkBuddy 自带 Electron 的原生模块拿（`electron_browser_workbuddy_storage`
 //! 的 `loggerGet`）。这是与 Python 版 workbuddy2api 逐字节兼容的实现。
 
-use std::path::PathBuf;
-use std::process::Command;
+use std::{path::PathBuf, process::Command};
 mod key_command;
-
+mod official_exe;
 /// 手工指定 WorkBuddy 可执行文件（装在非默认位置时用；面板里填写的就是它）
 pub const ELECTRON_PATH_ENV: &str = "WORKBUDDY_ELECTRON_PATH";
 
@@ -17,10 +16,8 @@ process.stdout.write(b.loggerGet().toString('utf8'));";
 
 /// WorkBuddy 可执行文件的候选位置。
 ///
-/// **不能只查默认位置**：本机装在 `D:\sim-tool\WorkBuddy\WorkBuddy.exe`，
-/// 只查 `%LOCALAPPDATA%\Programs\WorkBuddy` 会取不到密钥 →
-/// 所有对话 500 但 `/health` 等旁路全 200（2026-10-03 实测）。
-///
+/// **不能只查默认位置**：本机装在 `D:\sim-tool\WorkBuddy\WorkBuddy.exe`，只查 `%LOCALAPPDATA%\Programs\WorkBuddy`
+/// 会取不到密钥 → 所有对话 500 但 `/health` 等旁路全 200（2026-10-03 实测）。
 /// 顺序：显式 override → Buddy 客户端路径解析 → 环境变量 → 兼容位置 → 默认位置。
 pub fn electron_candidates() -> Vec<PathBuf> {
     electron_candidates_with(None)
@@ -81,7 +78,9 @@ fn electron_candidates_with_client(override_path: Option<PathBuf>, client_path: 
 ///
 /// 失败信息必须**列出试过的路径** —— 否则"服务正常但对话全 500"无从查起。
 fn fetch_key_payload_from(candidates: &[PathBuf]) -> Result<serde_json::Value, String> {
-    for exe in candidates {
+    // 5.12+ 启动器与 Electron 拆开：真正能当 node 跑的是 versions/<ver>/WorkBuddy-app.exe。
+    let candidates = official_exe::resolve_all(candidates);
+    for exe in &candidates {
         let mut command = Command::new(exe);
         command.env("ELECTRON_RUN_AS_NODE", "1").env_remove("NODE_OPTIONS")
             .args(["-e", LOGGERGET_JS]);
