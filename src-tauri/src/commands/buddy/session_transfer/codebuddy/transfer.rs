@@ -45,13 +45,36 @@ pub(super) fn transfer_local_sessions(
     // 所有账号读写同一份会话数据，切号不需要复制；而且 `replace_dir_atomic` 的
     // 「临时目录 + rename」会把链接物化成真实目录（2026-10-20 真机实证）。
     // 这里只改 vscdb 归属：客户端按 `userId` 过滤列表。
+    //
+    // **必须收敛全部记录**（2026-12-05 真机故障）：只 remap `source_uid` 那一批时，
+    // 共享根里其它账号创建的会话在 vscdb 中仍归属旧 uid，切号后客户端按 `userId` 过滤
+    // 就把它们全部隐藏 —— 文件都在、列表里消失。实测 396 条记录只归属 3 个 uid，
+    // 共享根 509 个会话目录中 148 个在 UI 上不可见。
     if target_sessions_shared(&extension_data_dir, target_uid) {
-        report.updated_session_rows = remap_session_vscdb_user_id(
+        // 先把所有账号的私有会话并进共享根：vscdb 收敛会把全部记录改成目标 uid，
+        // 正文不在共享根的记录会变成「有记录无正文」（2026-12-05 真机：c0bee1b9 43 条）。
+        let adopted = adopt_all_accounts_into_shared(&extension_data_dir, &shared_sessions_root())?;
+        if adopted > 0 {
+            eprintln!(
+                "[Buddy CN Transfer] 共享模式补接管完成: 并入共享根独有会话 {} 条",
+                adopted
+            );
+        }
+        report.updated_session_rows = reassign_all_session_vscdb_user_id(
             &user_data_dir.join("codebuddy-sessions.vscdb"),
-            source_uid,
             target_uid,
             &backup_root,
         )?;
+        // 客户端 1.122.1+ 的会话列表只读 catalog 库（`~/.codebuddy/codebuddy.db`），
+        // vscdb 只是 legacy index。共享模式下所有账号共用同一批 conversationId，
+        // 而 catalog 的 `id` 是全局主键 —— 靠官方 marker 重新导入会被 `existing.userId !== target` 全部 skip
+        // （2026-12-04 真机：importable=243 inserted=0 skipped=243），所以这里直接收敛 catalog 归属。
+        note_vscdb_ownership_changed(
+            target_uid,
+            report.updated_session_rows,
+            true,
+            &backup_root,
+        );
         let (summary, next_baseline) = tracker.finish();
         crate::commands::buddy::session_sync::save_baseline(
             BACKUP_PLATFORM_LABEL,
@@ -65,8 +88,8 @@ pub(super) fn transfer_local_sessions(
         );
         report.sync = summary;
         eprintln!(
-            "[Buddy CN Transfer] 目标账号 {} 的会话目录是共享链接，跳过复制（只 remap userId={}）",
-            target_uid, report.updated_session_rows
+            "[Buddy CN Transfer] 目标账号 {} 的会话目录是共享链接，跳过复制（全部 session 记录收敛到 userId={}，共 {} 条）",
+            target_uid, target_uid, report.updated_session_rows
         );
         return Ok(report);
     }
@@ -81,12 +104,39 @@ pub(super) fn transfer_local_sessions(
         &mut pending_conflicts,
         ConflictPolicy::Resolvable,
     )?;
-    report.updated_session_rows = remap_session_vscdb_user_id(
+    // 置顶携带：读源账号 catalog 的 pinned / pinned_at，注入 vscdb 记录（非共享模式）。
+    // 读失败只记日志 —— pin 是锦上添花，不能因此阻断切号。
+    let source_pins = match super::catalog_ownership::read_catalog_pins(source_uid) {
+        Ok(pins) => {
+            eprintln!(
+                "[Buddy CN Transfer] 读取源账号 catalog 置顶状态: source_uid={}, 置顶 {} 条",
+                source_uid,
+                pins.len()
+            );
+            pins
+        }
+        Err(error) => {
+            eprintln!(
+                "[Buddy CN Transfer] 读取源账号 catalog 置顶状态失败（跳过 pin 携带）: {}",
+                error
+            );
+            std::collections::HashMap::new()
+        }
+    };
+    report.updated_session_rows = remap_session_vscdb_user_id_with_pins(
         &user_data_dir.join("codebuddy-sessions.vscdb"),
         source_uid,
         target_uid,
         &backup_root,
+        &source_pins,
     )?;
+    // 非共享模式：每账号各自 conversationId，导入不会撞主键，走官方 marker 重新导入即可。
+    note_vscdb_ownership_changed(
+        target_uid,
+        report.updated_session_rows,
+        false,
+        &backup_root,
+    );
     if report.updated_session_rows > 0 {
         // 这是整库汇总行（id 为空），不归属任何工作区，显式给 None，
         // 免得继承到别处设定的「当前工作区」上下文

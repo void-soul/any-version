@@ -137,6 +137,7 @@ pub(super) fn adopt_account_into_shared(
     shared_root: &Path,
 ) -> Result<usize, String> {
     let mut adopted = 0usize;
+    let started = std::time::Instant::now();
     for kind in SHARED_KINDS {
         let source = account_root.join(kind);
         if !source.is_dir() || is_reparse_point(&source) {
@@ -165,6 +166,9 @@ pub(super) fn adopt_account_into_shared(
             let workspace_destination = destination.join(workspace.file_name());
             std::fs::create_dir_all(&workspace_destination)
                 .map_err(|e| format!("创建共享工作区目录失败: {}", e))?;
+            // 会话复制走有界并发闸（对齐参考侧并发 4）：批内目标名唯一、任务互不重叠；
+            // 单个失败仍按原语义上抛（接管是 fail-closed —— 少并一个会话，共享根就不完整）。
+            let mut jobs: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
             for conversation in std::fs::read_dir(&workspace_source)
                 .map_err(|e| format!("读取账号会话条目失败: {}", e))?
             {
@@ -178,7 +182,12 @@ pub(super) fn adopt_account_into_shared(
                 if target.exists() {
                     continue;
                 }
-                copy_dir_atomic(&conversation_path, &target)?;
+                jobs.push((conversation_path, target));
+            }
+            for copied in super::parallel_copy::run_bounded(jobs, |(source, target)| {
+                copy_dir_atomic(source, target)
+            }) {
+                copied?;
                 adopted += 1;
             }
             merge_index_into_shared(&workspace_destination, &workspace_source)?;
@@ -238,6 +247,11 @@ pub(super) fn adopt_account_into_shared(
             }
         }
     }
+    eprintln!(
+        "[Buddy CN Transfer] 接管完成：并入 {} 个会话目录，耗时 {} ms",
+        adopted,
+        started.elapsed().as_millis()
+    );
     Ok(adopted)
 }
 
@@ -292,4 +306,77 @@ pub(super) fn ensure_shared_target_at(
         ready = true;
     }
     Ok(ready)
+}
+
+/// 把**所有**账号的会话目录都接管进共享根，返回并入共享根的独有会话总数。
+///
+/// 2026-12-05 真机故障：`ensure_shared_target` 只接管「切号目标」，从未被切到过的账号
+/// 永远保持真实目录。此时 vscdb 里那些账号的 `session:%` 记录指向的正文**不在共享根**，
+/// 而共享模式会把全部记录收敛到目标 uid（客户端按 `userId` 过滤），于是这些会话变成
+/// 「列表里看得见、点开没有正文」。实测 `c0bee1b9`（43 条）与 `1e92eceb`（6 条）正是这种形态。
+///
+/// 所以共享模式必须在收敛 userId 之前，先把每个账号的私有会话并进共享根。
+/// 幂等：已接管的账号会被 `all_shared_kinds_linked` 短路。
+pub(super) fn adopt_all_accounts_into_shared(
+    extension_data_dir: &Path,
+    shared_root: &Path,
+) -> Result<usize, String> {
+    if !shared_root_ready(shared_root) {
+        return Ok(0);
+    }
+    let mut total = 0usize;
+    let Ok(accounts) = std::fs::read_dir(extension_data_dir) else {
+        return Ok(0);
+    };
+    for account in accounts.flatten() {
+        let uid = account.file_name().to_string_lossy().to_string();
+        // 目录名不是 uid 形态（Public 等）直接跳过，不报错。
+        if validate_uid(&uid).is_err() {
+            continue;
+        }
+        let account_path = account.path();
+        if !account_path.is_dir() || is_reparse_point(&account_path) {
+            continue;
+        }
+        let Ok(ides) = std::fs::read_dir(&account_path) else {
+            continue;
+        };
+        for ide in ides.flatten() {
+            let ide_path = ide.path();
+            if !ide_path.is_dir() || is_reparse_point(&ide_path) {
+                continue;
+            }
+            let account_root = ide_path.join(&uid);
+            if !account_root.is_dir() || is_reparse_point(&account_root) {
+                continue;
+            }
+            if all_shared_kinds_linked(&account_root, shared_root) {
+                continue;
+            }
+            match adopt_account_into_shared(&account_root, shared_root) {
+                Ok(adopted) => {
+                    if adopted > 0 {
+                        eprintln!(
+                            "[Buddy CN Transfer] 补接管账号 {} / {}: 并入共享根独有会话 {} 条",
+                            uid,
+                            ide.file_name().to_string_lossy(),
+                            adopted
+                        );
+                    }
+                    total += adopted;
+                }
+                Err(error) => {
+                    // 单个账号接管失败不能阻断切号：它的记录仍归属原 uid，
+                    // 收敛时会被跳过（正文不在共享根），不会变成「有记录无正文」。
+                    eprintln!(
+                        "[Buddy CN Transfer] 补接管账号 {} / {} 失败（已跳过，不影响本次切号）: {}",
+                        uid,
+                        ide.file_name().to_string_lossy(),
+                        error
+                    );
+                }
+            }
+        }
+    }
+    Ok(total)
 }
