@@ -20,6 +20,7 @@ mod crypto;
 mod daily_history;
 mod expiry;
 pub(crate) mod growth;
+pub(crate) mod growth_streak_claim;
 mod models;
 mod scrypt_kdf;
 mod session_sync;
@@ -416,6 +417,9 @@ pub fn release_runtime_resources() -> Result<(), String> {
     session_transfer::codebuddy::clear_workspace_path_cache();
     Ok(())
 }
+
+#[cfg(test)]
+mod real_switch_probe;
 
 #[cfg(test)]
 mod landing_classification_tests {

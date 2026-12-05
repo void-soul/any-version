@@ -26,12 +26,55 @@ pub(super) fn merge_workspace_history(
     if !source_index_path.is_file() {
         return Ok(());
     }
-    let source_index = read_workspace_index(&source_index_path)?;
+    // 索引读不出来只影响这一个工作区：记 failed 后继续，**不中止整次切号**
+    // （2026-12-05 修正：原先 `?` 上抛 → 一条坏索引就把整次切号打断）。
+    let source_index = match read_workspace_index(&source_index_path) {
+        Ok(index) => index,
+        Err(error) => {
+            eprintln!(
+                "[Buddy SessionTransfer] 读取来源工作区索引失败，已跳过该工作区: {} ({})",
+                source_index_path.display(),
+                error
+            );
+            tracker.record(
+                "",
+                &workspace_display,
+                SessionSyncStatus::Failed,
+                "sourceIndexUnreadable",
+                None,
+            );
+            return Ok(());
+        }
+    };
 
     // 目标工作区不存在：整目录原子复制（含全部会话子目录）+ 辅助目录
     if !target_workspace.exists() {
-        copy_dir_atomic(source_workspace, target_workspace)?;
-        copy_auxiliary_workspace_roots(source_account_root, target_account_root, workspace_name)?;
+        let copied = with_copy_retry("整目录复制", || {
+            copy_dir_atomic(source_workspace, target_workspace)
+        })
+        .and_then(|_| {
+            copy_auxiliary_workspace_roots(source_account_root, target_account_root, workspace_name)
+        });
+        if let Err(error) = copied {
+            eprintln!(
+                "[Buddy SessionTransfer] 复制整个工作区失败，已记为失败并继续: {} ({})",
+                target_workspace.display(),
+                error
+            );
+            for conversation in conversations(&source_index) {
+                let id = conversation_id(&conversation)
+                    .unwrap_or_default()
+                    .to_string();
+                tracker.record(
+                    &id,
+                    &conversation_label(&conversation, &id, &workspace_display),
+                    SessionSyncStatus::Failed,
+                    "workspaceCopyFailed",
+                    None,
+                );
+            }
+            return Ok(());
+        }
         for conversation in conversations(&source_index) {
             let id = conversation_id(&conversation)
                 .unwrap_or_default()
@@ -51,7 +94,24 @@ pub(super) fn merge_workspace_history(
     }
 
     let target_index_path = target_workspace.join("index.json");
-    let mut target_index = read_workspace_index(&target_index_path)?;
+    let mut target_index = match read_workspace_index(&target_index_path) {
+        Ok(index) => index,
+        Err(error) => {
+            eprintln!(
+                "[Buddy SessionTransfer] 读取目标工作区索引失败，已跳过该工作区: {} ({})",
+                target_index_path.display(),
+                error
+            );
+            tracker.record(
+                "",
+                &workspace_display,
+                SessionSyncStatus::Failed,
+                "targetIndexUnreadable",
+                None,
+            );
+            return Ok(());
+        }
+    };
     let source_conversations = conversations(&source_index);
     let target_conversations = conversations(&target_index);
     let mut target_positions: HashMap<String, usize> = HashMap::new();
@@ -76,9 +136,19 @@ pub(super) fn merge_workspace_history(
         let Some(id) = conversation_id(&source_conversation) else {
             continue;
         };
-        validate_conversation_id(id)?;
-        let source_conversation_dir = source_workspace.join(id);
         let label = conversation_label(&source_conversation, id, &workspace_display);
+        // 后台自动化产生的会话不合并（参考侧 5 处 `COALESCE(is_background_automation,0)=0`）：
+        // 它们不属于「用户会话」，复制过去只会让目标账号列表多出一堆无人认领的条目。
+        if crate::commands::buddy::sessions::is_background_automation(&source_conversation) {
+            tracker.record(id, &label, SessionSyncStatus::Skipped, "backgroundAutomation", None);
+            continue;
+        }
+        if let Err(error) = validate_conversation_id(id) {
+            eprintln!("[Buddy SessionTransfer] 会话 id 非法，已跳过: {} ({})", id, error);
+            tracker.record(id, &label, SessionSyncStatus::Failed, "invalidId", None);
+            continue;
+        }
+        let source_conversation_dir = source_workspace.join(id);
         let source_stamp = conversation_fingerprint(&source_conversation, &source_conversation_dir);
         if !source_conversation_dir.is_dir() {
             eprintln!(
@@ -91,37 +161,66 @@ pub(super) fn merge_workspace_history(
 
         match target_positions.get(id).copied() {
             None => {
-                ensure_workspace_index_backup(
+                if let Err(error) = ensure_workspace_index_backup(
                     &target_index_path,
                     backup_root,
                     &mut index_backup_created,
-                )?;
+                ) {
+                    eprintln!(
+                        "[Buddy SessionTransfer] 备份目标工作区索引失败，已跳过该会话: {} ({})",
+                        id, error
+                    );
+                    tracker.record(id, &label, SessionSyncStatus::Failed, "indexBackupFailed", None);
+                    continue;
+                }
                 let target_conversation_dir = target_workspace.join(id);
-                reject_symlink_if_exists(&target_conversation_dir)?;
+                if let Err(error) = reject_symlink_if_exists(&target_conversation_dir) {
+                    eprintln!(
+                        "[Buddy SessionTransfer] 目标会话路径是符号链接，已跳过: {} ({})",
+                        target_conversation_dir.display(),
+                        error
+                    );
+                    tracker.record(id, &label, SessionSyncStatus::Failed, "targetSymlink", None);
+                    continue;
+                }
                 if target_conversation_dir.exists() && !target_conversation_dir.is_dir() {
-                    return Err(format!(
-                        "CodeBuddy CN 目标会话路径不是目录: {}",
+                    eprintln!(
+                        "[Buddy SessionTransfer] 目标会话路径不是目录，已跳过: {}",
                         target_conversation_dir.display()
-                    ));
+                    );
+                    tracker.record(id, &label, SessionSyncStatus::Failed, "targetNotDirectory", None);
+                    continue;
                 }
                 let replace_orphaned = target_conversation_dir.exists();
-                if target_conversation_dir.exists() {
-                    let backup = backup_root.join("orphaned-conversations").join(id);
-                    if !backup.exists() {
-                        copy_dir_recursive(&target_conversation_dir, &backup)?;
+                let copied = with_copy_retry("会话复制", || {
+                    if replace_orphaned {
+                        let backup = backup_root.join("orphaned-conversations").join(id);
+                        if !backup.exists() {
+                            copy_dir_recursive(&target_conversation_dir, &backup)?;
+                        }
+                        replace_dir_atomic(&source_conversation_dir, &target_conversation_dir)
+                    } else {
+                        copy_dir_atomic(&source_conversation_dir, &target_conversation_dir)
                     }
-                    replace_dir_atomic(&source_conversation_dir, &target_conversation_dir)?;
-                } else {
-                    copy_dir_atomic(&source_conversation_dir, &target_conversation_dir)?;
+                })
+                .and_then(|_| {
+                    copy_auxiliary_conversation(
+                        source_account_root,
+                        target_account_root,
+                        workspace_name,
+                        id,
+                        replace_orphaned,
+                        &backup_root.join("auxiliary"),
+                    )
+                });
+                if let Err(error) = copied {
+                    eprintln!(
+                        "[Buddy SessionTransfer] 复制会话失败，已记为失败并继续: id={}, error={}",
+                        id, error
+                    );
+                    tracker.record(id, &label, SessionSyncStatus::Failed, "copyFailed", None);
+                    continue;
                 }
-                copy_auxiliary_conversation(
-                    source_account_root,
-                    target_account_root,
-                    workspace_name,
-                    id,
-                    replace_orphaned,
-                    &backup_root.join("auxiliary"),
-                )?;
                 let reason = if tracker.baseline_of(id).is_none() {
                     "firstSync"
                 } else {
@@ -141,12 +240,22 @@ pub(super) fn merge_workspace_history(
             }
             Some(target_index_pos) => {
                 let target_conversation_dir = target_workspace.join(id);
-                reject_symlink_if_exists(&target_conversation_dir)?;
+                if let Err(error) = reject_symlink_if_exists(&target_conversation_dir) {
+                    eprintln!(
+                        "[Buddy SessionTransfer] 目标会话路径是符号链接，已跳过: {} ({})",
+                        target_conversation_dir.display(),
+                        error
+                    );
+                    tracker.record(id, &label, SessionSyncStatus::Failed, "targetSymlink", None);
+                    continue;
+                }
                 if target_conversation_dir.exists() && !target_conversation_dir.is_dir() {
-                    return Err(format!(
-                        "CodeBuddy CN 目标会话路径不是目录: {}",
+                    eprintln!(
+                        "[Buddy SessionTransfer] 目标会话路径不是目录，已跳过: {}",
                         target_conversation_dir.display()
-                    ));
+                    );
+                    tracker.record(id, &label, SessionSyncStatus::Failed, "targetNotDirectory", None);
+                    continue;
                 }
                 // 「只处理有变化的会话」+「两侧都改过即冲突」：参考 WorkDaddy §17 的三分支。
                 let target_stamp =
@@ -225,26 +334,45 @@ pub(super) fn merge_workspace_history(
                 if !target_conversation_dir.is_dir()
                     || conversation_is_newer(&source_conversation, &merged[target_index_pos])
                 {
-                    ensure_workspace_index_backup(
+                    if let Err(error) = ensure_workspace_index_backup(
                         &target_index_path,
                         backup_root,
                         &mut index_backup_created,
-                    )?;
-                    if target_conversation_dir.exists() {
-                        let backup = backup_root.join("conversations").join(id);
-                        if !backup.exists() {
-                            copy_dir_recursive(&target_conversation_dir, &backup)?;
-                        }
+                    ) {
+                        eprintln!(
+                            "[Buddy SessionTransfer] 备份目标工作区索引失败，已跳过该会话: {} ({})",
+                            id, error
+                        );
+                        tracker.record(id, &label, SessionSyncStatus::Failed, "indexBackupFailed", None);
+                        continue;
                     }
-                    replace_dir_atomic(&source_conversation_dir, &target_conversation_dir)?;
-                    copy_auxiliary_conversation(
-                        source_account_root,
-                        target_account_root,
-                        workspace_name,
-                        id,
-                        true,
-                        &backup_root.join("auxiliary"),
-                    )?;
+                    let replaced = with_copy_retry("会话替换", || {
+                        if target_conversation_dir.exists() {
+                            let backup = backup_root.join("conversations").join(id);
+                            if !backup.exists() {
+                                copy_dir_recursive(&target_conversation_dir, &backup)?;
+                            }
+                        }
+                        replace_dir_atomic(&source_conversation_dir, &target_conversation_dir)
+                    })
+                    .and_then(|_| {
+                        copy_auxiliary_conversation(
+                            source_account_root,
+                            target_account_root,
+                            workspace_name,
+                            id,
+                            true,
+                            &backup_root.join("auxiliary"),
+                        )
+                    });
+                    if let Err(error) = replaced {
+                        eprintln!(
+                            "[Buddy SessionTransfer] 替换会话失败，已记为失败并继续: id={}, error={}",
+                            id, error
+                        );
+                        tracker.record(id, &label, SessionSyncStatus::Failed, "replaceFailed", None);
+                        continue;
+                    }
                     let reason = if tracker.baseline_of(id).is_none() {
                         "firstSync"
                     } else {
@@ -302,10 +430,32 @@ pub(super) fn merge_workspace_history(
     }
 
     if index_changed {
-        ensure_workspace_index_backup(&target_index_path, backup_root, &mut index_backup_created)?;
-        let serialized = serde_json::to_string_pretty(&target_index)
-            .map_err(|e| format!("序列化 CodeBuddy CN 工作区索引失败: {}", e))?;
-        store::write_atomic(&target_index_path, &serialized)?;
+        // 索引写不回去 = 这一批会话目录已经落地、但目标 index 不知道它们存在：
+        // 严重但不致命（客户端看不到这批会话，文件都在），记 failed 并继续，不中止整次切号。
+        let written = ensure_workspace_index_backup(
+            &target_index_path,
+            backup_root,
+            &mut index_backup_created,
+        )
+        .and_then(|_| {
+            serde_json::to_string_pretty(&target_index)
+                .map_err(|e| format!("序列化 CodeBuddy CN 工作区索引失败: {}", e))
+        })
+        .and_then(|serialized| store::write_atomic(&target_index_path, &serialized));
+        if let Err(error) = written {
+            eprintln!(
+                "[Buddy SessionTransfer] 写回目标工作区索引失败（会话正文已落地）: {} ({})",
+                target_index_path.display(),
+                error
+            );
+            tracker.record(
+                "",
+                &workspace_display,
+                SessionSyncStatus::Failed,
+                "indexWriteFailed",
+                None,
+            );
+        }
     }
 
     Ok(())

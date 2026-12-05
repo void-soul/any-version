@@ -533,29 +533,8 @@ fn delete_workbuddy_sessions_at_deletes_files_cache_then_row() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-#[test]
-fn delete_workbuddy_sessions_at_keeps_row_when_cache_broken() {
-    let root = temp_dir("del-bad-cache");
-    let id = "conv-bad-cache";
-    make_workbuddy_db(&root, id, "缓存坏了");
-    let app = root.join("app");
-    std::fs::create_dir_all(&app).unwrap();
-    std::fs::write(app.join("sessions.json"), "not-json").unwrap();
-
-    let mut report = BuddySessionDeleteReport::default();
-    delete_workbuddy_sessions_at(&root, &[], &[id.to_string()], &mut report);
-
-    // 缓存清不掉 → 保留 DB 行作为重试锚点，绝不报"删完了"
-    assert_eq!(report.db_deleted, 0);
-    assert!(!report.errors.is_empty());
-    let rows: i64 = Connection::open(root.join("workbuddy.db"))
-        .unwrap()
-        .query_row("SELECT COUNT(*) FROM sessions", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(rows, 1);
-
-    let _ = std::fs::remove_dir_all(&root);
-}
+#[path = "deletion_fail_closed.rs"]
+mod deletion_fail_closed;
 
 /// 真机 2026-10-19：一条会话在 14 个账号目录下都有副本。只删当前账号会留下 13 份，
 /// 切号后"复活" —— 所以删除必须扫描扩展目录下的**所有**账号。

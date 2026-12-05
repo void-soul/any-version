@@ -17,12 +17,20 @@ use super::models::BuddyPlatform;
 
 mod models;
 pub use models::*;
+mod automation_filter;
+pub(crate) use automation_filter::is_background_automation;
 mod readers;
 pub(crate) use readers::*;
 mod listing;
 pub use listing::*;
 mod deletion;
 pub use deletion::*;
+mod delete_db_snapshot;
+use delete_db_snapshot::backup_before_delete;
+mod delete_backup_token;
+use delete_backup_token::{
+    issue_backup_failure_token, range_fingerprint, verify_backup_failure_token,
+};
 mod movement;
 pub use movement::*;
 mod workbuddy_deletion;

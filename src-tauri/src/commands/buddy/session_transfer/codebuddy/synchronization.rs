@@ -90,7 +90,9 @@ pub(in crate::commands::buddy::session_transfer) fn sync_history_between_account
                 &scan.ide,
                 &workspace_name.to_string_lossy(),
             )));
-            merge_workspace_history(
+            // 单个工作区合并失败只记 failed，不中止整次切号（2026-12-05 修正）：
+            // 原先 `?` 上抛会让一条坏工作区把整个账号切换打断。
+            if let Err(error) = merge_workspace_history(
                 &source_workspace,
                 &target_workspace,
                 &source_account_root,
@@ -101,7 +103,20 @@ pub(in crate::commands::buddy::session_transfer) fn sync_history_between_account
                 &scan,
                 pending_conflicts,
                 conflict_policy,
-            )?;
+            ) {
+                eprintln!(
+                    "[Buddy SessionTransfer] 工作区合并失败，已记为失败并继续: workspace={}, error={}",
+                    workspace_name.to_string_lossy(),
+                    error
+                );
+                tracker.record(
+                    "",
+                    &workspace_name.to_string_lossy(),
+                    SessionSyncStatus::Failed,
+                    "workspaceMergeFailed",
+                    None,
+                );
+            }
             scanned_workspaces += 1;
             emit_switch_progress(
                 progress.app,

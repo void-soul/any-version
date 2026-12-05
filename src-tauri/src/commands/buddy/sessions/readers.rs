@@ -70,10 +70,19 @@ pub(super) fn read_sessions_from_workbuddy_db(db_path: &Path) -> Result<Vec<RawS
     } else {
         "NULL"
     };
+    // 后台自动化会话不进列表（参考侧 5 处 `COALESCE(is_background_automation, 0) = 0`）。
+    // 老库可能没有这一列 —— 缺列时不过滤（缺失 = 0 = 正常会话）。
+    let has_background_automation = table_has_column(&conn, "sessions", "is_background_automation")
+        .map_err(|e| session_read_error(db_path, e))?;
+    let background_filter = if has_background_automation {
+        " WHERE COALESCE(is_background_automation, 0) = 0"
+    } else {
+        ""
+    };
     let sql = format!(
         "SELECT id, cwd, user_id, title, status, created_at, updated_at, deleted_at, is_playground, {} \
-         FROM sessions",
-        activity_column
+         FROM sessions{}",
+        activity_column, background_filter
     );
 
     let mut stmt = conn
@@ -229,6 +238,12 @@ pub(super) fn read_sessions_from_db(db_path: &Path) -> Result<Vec<RawSession>, S
         let rows = rows.map_err(|e| session_read_error(db_path, e))?;
         for row in rows {
             let row = row.map_err(|e| session_read_error(db_path, e))?;
+            // 后台自动化会话不进列表（vscdb 的 session JSON 用 camelCase 字段）。
+            if let Ok(value) = serde_json::from_str::<Value>(&row) {
+                if is_background_automation(&value) {
+                    continue;
+                }
+            }
             let session = parse_raw_session(&row).ok_or_else(|| {
                 format!("读取会话数据库失败 {}: 会话记录格式无效", db_path.display())
             })?;

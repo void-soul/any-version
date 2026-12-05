@@ -835,6 +835,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::buddy::buddy_auto_travel_tasks,
         commands::buddy::buddy_get_daily_records,
         commands::buddy::growth::buddy_growth_overview,
+        commands::buddy::growth_streak_claim::buddy_growth_streak_claim,
         commands::buddy::buddy_list_sessions,
         commands::buddy::buddy_delete_sessions,
         commands::buddy::buddy_fork_session,

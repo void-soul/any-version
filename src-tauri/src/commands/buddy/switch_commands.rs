@@ -93,9 +93,11 @@ pub async fn buddy_import_from_local(platform: String) -> Result<Option<BuddyAcc
     }
 
     // 导入后刷新一次 token（失败则保留原账号）
+    let expected_refresh = saved.refresh_token.clone();
     match api::refresh_payload_for_account(platform, &saved).await {
         Ok((refreshed, _quota_err)) => {
-            saved = store::upsert_account(platform, refreshed)?;
+            saved =
+                store::upsert_account_after_refresh(platform, refreshed, expected_refresh.as_deref())?;
         }
         Err(e) => {
             eprintln!("[Buddy Import Local] 登录后刷新失败，保留原账号信息: {}", e);
@@ -156,8 +158,19 @@ pub async fn buddy_switch_account(
             BuddyPlatform::CodebuddyCn => Prepared::Cn(codebuddy_cn::PreparedSwitch::prepare(&account)?),
         };
 
-        // 2) 切换之前合并来源账号本地会话（合并进度在 session_transfer 内部上报）
-        let transfer_report = session_transfer::transfer_on_switch(platform, &account, Some(&app))?;
+        // 2) 切换之前合并来源账号本地会话（合并进度在 session_transfer 内部上报）。
+        //    **合并失败不阻断切号**（2026-12-05 修正）：会话合并是增值步骤，源账号的会话
+        //    仍留在原目录（不丢），而把用户卡在「切不了号」是更糟的失败形态。
+        //    失败原因进 message 的「注意」段，用户能看到并手动重试。
+        let mut transfer_warning: Option<String> = None;
+        let transfer_report = match session_transfer::transfer_on_switch(platform, &account, Some(&app)) {
+            Ok(report) => report,
+            Err(error) => {
+                eprintln!("[Buddy Switch] 会话合并失败（不阻断切换）: {}", error);
+                transfer_warning = Some(format!("会话合并未完成：{error}"));
+                None
+            }
+        };
         if let Some(report) = &transfer_report {
             eprintln!(
                 "[Buddy Switch] 会话合并报告: 新增会话={}, 替换会话={}, 重映射记录={}, 扫描工作区={}, 会话总数={}, 已同步={}, 跳过={}, 冲突={}, 部分失败={}, 失败={}, 全部无变化={}",
@@ -193,6 +206,7 @@ pub async fn buddy_switch_account(
         };
         // Confirmation completed against the same prepared account snapshot.
         let mut warnings = warning.into_iter().collect::<Vec<_>>();
+        warnings.extend(transfer_warning);
         if let Err(error) = store::record_switch_usage(platform, &account) {
             warnings.push(format!("登录态已写入，但使用时间保存失败：{error}"));
         }
