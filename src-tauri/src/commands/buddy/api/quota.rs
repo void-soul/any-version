@@ -1,4 +1,5 @@
 //! quota responsibility.
+use super::refresh_renewal::classify_quota_auth_failure;
 use super::*;
 
 // ─── 用量查询 ───
@@ -18,6 +19,7 @@ pub async fn fetch_dosage_notify(
 
     let mut req = client
         .post(&url)
+        .header("User-Agent", billing_user_agent())
         .header("Authorization", format!("Bearer {}", access_token))
         .header("Content-Type", "application/json");
 
@@ -60,6 +62,7 @@ pub async fn fetch_payment_type(
 
     let mut req = client
         .post(&url)
+        .header("User-Agent", billing_user_agent())
         .header("Authorization", format!("Bearer {}", access_token))
         .header("Content-Type", "application/json");
 
@@ -103,6 +106,7 @@ pub(super) async fn post_user_resource(
 
     let mut req = client
         .post(&url)
+        .header("User-Agent", billing_user_agent())
         .header("Accept", "application/json, text/plain, */*")
         .header("Accept-Language", "zh-CN,zh;q=0.9")
         .header("Authorization", format!("Bearer {}", access_token))
@@ -127,8 +131,18 @@ pub(super) async fn post_user_resource(
     if status_code == reqwest::StatusCode::UNAUTHORIZED
         || status_code == reqwest::StatusCode::FORBIDDEN
     {
-        // 网关层直接拒（响应体常是 HTML）：令牌已被吊销，刷新也救不回来，交给上层置账号状态
-        return Err(revoked_error(&format!("HTTP {}", status_code.as_u16())));
+        // 2026-12-05 修正：原先**任意** 401/403 直接判「登录态被吊销」，一次网关抖动 /
+        // 限流就把好号打成 auth_revoked（自动签到与旅行随即停跑）。现在只有明确的会话失效
+        // 信号（业务码 12153 / refresh 侧那套吊销文案）才判吊销，其余按「刷新一次可能还有救」
+        // 交给上层强制刷新一次（见 refresh_renewal::classify_quota_auth_failure）。
+        let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        let code = body.get("code").and_then(|v| v.as_i64());
+        let message = body
+            .get("msg")
+            .or_else(|| body.get("message"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        return Err(classify_quota_auth_failure(status_code.as_u16(), code, message).into_error());
     }
     let body: Value = serde_json::from_str(&text).map_err(|e| {
         format!(
@@ -183,6 +197,7 @@ pub async fn fetch_enterprise_user_usage(
 
     let mut req = client
         .post(&url)
+        .header("User-Agent", billing_user_agent())
         .header("Accept", "application/json, text/plain, */*")
         .header("Accept-Language", "zh-CN,zh;q=0.9")
         .header("Authorization", format!("Bearer {}", access_token))

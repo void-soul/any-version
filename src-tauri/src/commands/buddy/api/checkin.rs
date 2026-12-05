@@ -270,6 +270,7 @@ pub(super) async fn fetch_checkin_status_from(
 
     let mut req = client
         .post(&url)
+        .header("User-Agent", billing_user_agent())
         .header("Authorization", format!("Bearer {}", access_token))
         .header("Accept", "application/json")
         .header("Content-Type", "application/json")
@@ -330,47 +331,7 @@ pub async fn get_checkin_status(
     }
 }
 
-pub async fn perform_checkin(
-    access_token: &str,
-    uid: Option<&str>,
-    enterprise_id: Option<&str>,
-    domain: Option<&str>,
-) -> Result<CheckinResponse, String> {
-    let client = build_client()?;
-    let url = format!(
-        "{}/v2/billing/meter/daily-checkin",
-        CODEBUDDY_CN_API_ENDPOINT
-    );
-
-    let mut req = client
-        .post(&url)
-        .header("Authorization", format!("Bearer {}", access_token))
-        .header("Accept", "application/json")
-        .header("Content-Type", "application/json")
-        .json(&json!({}));
-
-    if let Some(u) = uid {
-        req = req.header("X-User-Id", u);
-    }
-    if let Some(eid) = enterprise_id {
-        req = req.header("X-Enterprise-Id", eid);
-        req = req.header("X-Tenant-Id", eid);
-    }
-    if let Some(d) = domain {
-        req = req.header("X-Domain", d);
-    }
-
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| checkin_transport_error("daily-checkin", &e.to_string()))?;
-
-    let status = resp.status().as_u16();
-    let text = resp.text().await.map_err(|e| {
-        checkin_transport_error(&format!("daily-checkin (http={})", status), &e.to_string())
-    })?;
-    decode_checkin_response(status, &text)
-}
+pub use super::checkin_paths::perform_checkin;
 
 /// Pure HTTP/business decoder, shared by the real request and isolated fixtures.
 pub fn decode_checkin_response(status: u16, text: &str) -> Result<CheckinResponse, String> {

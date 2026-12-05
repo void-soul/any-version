@@ -1,74 +1,6 @@
 //! refresh responsibility.
 use super::*;
 
-/// 账号资料 + 用量刷新结果（合并进账号）
-#[derive(Debug, Clone)]
-pub struct RefreshPayload {
-    pub email: String,
-    pub uid: Option<String>,
-    pub nickname: Option<String>,
-    pub enterprise_id: Option<String>,
-    pub enterprise_name: Option<String>,
-    pub access_token: String,
-    pub refresh_token: Option<String>,
-    pub token_type: Option<String>,
-    pub expires_at: Option<i64>,
-    pub domain: Option<String>,
-    pub plan_type: Option<String>,
-    pub dosage_notify_code: Option<String>,
-    pub dosage_notify_zh: Option<String>,
-    pub dosage_notify_en: Option<String>,
-    pub payment_type: Option<String>,
-    pub quota_raw: Option<Value>,
-    pub profile_raw: Option<Value>,
-    pub usage_raw: Option<Value>,
-    pub status: Option<String>,
-    pub status_reason: Option<String>,
-}
-
-pub(super) fn payload_to_account(
-    platform: BuddyPlatform,
-    p: RefreshPayload,
-    base: Option<&BuddyAccount>,
-) -> BuddyAccount {
-    let now = chrono::Utc::now().timestamp();
-    BuddyAccount {
-        id: base.map(|b| b.id.clone()).unwrap_or_default(),
-        platform: platform.as_str().to_string(),
-        email: p.email,
-        uid: p.uid,
-        nickname: p.nickname,
-        enterprise_id: p.enterprise_id,
-        enterprise_name: p.enterprise_name,
-        tags: base.and_then(|b| b.tags.clone()),
-        access_token: p.access_token,
-        refresh_token: p.refresh_token,
-        token_type: p.token_type,
-        expires_at: p.expires_at,
-        domain: p.domain,
-        plan_type: p.plan_type,
-        dosage_notify_code: p.dosage_notify_code,
-        dosage_notify_zh: p.dosage_notify_zh,
-        dosage_notify_en: p.dosage_notify_en,
-        payment_type: p.payment_type,
-        quota_raw: p.quota_raw,
-        profile_raw: p.profile_raw,
-        status: p.status,
-        status_reason: p.status_reason,
-        quota_query_last_error: None,
-        quota_query_last_error_at: None,
-        usage_updated_at: p.usage_raw.is_some().then_some(now).or_else(|| base.and_then(|b| b.usage_updated_at)),
-        usage_raw: p.usage_raw.or_else(|| base.and_then(|b| b.usage_raw.clone())), // 失败仍保留旧数据供展示
-        last_checkin_time: base.and_then(|b| b.last_checkin_time),
-        checkin_streak: base.map(|b| b.checkin_streak).unwrap_or(0),
-        checkin_rewards: base.and_then(|b| b.checkin_rewards.clone()),
-        auth_raw: base.and_then(|b| b.auth_raw.clone()),
-        expiry_times: base.map(|b| b.expiry_times.clone()).unwrap_or_default(),
-        created_at: base.map(|b| b.created_at).unwrap_or(now),
-        last_used: base.map(|b| b.last_used).unwrap_or(now),
-    }
-}
-
 /// 刷新节奏：**临期（<1 天）或「今天还没成功刷过」**才刷，其余情况复用现有 token。
 ///
 /// 这是两个参考实现交汇出来的语义：
@@ -110,16 +42,17 @@ pub(super) fn local_date_of(ms: i64) -> Option<chrono::NaiveDate> {
 }
 
 /// 纯判定（便于单测）：`expires_at` / 上次刷新时间 / 当前时间。
+///
+/// 2026-12-05 修正：到期**未知**（`expiresAt=0`/缺失/老账号）时不再无条件返回 true ——
+/// 那会让这类账号每次调用都刷一次令牌（面板每开一次、托盘每轮、任务前置各一次），
+/// 反复轮换 refresh token 且把上游限流额度打满。未知到期改走「每日保活」判据：
+/// 每天仍会刷一次，坏号 24h 内必然暴露；真过期由第二跳（用量 401 → 强制刷新）兜住。
 pub(super) fn refresh_due_at(
     expires_at: Option<i64>,
     last_refresh_ms: Option<i64>,
     now_ms: i64,
 ) -> bool {
-    let near_expiry = match expires_at.filter(|ms| *ms > 0) {
-        Some(ms) => ms - now_ms < DAY_MS,
-        // 没有过期时间（老账号 / 第三方导入）→ 只能刷一次换到完整信息
-        None => true,
-    };
+    let near_expiry = known_expiry_ms(expires_at).is_some_and(|ms| ms - now_ms < DAY_MS);
     if near_expiry {
         return true;
     }
@@ -133,33 +66,16 @@ pub(super) fn token_refresh_due(account: &BuddyAccount, now_ms: i64) -> bool {
     refresh_due_at(account.expires_at, last_refresh_ms(account), now_ms)
 }
 
-/// 每个账号同一时刻只允许一个刷新在飞（对齐 hub `wb_accounts.py::_refresh_lock`）。
-///
-/// 理由见 hub 的注释：上游会轮换 refresh token，两个并发刷新里第二个用的是"已被消费"的串。
-/// 我们这边并发来源很实在：面板「刷新全部」+ 托盘定时查询 + 用量页手动查询可以同时打到同一个账号。
-pub(super) fn refresh_inflight() -> &'static Mutex<HashSet<String>> {
-    static INFLIGHT: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    INFLIGHT.get_or_init(|| Mutex::new(HashSet::new()))
-}
-
-/// 拿到租约才能刷；拿不到说明同一账号已有刷新在飞，本轮直接用现有 token（另一路会写回新 token）。
-pub(super) struct RefreshLease(String);
-
-impl Drop for RefreshLease {
-    fn drop(&mut self) {
-        if let Ok(mut set) = refresh_inflight().lock() {
-            set.remove(&self.0);
-        }
-    }
-}
-
-pub(super) fn try_refresh_lease(key: &str) -> Option<RefreshLease> {
-    let mut set = refresh_inflight().lock().ok()?;
-    if !set.insert(key.to_string()) {
-        return None;
-    }
-    Some(RefreshLease(key.to_string()))
-}
+pub(super) use super::refresh_concurrency::{
+    refresh_transaction_lock, revoked_marker_can_clear,
+};
+pub(super) use super::refresh_merge::{payload_to_account, RefreshPayload};
+pub(super) use super::refresh_renewal::{
+    apply_refresh_diagnostics, fetch_quota_side_channels, known_expiry_ms, quota_skip_reason,
+    should_skip_quota_requests, token_known_expired,
+};
+/// 批量刷新/查询共用的吊销冷却判据（`usage_commands.rs` 也要用，故对外可见）。
+pub use super::refresh_renewal::revoked_cooldown_active;
 
 /// 用现有账号刷新 token + 用量（参考 `refresh_payload_for_account_inner`）
 /// 刷新只会改这四个字段，抽成小结构让「按节奏刷」和「401 后强制刷一次」共用同一段合并逻辑。
@@ -242,6 +158,20 @@ pub async fn refresh_payload_for_account(
     platform: BuddyPlatform,
     account: &BuddyAccount,
 ) -> Result<(BuddyAccount, Option<String>), String> {
+    // 账号级事务：整段「读账号 → 刷新 → 落盘」串行，避免并发刷新用掉已被消费的 refreshToken
+    // 或用旧快照覆盖刚轮换的新 token（2026-12-05 修正，见 refresh_transaction_lock 注释）。
+    let lease_key = account.uid.clone().unwrap_or_else(|| account.id.clone());
+    let transaction = refresh_transaction_lock(&lease_key);
+    let _transaction_guard = transaction.lock().await;
+
+    // 锁内重读：等锁期间另一条路径可能已经轮换并落盘了新 token，
+    // 继续用调用方快照里的旧 refreshToken 会命中 invalid_grant（把好号判死）。
+    let account = match crate::commands::buddy::store::load_account(platform, &account.id) {
+        Some(latest) if latest.refresh_token.is_some() => latest,
+        _ => account.clone(),
+    };
+    let account = &account;
+
     let mut tokens = TokenState::from_account(account);
     // 服务端已吊销登录态（刷新也救不回来）时的原因，用于置账号状态与界面提示
     let mut auth_revoked: Option<String> = None;
@@ -251,50 +181,46 @@ pub async fn refresh_payload_for_account(
     let mut refresh_warning: Option<String> = None;
     let now_ms = chrono::Utc::now().timestamp_millis();
     let mut refreshed_at: Option<i64> = None;
-    // 同一账号已有刷新在飞时不重复刷（并发用同一个 refreshToken 是参考实现明确警告过的坑）
-    let lease_key = account.uid.clone().unwrap_or_else(|| account.id.clone());
 
     // 第一跳：按节奏刷（临期 / 今天还没刷过）。手动点"刷新"也走这里 ——
     // 面板上的"刷新"刷新的是**用量数据**，令牌刷新与否由节奏决定，避免用户狂点把节奏打乱。
     if token_refresh_due(account, now_ms) {
-        if let Some(_lease) = try_refresh_lease(&lease_key) {
-            match do_refresh(platform, account, &mut tokens).await {
-                RefreshOutcome::Ok => {
-                    // 刷新成功 ⇒ 之前的「已吊销」结论作废，账号恢复可用
-                    auth_revoked = None;
-                    refreshed_at = Some(now_ms);
-                }
-                RefreshOutcome::Revoked(e) => {
-                    eprintln!("[Buddy] 账号 {} 登录态已被服务端吊销: {}", account.id, e);
-                    auth_revoked = Some(e);
-                }
-                RefreshOutcome::Failed(e) => {
-                    eprintln!("[Buddy] Token 刷新失败，将使用现有 token 查询配额: {}", e);
-                    refresh_warning = Some(e);
-                }
+        match do_refresh(platform, account, &mut tokens).await {
+            RefreshOutcome::Ok => {
+                // 刷新成功 ⇒ 之前的「已吊销」结论作废，账号恢复可用
+                auth_revoked = None;
+                refreshed_at = Some(now_ms);
+            }
+            RefreshOutcome::Revoked(e) => {
+                eprintln!("[Buddy] 账号 {} 登录态已被服务端吊销: {}", account.id, e);
+                auth_revoked = Some(e);
+            }
+            RefreshOutcome::Failed(e) => {
+                eprintln!("[Buddy] Token 刷新失败，将使用现有 token 查询配额: {}", e);
+                refresh_warning = Some(e);
             }
         }
     }
 
-    let dosage = fetch_dosage_notify(
-        platform,
-        &tokens.access,
-        account.uid.as_deref(),
-        account.enterprise_id.as_deref(),
-        tokens.domain.as_deref(),
-    )
-    .await
-    .ok();
-
-    let payment = fetch_payment_type(
-        platform,
-        &tokens.access,
-        account.uid.as_deref(),
-        account.enterprise_id.as_deref(),
-        tokens.domain.as_deref(),
-    )
-    .await
-    .ok();
+    // 死号不再白发 3 个积分请求：已判吊销、或已知过期且本轮没刷成功时，
+    // dosage / payment / userResource 必然 401（2026-12-05 修正）。
+    let skip_quota = should_skip_quota_requests(
+        auth_revoked.is_some(),
+        token_known_expired(account.expires_at, now_ms),
+        refreshed_at.is_some(),
+    );
+    let (dosage, payment) = if skip_quota {
+        (None, None)
+    } else {
+        fetch_quota_side_channels(
+            platform,
+            &tokens.access,
+            account.uid.as_deref(),
+            account.enterprise_id.as_deref(),
+            tokens.domain.as_deref(),
+        )
+        .await
+    };
 
     let mut quota_refresh_error: Option<String> = None;
     let fetch_quota = |tokens: &TokenState| {
@@ -311,48 +237,58 @@ pub async fn refresh_payload_for_account(
             .await
         }
     };
-    let mut user_resource = match fetch_quota(&tokens).await {
-        Ok(payload) => Some(payload),
-        Err(err) => {
-            eprintln!("[Buddy] 刷新 user_resource 失败: {}", err);
-            if err.starts_with(AUTH_REVOKED_PREFIX) && auth_revoked.is_none() {
-                auth_revoked = Some(err.clone());
+    let mut user_resource = if skip_quota {
+        quota_refresh_error = Some(quota_skip_reason(
+            auth_revoked.as_deref(),
+            token_known_expired(account.expires_at, now_ms),
+        ));
+        None
+    } else {
+        match fetch_quota(&tokens).await {
+            Ok(payload) => Some(payload),
+            Err(err) => {
+                eprintln!("[Buddy] 刷新 user_resource 失败: {}", err);
+                if err.starts_with(AUTH_REVOKED_PREFIX) && auth_revoked.is_none() {
+                    auth_revoked = Some(err.clone());
+                }
+                quota_refresh_error = Some(err);
+                None
             }
-            quota_refresh_error = Some(err);
-            None
         }
     };
 
-    // 第二跳：用量接口判 401 而本轮**还没刷过**令牌 → 强制刷一次再重试一次。
+    // 第二跳：用量接口判鉴权失败而本轮**还没刷过**令牌 → 强制刷一次再重试一次。
     // 这是"手动刷新"真正的意义所在：能救的号当场救回来，救不回来才判吊销。
     // 第一跳已经刷过还 401 ⇒ 刷新过的令牌照样被拒，直接认定吊销，不再浪费请求。
+    // 本段已在账号级事务锁内，不需要再取非阻塞租约（取不到就跳过会让"能救的号"救不回来）。
+    let quota_auth_failed = quota_refresh_error.as_deref().is_some_and(|err| {
+        err.starts_with(AUTH_EXPIRED_PREFIX) || err.starts_with(AUTH_REVOKED_PREFIX)
+    });
     if user_resource.is_none()
-        && auth_revoked.is_some()
+        && quota_auth_failed
         && refreshed_at.is_none()
         && account.refresh_token.is_some()
     {
-        if let Some(_lease) = try_refresh_lease(&lease_key) {
-            match do_refresh(platform, account, &mut tokens).await {
-                RefreshOutcome::Ok => match fetch_quota(&tokens).await {
-                    Ok(payload) => {
-                        user_resource = Some(payload);
-                        quota_refresh_error = None;
-                        auth_revoked = None;
-                        refreshed_at = Some(now_ms);
-                    }
-                    Err(err) => {
-                        eprintln!("[Buddy] 强制刷新后重试 user_resource 仍失败: {}", err);
-                        quota_refresh_error = Some(err);
-                    }
-                },
-                RefreshOutcome::Revoked(e) => {
-                    eprintln!("[Buddy] 账号 {} 登录态已被服务端吊销: {}", account.id, e);
-                    auth_revoked = Some(e);
+        match do_refresh(platform, account, &mut tokens).await {
+            RefreshOutcome::Ok => match fetch_quota(&tokens).await {
+                Ok(payload) => {
+                    user_resource = Some(payload);
+                    quota_refresh_error = None;
+                    auth_revoked = None;
+                    refreshed_at = Some(now_ms);
                 }
-                RefreshOutcome::Failed(e) => {
-                    eprintln!("[Buddy] 强制刷新失败: {}", e);
-                    refresh_warning = Some(e);
+                Err(err) => {
+                    eprintln!("[Buddy] 强制刷新后重试 user_resource 仍失败: {}", err);
+                    quota_refresh_error = Some(err);
                 }
+            },
+            RefreshOutcome::Revoked(e) => {
+                eprintln!("[Buddy] 账号 {} 登录态已被服务端吊销: {}", account.id, e);
+                auth_revoked = Some(e);
+            }
+            RefreshOutcome::Failed(e) => {
+                eprintln!("[Buddy] 强制刷新失败: {}", e);
+                refresh_warning = Some(e);
             }
         }
     }
@@ -428,6 +364,12 @@ pub async fn refresh_payload_for_account(
 
     // 登录态被吊销 → 落成账号状态，界面据此显示"需重新登录"、调度器据此跳过，
     // 而不是每次刷新都甩一个裸 401 让人以为是网络问题。
+    //
+    // **清除条件必须是「本轮真的成功过」**（2026-12-05 修正）：原实现只要本轮没观察到吊销
+    // 就把 `auth_revoked` 清成 `normal`，包括网络故障 / 5xx / 租约没拿到这类"没看到"的情况。
+    // 一次网络抖动就会抹掉有效的吊销标记，自动签到/旅行随即恢复并继续撞 401。
+    // 对齐参考 D #490 的明确要求：「非 401 的临时失败不修改标记」。
+    let observed_success = revoked_marker_can_clear(refreshed_at.is_some(), user_resource.is_some());
     let (status, status_reason) = match (&auth_revoked, account.status.as_deref()) {
         (Some(msg), _) => (
             Some(STATUS_AUTH_REVOKED.to_string()),
@@ -437,7 +379,11 @@ pub async fn refresh_payload_for_account(
                     .to_string(),
             ),
         ),
-        (None, Some(prev)) if prev == STATUS_AUTH_REVOKED => (Some("normal".to_string()), None),
+        // 只有本轮确实成功过，才认定之前的吊销结论作废。
+        (None, Some(prev)) if prev == STATUS_AUTH_REVOKED && observed_success => {
+            (Some("normal".to_string()), None)
+        }
+        // 本轮没观察到吊销但也没成功（网络/5xx 等）→ 保留原标记，别误清。
         (None, _) => (account.status.clone(), account.status_reason.clone()),
     };
 
@@ -465,14 +411,14 @@ pub async fn refresh_payload_for_account(
     };
 
     let mut next = payload_to_account(platform, payload, Some(account));
-    if let Some(ms) = refreshed_at {
-        // 记下刷新成功时间：既是「每日保活」的判据，也让诊断能看出上次刷新是什么时候
-        let mut raw = next.auth_raw.take().unwrap_or_else(|| json!({}));
-        if let Some(obj) = raw.as_object_mut() {
-            obj.insert("lastRefreshTime".to_string(), json!(ms));
-        }
-        next.auth_raw = Some(raw);
-    }
+    // 刷新成功记时间（每日保活判据）；**非吊销的刷新失败也要留痕** ——
+    // 它此前只在配额也失败时被拼进错误文案，配额成功就彻底消失（2026-12-05 修正）。
+    next.auth_raw = apply_refresh_diagnostics(
+        next.auth_raw.take(),
+        refreshed_at,
+        refresh_warning.as_deref(),
+        now_ms,
+    );
     Ok((next, quota_refresh_error))
 }
 
@@ -486,6 +432,7 @@ pub async fn build_payload_from_token(
 
     let resp = client
         .get(&url)
+        .header("User-Agent", chat_user_agent(""))
         .header("Authorization", format!("Bearer {}", access_token))
         .send()
         .await

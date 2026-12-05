@@ -26,6 +26,9 @@ const CODEBUDDY_CN_API_ENDPOINT: &str = "https://www.codebuddy.cn";
 const API_PREFIX: &str = "/v2/plugin";
 const PLATFORM_CODEBUDDY_CN: &str = "ide";
 const PLATFORM_WORKBUDDY: &str = "workbuddy";
+/// 客户端默认 UA：现在只剩「行程 / 成长中心」在用 —— 参考 D 没有这两个域的实现
+/// （WorkDaddy 走页面上下文），无对齐依据就保持原样。
+/// 签到 / 配额走 [`billing_user_agent`]，OAuth / 刷新 / 账号列表走 [`chat_user_agent`]。
 const HTTP_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const OAUTH_TIMEOUT_SECONDS: u64 = 600;
 const OAUTH_POLL_INTERVAL_MS: u64 = 1500;
@@ -63,6 +66,29 @@ fn build_client_with_timeout(secs: u64) -> Result<reqwest::Client, String> {
         .timeout(std::time::Duration::from_secs(secs))
         .build()
         .map_err(|e| format!("创建 HTTP 客户端失败: {}", e))
+}
+
+// ─── 出站 UA（对齐参考 D `realm.py`） ───
+
+/// billing 域（签到 / 配额）出站 UA：**恒单段** `WorkBuddy/<ver>`。
+///
+/// 参考 D 的 `billing_ua()` 不按 realm 切品牌段（global 账号也发 `WorkBuddy/<ver>`），
+/// 只有 chat / refresh / OAuth 才按 realm 切（见 [`chat_user_agent`]）。
+pub(super) fn billing_user_agent() -> String {
+    let ua = super::twoapi::outbound_ua::billing_ua();
+    // 真机核对用：每个签到/配额请求打一行，确认发出去的是单段 UA 而不是浏览器 UA
+    eprintln!("[Buddy UA] billing 域出站 UA={}", ua);
+    ua
+}
+
+/// chat / refresh / OAuth 域出站 UA：按 realm 单段（CN `WorkBuddy`，国际版 `WorkBuddy AI`）。
+pub(super) fn chat_user_agent(domain: &str) -> String {
+    let ua = super::twoapi::outbound_ua::desktop_ua_for(domain);
+    eprintln!(
+        "[Buddy UA] chat/refresh/oauth 域出站 UA={}（domain={}）",
+        ua, domain
+    );
+    ua
 }
 
 /// 平台 → 官方 API 端点
@@ -231,6 +257,12 @@ fn enterprise_usage_data(body: &Value) -> Option<&Value> {
         .or(Some(body))
 }
 
+/// 令牌到期时刻（毫秒）。**0 / 负数 / 缺失一律归 `None`（未知）**，不当已过期。
+///
+/// 对齐 WorkDaddy `scripts/token-refresh.js::normalizeTimestamp`：
+/// `!Number.isFinite(number) || number <= 0 → null`；`expiresIn` 同样要求 `> 0`。
+/// 2026-12-05 修正：原先 0/负数会原样返回，于是在 `TokenState::apply` 里
+/// `.or(account.expires_at)` 永远命中不到，**响应里的 0 会把已知到期覆盖成"已过期"**。
 pub(crate) fn token_expiry_at(data: &Value) -> Option<i64> {
     let parse = |value: Option<&Value>| {
         value.and_then(|v| {
@@ -239,8 +271,9 @@ pub(crate) fn token_expiry_at(data: &Value) -> Option<i64> {
         })
     };
     parse(data.get("expiresAt").or_else(|| data.get("expires_at")))
+        .filter(|value| *value > 0)
         .map(|value| {
-            if value > 0 && value < 100_000_000_000 {
+            if value < 100_000_000_000 {
                 value.saturating_mul(1000)
             } else {
                 value
@@ -248,6 +281,7 @@ pub(crate) fn token_expiry_at(data: &Value) -> Option<i64> {
         })
         .or_else(|| {
             parse(data.get("expiresIn").or_else(|| data.get("expires_in")))
+                .filter(|seconds| *seconds > 0)
                 .map(|seconds| chrono::Utc::now().timestamp_millis() + seconds.saturating_mul(1000))
         })
 }
@@ -284,6 +318,7 @@ pub async fn refresh_token(
 
     let mut req = client
         .post(&url)
+        .header("User-Agent", chat_user_agent(domain.unwrap_or("")))
         .header("Authorization", format!("Bearer {}", access_token))
         .header("X-Refresh-Token", refresh_token)
         .header("X-Auth-Refresh-Source", "ide-main");
@@ -318,7 +353,10 @@ pub async fn refresh_token(
                     text.chars().take(120).collect()
                 }
             });
-        if is_revoked_refresh_error(&detail) || body.is_null() {
+        // 数字码也要认：上游把文案换成「12153:refresh token failed」这类形态时，
+        // 只看文案会把已失效的会话当成网络错误反复重试（2026-12-05 修正）。
+        let code = body.get("code").and_then(|v| v.as_i64());
+        if is_session_dead_code(code) || is_revoked_refresh_error(&detail) || body.is_null() {
             return Err(revoked_error(&detail));
         }
         return Err(format!(
@@ -335,7 +373,7 @@ pub async fn refresh_token(
             .or_else(|| body.get("msg"))
             .and_then(|v| v.as_str())
             .unwrap_or("unknown error");
-        if is_revoked_refresh_error(msg) {
+        if is_session_dead_code(Some(code)) || is_revoked_refresh_error(msg) {
             return Err(revoked_error(msg));
         }
         return Err(format!("刷新 token 失败 (code={}): {}", code, msg));
@@ -355,10 +393,17 @@ pub use quota::*;
 mod refresh;
 pub use refresh::*;
 
+mod refresh_concurrency;
+mod refresh_merge;
+mod refresh_renewal;
+mod token_keepalive;
+pub use token_keepalive::ensure_fresh_access_token;
+
 mod travel;
 pub use travel::*;
 
 mod checkin;
+mod checkin_paths;
 pub use checkin::*;
 
 mod checkin_execution;
