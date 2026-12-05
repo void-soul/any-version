@@ -5981,6 +5981,7 @@
     "queryUsageAll": "刷新全部用量",
     "usageRefreshed": "已刷新 {{count}} 个账号的用量",
     "usageError": "用量查询失败",
+    "refreshWarning": "令牌刷新失败（当前用量仍来自旧令牌）",
     "noUsage": "暂无用量数据，点击右上角刷新",
     "usageUpdatedAt": "用量更新于",
     "usageCached": "缓存 · {{age}}",
@@ -6035,7 +6036,10 @@
       "selectAllClear": "取消全选",
       "deleteSelected": "删除所选 ({{count}})",
       "deleteBatchLabel": "{{count}} 个会话",
-      "deleteConfirmBatch": "确定删除所选 {{count}} 个会话？将同时删除其本地会话文件（对话记录、检查点等），不可恢复。"
+      "deleteConfirmBatch": "确定删除所选 {{count}} 个会话？将同时删除其本地会话文件（对话记录、检查点等），不可恢复。",
+      "deleteBackupFailedTitle": "会话数据库备份失败",
+      "deleteBackupFailedBody": "会话数据库备份失败。继续删除将永久移除会话和消息文件，且无法恢复。",
+      "deleteBackupFailedContinue": "继续永久删除"
     },
     "auto": {
       "title": "自动签到",
@@ -6301,7 +6305,11 @@
         "claimed": "已达成",
         "locked": "未达成",
         "available": "可领取"
-      }
+      },
+      "streakClaim": "领取",
+      "streakClaiming": "领取中…",
+      "streakClaimed": "奖励领取成功",
+      "streakAlreadyClaimed": "该档位奖励此前已领取"
     },
     "syncImport": "导入 {{target}}",
     "syncImported": "成功导入 {{count}} 个账号到 {{target}}",
@@ -6433,7 +6441,16 @@
     },
     "authOriginMatchTip": "令牌签发域 {{origin}}，与 {{client}} 一致。",
     "authOriginMismatchTip": "跨域账号（令牌签发域 {{origin}}）。切换到 {{client}} 时会自动把客户端域对齐，实测可用。",
-    "loginRevokedTip": "该账号登录态已被服务端吊销，刷新救不回来：{{reason}}\n请在对应客户端登录该账号后用「本地导入」重新导入，或用「新增账号」重新授权。"
+    "loginRevokedTip": "该账号登录态已被服务端吊销，刷新救不回来：{{reason}}\n请在对应客户端登录该账号后用「本地导入」重新导入，或用「新增账号」重新授权。",
+    "manualCheckin": {
+      "button": "手动签到",
+      "running": "签到中…",
+      "success": "签到成功",
+      "already": "今日已完成签到",
+      "inactive": "签到活动未开启",
+      "failed": "签到失败",
+      "cnTitle": "CodeBuddy CN 账号（仅手动签到）"
+    }
   },
   "mihomobackup": {
     "localTitle": "本地备份",

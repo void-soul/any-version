@@ -6053,6 +6053,7 @@
     "queryUsageAll": "Refresh all usage",
     "usageRefreshed": "Refreshed usage for {{count}} account(s)",
     "usageError": "Usage query failed",
+    "refreshWarning": "Token refresh failed (usage still comes from the previous token)",
     "noUsage": "No usage data yet. Click refresh above.",
     "usageUpdatedAt": "Usage updated at",
     "usageCached": "Cached · {{age}}",
@@ -6107,7 +6108,10 @@
       "selectAllClear": "Clear selection",
       "deleteSelected": "Delete selected ({{count}})",
       "deleteBatchLabel": "{{count}} session(s)",
-      "deleteConfirmBatch": "Delete the {{count}} selected sessions? Their local files (conversation data, check-points, etc.) will also be removed. This cannot be undone."
+      "deleteConfirmBatch": "Delete the {{count}} selected sessions? Their local files (conversation data, check-points, etc.) will also be removed. This cannot be undone.",
+      "deleteBackupFailedTitle": "Session database backup failed",
+      "deleteBackupFailedBody": "The session database backup failed. Continuing will permanently remove the sessions and their message files. This cannot be undone.",
+      "deleteBackupFailedContinue": "Continue with permanent deletion"
     },
     "auto": {
       "title": "Auto check-in",
@@ -6373,7 +6377,11 @@
         "claimed": "Reached",
         "locked": "Locked",
         "available": "Claimable"
-      }
+      },
+      "streakClaim": "Claim",
+      "streakClaiming": "Claiming…",
+      "streakClaimed": "Reward claimed",
+      "streakAlreadyClaimed": "This tier was already claimed"
     },
     "syncImport": "Import to {{target}}",
     "syncImported": "Imported {{count}} account(s) to {{target}}",
@@ -6505,7 +6513,16 @@
     },
     "authOriginMatchTip": "Token issuer {{origin}} matches {{client}}.",
     "authOriginMismatchTip": "Cross-issuer account (token issuer {{origin}}). Switching to {{client}} aligns the client domain automatically — verified working.",
-    "loginRevokedTip": "This account's session was revoked by the server and refresh cannot recover it: {{reason}}\nSign in to this account in the client and use \"Import local\", or add it again via \"Add account\"."
+    "loginRevokedTip": "This account's session was revoked by the server and refresh cannot recover it: {{reason}}\nSign in to this account in the client and use \"Import local\", or add it again via \"Add account\".",
+    "manualCheckin": {
+      "button": "Check in",
+      "running": "Checking in…",
+      "success": "Check-in succeeded",
+      "already": "Already checked in today",
+      "inactive": "Check-in activity is not available",
+      "failed": "Check-in failed",
+      "cnTitle": "CodeBuddy CN accounts (manual check-in only)"
+    }
   },
   "mihomobackup": {
     "localTitle": "Local Backup",

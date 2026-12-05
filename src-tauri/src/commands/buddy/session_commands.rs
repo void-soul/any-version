@@ -8,15 +8,23 @@ use super::*;
 /// 走 `spawn_blocking`：一次可能删几百 MB 正文，同步命令会把界面卡住。
 /// 进入时占**切号闸**（与 `buddy_switch_account` 同一把）—— 会话同步 worker 与切号并行时，
 /// 它可能已读到源行、在删除返回后又把会话写回来（WorkDaddy 1.2.64 的同类问题）。
+///
+/// `backup_failure_token`：上一次因「数据库快照备份失败」被中止时前端拿到的放行令牌
+/// （5 分钟有效、绑定同一删除范围）。不带或已失效 → 仍然 fail-closed 中止。
 #[tauri::command]
 pub async fn buddy_delete_sessions(
     platform: String,
     conversation_ids: Vec<String>,
+    backup_failure_token: Option<String>,
 ) -> Result<sessions::BuddySessionDeleteReport, String> {
     let platform_enum = platform_from_str(&platform)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = SwitchGuard::acquire(platform_enum)?;
-        sessions::delete_sessions(&platform, &conversation_ids)
+        sessions::delete_sessions(
+            &platform,
+            &conversation_ids,
+            backup_failure_token.as_deref(),
+        )
     })
     .await
     .map_err(|e| format!("删除会话后台任务失败: {}", e))?

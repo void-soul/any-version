@@ -2,6 +2,8 @@ use super::*;
 
 pub(super) fn delete_workbuddy_sessions(
     ids: &[String],
+    backup_failure_token: Option<&str>,
+    fingerprint: &str,
 ) -> Result<BuddySessionDeleteReport, String> {
     let home = dirs::home_dir().ok_or("无法获取用户主目录")?;
     let data_root = home.join(".workbuddy");
@@ -16,27 +18,101 @@ pub(super) fn delete_workbuddy_sessions(
             Err(e) => report.errors.push(e),
         }
     }
-    delete_workbuddy_sessions_at(&data_root, &extension_roots, ids, &mut report);
+    delete_workbuddy_sessions_at_with_token(
+        &data_root,
+        &extension_roots,
+        ids,
+        backup_failure_token,
+        fingerprint,
+        &mut report,
+    );
     Ok(report)
 }
 
 /// WorkBuddy 删除核心（路径参数化以便测试）。
 ///
-/// 顺序对齐 WorkDaddy `daemon.js` `/api/sessions/delete`（1.2.64）：
-/// 1. **先删可重试的正文**（`projects/<hash>/<id>.jsonl` 与 `<id>/`、`workspace/sessions/<id>`、
+/// 顺序对齐 WorkDaddy `daemon.js` `/api/sessions/delete`（1.3.14）：
+/// 1. **先**清 `app/sessions.json` 里的会话缓存条目 —— 且 fail-closed：缓存不可解析 /
+///    格式不符 / 是符号链接时**一个正文都不删**（参考侧 `session-delete-confinement.test.js`
+///    断言 "unreadable app cache fails before deleting session files"）。
+///    顺序反了的后果：正文已删、DB 行因缓存报错而保留 → 用户永久丢正文且重试永远失败。
+/// 2. 删可重试的正文（`projects/<hash>/<id>.jsonl` 与 `<id>/`、`workspace/sessions/<id>`、
 ///    `tasks/<id>`、`file-history/<id>`、`artifact-index/<id>.json`）；
-/// 2. 清 `app/sessions.json` 里的会话缓存条目（不清的话客户端列表会从缓存"复活"刚删的会话）；
 /// 3. 旧版 per-uid 扩展目录（5.x 通常不存在）；
 /// 4. **最后**才删 `workbuddy.db` 的 sessions 行 —— 它是失败重试的锚点。
 ///
 /// 正文删不掉时该会话的 DB 行**保留**：宁可让用户重试，也不要留下"列表里没了、磁盘上还在"的孤儿正文。
+#[cfg(test)]
 pub(super) fn delete_workbuddy_sessions_at(
     data_root: &Path,
     extension_roots: &[PathBuf],
     ids: &[String],
     report: &mut BuddySessionDeleteReport,
 ) {
-    // 1) 5.x 正文（按 id 精确删）
+    delete_workbuddy_sessions_at_with_token(
+        data_root,
+        extension_roots,
+        ids,
+        None,
+        "",
+        report,
+    );
+}
+
+/// WorkBuddy 删除核心（带「备份失败放行令牌」）。
+///
+/// 备份失败时：带有效令牌（用户已显式确认）→ 记日志后继续删；否则回 `backupFailed` +
+/// 新令牌并中止（fail-closed）。回给前端的文案**不带**底层细节，避免把本机绝对路径带出去
+/// （参考侧测试断言响应体里不含真实路径）。
+pub(super) fn delete_workbuddy_sessions_at_with_token(
+    data_root: &Path,
+    extension_roots: &[PathBuf],
+    ids: &[String],
+    backup_failure_token: Option<&str>,
+    fingerprint: &str,
+    report: &mut BuddySessionDeleteReport,
+) {
+    // 0) **删除前先给会话库做快照**（对齐 WorkDaddy `backupBeforeDelete`）。
+    //    必须在任何正文 / DB 行删除之前，且失败即中止（fail-closed）：
+    //    快照是「删错了唯一的回滚依据」，拿不到就不许删 —— 除非用户带有效令牌显式放行。
+    let db_path = data_root.join("workbuddy.db");
+    if !ids.is_empty() && db_path.is_file() {
+        if let Err(error) = backup_before_delete(&db_path, data_root, "workbuddy", ids.len()) {
+            if backup_failure_token
+                .map(|token| verify_backup_failure_token(token, fingerprint))
+                .unwrap_or(false)
+            {
+                eprintln!(
+                    "[Buddy Sessions] 会话数据库备份失败，用户已确认继续删除（workbuddy）: {}",
+                    error
+                );
+            } else {
+                report.backup_failed = true;
+                report.backup_failure_token = Some(issue_backup_failure_token(fingerprint));
+                report.errors.push(
+                    "会话数据库备份失败，已中止删除（未删除任何正文与数据库记录）".to_string(),
+                );
+                return;
+            }
+        } else {
+            eprintln!(
+                "[Buddy 删除放行] 会话数据库快照备份成功（workbuddy），继续删除 {} 个会话",
+                ids.len()
+            );
+        }
+    }
+
+    // 1) 会话缓存条目 —— 必须先于正文，且任何异常都直接中止（fail-closed）。
+    //    此时正文与 DB 行都还没动，用户修好缓存后重试即可，不会丢数据。
+    if let Err(e) = remove_workbuddy_session_cache(data_root, ids) {
+        report.errors.push(format!(
+            "会话缓存不可用，已中止删除（未删除任何正文与数据库记录）: {}",
+            e
+        ));
+        return;
+    }
+
+    // 2) 5.x 正文（按 id 精确删）
     let mut file_failed: HashSet<&str> = HashSet::new();
     if data_root.is_dir() {
         for id in ids {
@@ -58,19 +134,6 @@ pub(super) fn delete_workbuddy_sessions_at(
         .cloned()
         .collect();
 
-    // 2) 会话缓存条目
-    match remove_workbuddy_session_cache(data_root, &deletable) {
-        Ok(0) => {}
-        Ok(n) => eprintln!("[Buddy Sessions] 已清理会话缓存条目 {}", n),
-        Err(e) => {
-            report.errors.push(format!(
-                "清理会话缓存失败（已保留数据库记录以便重试）: {}",
-                e
-            ));
-            return;
-        }
-    }
-
     // 3) 旧版扩展目录（同样扫描该根下所有账号，不只看当前登录账号）
     for root in extension_roots {
         if !delete_session_files_in_extension(root, &deletable, report) {
@@ -82,7 +145,6 @@ pub(super) fn delete_workbuddy_sessions_at(
     }
 
     // 4) 最后删 DB 行
-    let db_path = data_root.join("workbuddy.db");
     if db_path.is_file() && !deletable.is_empty() {
         delete_workbuddy_db_rows(&db_path, &deletable, report);
     }

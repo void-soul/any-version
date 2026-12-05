@@ -5,8 +5,18 @@ import { useTranslation } from "react-i18next";
 import { RefreshCw, Trash2, Check, Loader2, MessageSquareText, ClipboardCopy, FolderOpen, Search, X, ChevronDown, ChevronRight, Folder, GitFork, FolderInput } from "lucide-react";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { theamedConfirm } from "../shared/ThemedAlert";
+import { BuddySessionDeleteDialog } from "./BuddySessionDeleteDialog";
 import { buildSessionGroups, formatCwd, formatRelative, resolveGroupLabel, sessionActivityAt, type BuddySessionDeleteReport, type BuddySessionForkReport, type BuddySessionMoveReport, type BuddySessionRecord, type Tab } from "./BuddyPanel.model";
 import type { Dispatch, SetStateAction, RefObject } from "react";
+
+/**
+ * 删除报告在共享类型上加「备份失败放行」两字段。
+ * `BuddyPanel.model.tsx` 在 500 行存量基线里（只许收缩），所以扩展类型放在这里。
+ */
+type SessionDeleteReport = BuddySessionDeleteReport & {
+  backupFailed?: boolean;
+  backupFailureToken?: string;
+};
 
 /** Owns the BuddySessions feature, independently of page rendering. */
 export function useBuddySessions({ platformEpochRef, setMessage, platform, tab, showMsg }: {
@@ -33,6 +43,9 @@ export function useBuddySessions({ platformEpochRef, setMessage, platform, tab, 
 
   // 待删除的会话（确认弹窗，支持批量）
   const [sessionDelete, setSessionDelete] = useState<{ ids: string[]; label: string } | null>(null);
+
+  // 备份失败放行令牌：后端签发（5 分钟有效、绑定本次删除范围），用户点「继续永久删除」时带回
+  const [backupFailureToken, setBackupFailureToken] = useState<string | null>(null);
 
   // 会话多选（批量删除）
   const [selectedSessionIds, setSelectedSessionIds] = useState<Set<string>>(new Set());
@@ -86,15 +99,34 @@ export function useBuddySessions({ platformEpochRef, setMessage, platform, tab, 
     }
   };
 
+  // 打开删除弹窗（每次都清掉上一次的放行令牌：令牌绑定删除范围，不能跨批次复用）
+  const openSessionDelete = (ids: string[], label: string) => {
+    setBackupFailureToken(null);
+    setSessionDelete({ ids, label });
+  };
+
   // 删除会话（数据库记录 + 本地会话文件，支持批量）
-  const deleteSessionsByIds = async (ids: string[]) => {
+  const deleteSessionsByIds = async (ids: string[], backupFailureToken?: string | null) => {
     if (ids.length === 0) return;
     setSessionsBusy(true);
+    let keepDialog = false;
     try {
-      const report = await invoke<BuddySessionDeleteReport>("buddy_delete_sessions", {
+      const report = await invoke<SessionDeleteReport>("buddy_delete_sessions", {
         platform,
         conversationIds: ids,
+        backupFailureToken: backupFailureToken ?? null,
       });
+      console.info(
+        `[Buddy 删除放行] platform=${platform} 会话数=${ids.length} 携带令牌=${Boolean(backupFailureToken)} → backupFailed=${Boolean(report.backupFailed)} 签发令牌=${Boolean(report.backupFailureToken)} errors=${report.errors.length}`,
+      );
+      if (report.backupFailed && report.backupFailureToken) {
+        // 数据库快照备份失败且用户尚未放行：不关弹窗，切到「继续永久删除」态。
+        // 此时后端一条都没删，不能报「会话已部分删除」。
+        setBackupFailureToken(report.backupFailureToken);
+        keepDialog = true;
+        return;
+      }
+      setBackupFailureToken(null);
       if (report.errors.length > 0) {
         showMsg(false, `${t("buddy.sessions.deletePartial")}: ${report.errors.join("；")}`);
       } else {
@@ -106,7 +138,7 @@ export function useBuddySessions({ platformEpochRef, setMessage, platform, tab, 
       showMsg(false, String(e));
     } finally {
       setSessionsBusy(false);
-      setSessionDelete(null);
+      if (!keepDialog) setSessionDelete(null);
     }
   };
 
@@ -230,10 +262,10 @@ const renderSessionsWorkspace = () => (<>
             </button>
             <button
               onClick={() =>
-                setSessionDelete({
-                  ids: [...selectedSessionIds],
-                  label: t("buddy.sessions.deleteBatchLabel", { count: selectedSessionIds.size }),
-                })
+                openSessionDelete(
+                  [...selectedSessionIds],
+                  t("buddy.sessions.deleteBatchLabel", { count: selectedSessionIds.size }),
+                )
               }
               disabled={selectedSessionIds.size === 0 || sessionsBusy}
               className="px-2 py-1 rounded-md text-tiny bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 flex items-center gap-1 cursor-pointer transition disabled:opacity-50"
@@ -410,7 +442,7 @@ const renderSessionsWorkspace = () => (<>
                                 <FolderInput className="w-3 h-3" />
                               </button>
                               <button
-                                onClick={() => setSessionDelete({ ids: [s.conversationId], label: s.title || s.conversationId })}
+                                onClick={() => openSessionDelete([s.conversationId], s.title || s.conversationId)}
                                 className="p-1.5 rounded-md bg-white/5 hover:bg-rose-500/15 text-rose-300 border border-white/10 cursor-pointer transition flex-shrink-0"
                                 title={t("buddy.sessions.deleteTitle")}
                               >
@@ -428,38 +460,19 @@ const renderSessionsWorkspace = () => (<>
           </div>
         </>);
 
-const renderSessionDeleteDialog = () => sessionDelete && (<div className="fixed inset-0 z-[130] modal-mask flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-[360px] max-w-[95vw] rounded-panel border border-white/10 bg-slate-900/95 shadow-2xl p-5">
-            <div className="flex items-center gap-2.5 mb-4">
-              <div className="w-9 h-9 rounded-card bg-rose-500/15 border border-rose-500/30 flex items-center justify-center">
-                <Trash2 className="w-4 h-4 text-rose-400" />
-              </div>
-              <div className="flex-1">
-                <h3 className="text-sm font-bold text-white">{t("buddy.sessions.deleteTitle")}</h3>
-              </div>
-              <button onClick={() => setSessionDelete(null)} className="p-1.5 rounded-ctl hover:bg-white/10 text-slate-400 cursor-pointer">
-                ✕
-              </button>
-            </div>
-            <p className="text-body text-slate-300 leading-relaxed mb-5 break-all">
-              {sessionDelete.ids.length === 1
-                ? t("buddy.sessions.deleteConfirm", { title: sessionDelete.label })
-                : t("buddy.sessions.deleteConfirmBatch", { count: sessionDelete.ids.length })}
-            </p>
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setSessionDelete(null)} className="px-3 py-1.5 rounded-ctl text-caption text-slate-400 hover:bg-white/5 cursor-pointer">
-                {t("buddy.cancel")}
-              </button>
-              <button
-                onClick={() => void deleteSessionsByIds(sessionDelete.ids)}
-                disabled={sessionsBusy}
-                className="px-4 py-1.5 rounded-ctl text-caption bg-rose-600 hover:bg-rose-500 text-white font-semibold cursor-pointer disabled:opacity-50"
-              >
-                {t("buddy.deleteConfirm")}
-              </button>
-            </div>
-          </div>
-        </div>);
+const renderSessionDeleteDialog = () => sessionDelete && (
+          <BuddySessionDeleteDialog
+            ids={sessionDelete.ids}
+            label={sessionDelete.label}
+            busy={sessionsBusy}
+            backupFailed={backupFailureToken !== null}
+            onCancel={() => {
+              setBackupFailureToken(null);
+              setSessionDelete(null);
+            }}
+            onConfirm={() => void deleteSessionsByIds(sessionDelete.ids, backupFailureToken)}
+          />
+        );
   return {
     setSessions,
     sessionDelete,

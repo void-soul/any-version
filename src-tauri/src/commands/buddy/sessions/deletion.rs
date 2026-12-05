@@ -17,6 +17,11 @@ pub struct BuddySessionDeleteReport {
     pub files_removed: usize,
     /// 非致命错误（如文件被客户端占用），不中断整体删除
     pub errors: Vec<String>,
+    /// 数据库快照备份失败且用户尚未放行 —— 前端据此弹「继续永久删除」
+    pub backup_failed: bool,
+    /// 备份失败时签发的放行令牌（5 分钟有效，绑定本次删除范围）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backup_failure_token: Option<String>,
 }
 
 /// 删除指定会话：数据库记录 + 本地会话文件（**正文一起删，不留孤儿**）。
@@ -32,6 +37,7 @@ pub struct BuddySessionDeleteReport {
 pub fn delete_sessions(
     platform: &str,
     conversation_ids: &[String],
+    backup_failure_token: Option<&str>,
 ) -> Result<BuddySessionDeleteReport, String> {
     let ids: Vec<String> = conversation_ids
         .iter()
@@ -44,9 +50,20 @@ pub fn delete_sessions(
     for id in &ids {
         crate::commands::buddy::session_transfer::codebuddy::validate_conversation_id(id)?;
     }
+    // 放行令牌绑定「平台 + 本批 id」：换一批会话或换平台都验不过
+    let fingerprint = range_fingerprint(platform, &ids);
+    eprintln!(
+        "[Buddy 删除放行] 删除请求: platform={}, 会话数={}, 范围指纹 {}…, 携带令牌={}",
+        platform,
+        ids.len(),
+        fingerprint.get(..8).unwrap_or(&fingerprint),
+        backup_failure_token.is_some()
+    );
     match platform {
-        "workbuddy" => delete_workbuddy_sessions(&ids),
-        "codebuddy-cn" | "codebuddy_cn" => delete_codebuddy_sessions(&ids),
+        "workbuddy" => delete_workbuddy_sessions(&ids, backup_failure_token, &fingerprint),
+        "codebuddy-cn" | "codebuddy_cn" => {
+            delete_codebuddy_sessions(&ids, backup_failure_token, &fingerprint)
+        }
         other => Err(format!("未知平台: {}", other)),
     }
 }
@@ -76,16 +93,20 @@ pub(super) fn current_platform_uid(
 
 pub(super) fn delete_codebuddy_sessions(
     ids: &[String],
+    backup_failure_token: Option<&str>,
+    fingerprint: &str,
 ) -> Result<BuddySessionDeleteReport, String> {
     let user_data_dir = crate::commands::buddy::codebuddy_cn::default_data_dir()
         .ok_or_else(|| "无法定位 CodeBuddy CN 数据目录".to_string())?;
     let extension_data_dir =
         crate::commands::buddy::session_transfer::codebuddy::codebuddy_extension_data_dir().ok();
     let mut report = BuddySessionDeleteReport::default();
-    delete_codebuddy_sessions_at(
+    delete_codebuddy_sessions_at_with_token(
         &user_data_dir,
         extension_data_dir.as_deref(),
         ids,
+        backup_failure_token,
+        fingerprint,
         &mut report,
     );
     Ok(report)
@@ -101,12 +122,65 @@ pub(super) fn delete_codebuddy_sessions(
 /// index.json 条目）。只删当前账号，另外 13 份会在切到那些账号后"复活"。
 /// 这就是 WorkDaddy `collectLineageMembersForDelete` 的等价物 —— 我们的同源副本不是 `meta.autoCopy`
 /// 链，而是"同一 id 落在多个账号目录"。
+#[cfg(test)]
 pub(super) fn delete_codebuddy_sessions_at(
     user_data_dir: &Path,
     extension_data_dir: Option<&Path>,
     ids: &[String],
     report: &mut BuddySessionDeleteReport,
 ) {
+    delete_codebuddy_sessions_at_with_token(
+        user_data_dir,
+        extension_data_dir,
+        ids,
+        None,
+        "",
+        report,
+    );
+}
+
+/// CN 删除核心（带「备份失败放行令牌」）。
+///
+/// 备份失败时：带有效令牌（用户已显式确认）→ 记日志后继续删；否则回 `backupFailed` +
+/// 新令牌并中止（fail-closed）。回给前端的文案**不带**底层细节（避免本机绝对路径外泄）。
+pub(super) fn delete_codebuddy_sessions_at_with_token(
+    user_data_dir: &Path,
+    extension_data_dir: Option<&Path>,
+    ids: &[String],
+    backup_failure_token: Option<&str>,
+    fingerprint: &str,
+    report: &mut BuddySessionDeleteReport,
+) {
+    // 0) 删除前先给 vscdb 做快照（对齐 WorkDaddy `backupBeforeDelete`），失败即中止
+    //    —— 除非用户带有效令牌显式放行。
+    let db_path = user_data_dir.join("codebuddy-sessions.vscdb");
+    if !ids.is_empty() && db_path.is_file() {
+        if let Err(error) = backup_before_delete(&db_path, user_data_dir, "codebuddy-cn", ids.len())
+        {
+            if backup_failure_token
+                .map(|token| verify_backup_failure_token(token, fingerprint))
+                .unwrap_or(false)
+            {
+                eprintln!(
+                    "[Buddy Sessions] 会话数据库备份失败，用户已确认继续删除（codebuddy-cn）: {}",
+                    error
+                );
+            } else {
+                report.backup_failed = true;
+                report.backup_failure_token = Some(issue_backup_failure_token(fingerprint));
+                report.errors.push(
+                    "会话数据库备份失败，已中止删除（未删除任何正文与数据库记录）".to_string(),
+                );
+                return;
+            }
+        } else {
+            eprintln!(
+                "[Buddy 删除放行] 会话数据库快照备份成功（codebuddy-cn），继续删除 {} 个会话",
+                ids.len()
+            );
+        }
+    }
+
     let files_ok = match extension_data_dir {
         Some(dir) => delete_session_files_in_extension(dir, ids, report),
         None => {
@@ -124,7 +198,6 @@ pub(super) fn delete_codebuddy_sessions_at(
             .push("会话正文未能全部删除，已保留数据库记录以便重试".to_string());
         return;
     }
-    let db_path = user_data_dir.join("codebuddy-sessions.vscdb");
     if db_path.is_file() {
         delete_vscdb_session_keys(&db_path, ids, report);
     }
