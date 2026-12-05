@@ -6,9 +6,12 @@ use super::{
     extract_stream_usage, get_collab_msg_id, google, header, json, log_proxy, log_proxy_json_full,
     log_proxy_raw, observe_usage_chunk, proxy_debug_enabled, push_request_log, push_usage_summary,
     reasoning_fallback, record_proxy_usage, record_usage_from_response, set_response_model, sse,
+    sse_events::{protocol_error_event, raw_sse_event},
     store_proxy_text_for, store_proxy_text_with, stream_guard, transform, Body, Event, Infallible,
     Instant, Json, ProxyConfig, ProxyState, Response, Sse, StatusCode, Value,
 };
+// 内容空闲看门狗（D25）：只有 `data:` 帧续命，纯保活不算 —— 见 `proxy::sse_idle`。
+use crate::proxy::sse_idle::{content_idle_stream as idle_guard, CONTENT_IDLE_TIMEOUT as IDLE};
 
 #[cfg(test)]
 #[path = "response_tests.rs"]
@@ -190,13 +193,14 @@ pub(super) async fn aggregate_upstream_stream(
     let mut chunks: Vec<Value> = Vec::new();
     let mut buffer = sse::SseBuffer::default();
     let mut progress = stream_guard::StreamProgress::new();
-    let mut failure = None;
-    let mut byte_stream = upstream_resp.bytes_stream();
+    let mut failure: Option<String> = None;
+    // 包装后要 pin：async_stream 产出的流不是 Unpin。
+    let mut byte_stream = Box::pin(idle_guard(upstream_resp.bytes_stream(), IDLE));
     'read: while let Some(item) = byte_stream.next().await {
         let bytes = match item {
             Ok(bytes) => bytes,
-            Err(_) => {
-                failure = Some("upstream stream read failed");
+            Err(e) => {
+                failure = Some(format!("upstream stream read failed: {e}"));
                 break;
             }
         };
@@ -206,7 +210,7 @@ pub(super) async fn aggregate_upstream_stream(
                 Ok(Some(block)) => block,
                 Ok(None) => break,
                 Err(error) => {
-                    failure = Some(error);
+                    failure = Some(error.to_string());
                     break 'read;
                 }
             };
@@ -216,7 +220,7 @@ pub(super) async fn aggregate_upstream_stream(
             if let Err(error) =
                 collect_aggregate_payload(&data, outbound, &mut chunks, &mut progress)
             {
-                failure = Some(error);
+                failure = Some(error.to_string());
                 break 'read;
             }
             if progress.saw_done() {
@@ -229,25 +233,25 @@ pub(super) async fn aggregate_upstream_stream(
         match buffer.finish() {
             Ok(Some(block)) => {
                 if let Some(data) = sse::extract_sse_data(&block) {
-                    failure =
-                        collect_aggregate_payload(&data, outbound, &mut chunks, &mut progress)
-                            .err();
+                    failure = collect_aggregate_payload(&data, outbound, &mut chunks, &mut progress)
+                        .err()
+                        .map(str::to_string);
                 }
             }
             Ok(None) => {}
-            Err(error) => failure = Some(error),
+            Err(error) => failure = Some(error.to_string()),
         }
     }
 
     if failure.is_none() && config.stream_truncation_guard {
         if progress.is_truncated() {
-            failure = Some("upstream stream ended before completion (truncated)");
+            failure = Some("upstream stream ended before completion (truncated)".to_string());
         } else if !progress.saw_content() && !progress.saw_finish() {
-            failure = Some("empty upstream completion");
+            failure = Some("empty upstream completion".to_string());
         }
     }
     if chunks.is_empty() || failure.is_some() {
-        let message = failure.unwrap_or("empty upstream stream");
+        let message = failure.unwrap_or_else(|| "empty upstream stream".to_string());
         let mut stats = state.stats.write().await;
         stats.failed_requests += 1;
         push_request_log(&config.source, format!("✗ 聚合流失败 502: {message}"));
@@ -345,27 +349,6 @@ fn collect_aggregate_payload(
     Ok(())
 }
 
-fn raw_sse_event(raw: &str) -> Event {
-    let mut event = Event::default();
-    if let Some(name) = sse::extract_sse_event(raw) {
-        event = event.event(name);
-    }
-    if let Some(data) = sse::extract_sse_data(raw) {
-        event = event.data(data);
-    }
-    event
-}
-
-fn protocol_error_event(protocol: &str, message: &str) -> Event {
-    let data = json!({"type":"error", "error":{"message":message,"type":"upstream_error","code":"upstream_parse"}});
-    let event = Event::default().data(data.to_string());
-    if protocol == "anthropic" {
-        event.event("error")
-    } else {
-        event
-    }
-}
-
 /// 流式响应：把上游（出站协议）SSE 转换为入站协议 SSE。
 /// - `claimed_model`：声明名 C（用于转换器回填）
 /// - `actual_model`：实际模型 B（用于流式用量统计落库）
@@ -394,7 +377,7 @@ pub(super) async fn stream_response(
         let guard = config.stream_truncation_guard;
         let reasoning_guard = config.reasoning_as_content;
         let ls = config.source.clone();
-        let stream = upstream_resp.bytes_stream();
+        let stream = idle_guard(upstream_resp.bytes_stream(), IDLE);
         // 协同上下文（用于 emit 事件）
         let collab_ctx = (state.app_handle.clone(), state.collab_room_id.clone());
         let collab_tool_id = state.tool_id.clone();
@@ -613,7 +596,7 @@ pub(super) async fn stream_response(
             let collab_tool_id = state.tool_id.clone();
             let out_proto = outbound.to_string();
             let in_proto = inbound.to_string();
-            let stream = upstream_resp.bytes_stream();
+            let stream = idle_guard(upstream_resp.bytes_stream(), IDLE);
             let sse = async_stream::stream! {
                 use futures_util::StreamExt;
                 let mut buffer = sse::SseBuffer::default();

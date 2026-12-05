@@ -1,10 +1,10 @@
 use axum::response::IntoResponse;
 // dispatch responsibility.
 use super::{
-    apply_masquerade, build_aliases, build_upstream_request, build_upstream_url, convert_request,
-    emit_proxy_event, json, log_proxy, log_proxy_json_full, optimizers, process_response,
-    proxy_debug_enabled, push_request_log, upstream_error, HeaderMap, Instant, Json, ProxyState,
-    Response, SessionIds, StatusCode, UpstreamErrorKind, Value,
+    apply_masquerade, build_aliases, build_upstream_request, build_upstream_url, channel_rescue,
+    convert_request, emit_proxy_event, json, log_proxy, log_proxy_json_full, optimizers,
+    process_response, proxy_debug_enabled, push_request_log, upstream_error, HeaderMap, Instant,
+    Json, ProxyState, Response, SessionIds, StatusCode, UpstreamErrorKind, Value,
 };
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -150,6 +150,13 @@ pub(super) async fn process_request(
             o.insert("stream".into(), json!(true));
         }
     }
+    // 流式用量（参考 2c2f416）：同协议透传也要注入 stream_options.include_usage ——
+    // 跨协议转换那条路本来就带，同协议 `convert_request` 直接 clone 就漏了，
+    // 结果 openai→openai 的流式请求上游不吐 usage，用量面板只能记 0。
+    // 调用方显式配过 stream_options 时不覆盖；上游不认该字段由 ⑦-0c 去掉重试兜住。
+    if upstream_stream && outbound == "openai" {
+        crate::proxy::stream_options::ensure_openai_stream_usage(&mut out_body);
+    }
     let (upstream_url, auth_name, route_api_key, route_headers) =
         build_upstream_url(&config, &outbound, &actual_model, upstream_stream);
     if upstream_url.is_empty() {
@@ -257,89 +264,67 @@ pub(super) async fn process_request(
             }),
         );
 
-        // ⑦-0 渠道校验：换路径重发。**只换 URL**，body 与认证一律不动
-        //（实测校验对象是 URL + 会话头族，往 body 塞 conversationId 无效）。
-        // 只有 2API 填了 `channel_check_alt_base_url` 才启用 —— 通用代理与聚合不受影响。
-        // 换路径失败就接着走下面的整流/协议回退，不新增硬失败点。
+        // ⑦-0 渠道校验兜底（换路径重发）+ ⑦-0b 两条路径都被拒后的请求级抢救（D2 / D22）。
+        // 逻辑在 `channel_rescue`：只换 URL / 只换 system 的承载通道，body 文本与认证不动。
+        // 失败不新增硬失败点：带回新的错误三元组继续走下面的整流/协议回退。
         if kind == UpstreamErrorKind::ChannelCheck && !config.upstream_is_aggregate {
-            if let Some(alt) = config
-                .channel_check_alt_base_url
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
+            match channel_rescue::try_channel_rescue(channel_rescue::RescueInput {
+                client: &state.client,
+                headers,
+                outbound: &outbound,
+                actual_model: &actual_model,
+                upstream_stream,
+                upstream_url: &upstream_url,
+                alt_base: config.channel_check_alt_base_url.as_deref(),
+                route_api_key: &route_api_key,
+                route_headers: &route_headers,
+                out_body: &out_body,
+                session: session.as_ref(),
+                log_source: &log_source,
+                started: start,
+            })
+            .await
             {
-                let (alt_url, alt_auth) = crate::proxy::upstream::resolve_url(
-                    &outbound,
-                    alt,
-                    &actual_model,
-                    upstream_stream,
-                    Some(false),
-                );
-                if !alt_url.is_empty() && alt_url != upstream_url {
-                    log_proxy(&format!(
-                        "↻ 渠道校验 → 换路径: POST {} auth={}",
-                        alt_url, alt_auth
-                    ));
-                    push_request_log(&log_source, format!("↻ 渠道校验命中，换路径重试 {alt_url}"));
-                    let alt_req = build_upstream_request(
-                        &state.client,
-                        headers,
-                        &alt_url,
-                        alt_auth,
-                        &route_api_key,
-                        &route_headers,
-                        &out_body,
-                        session.as_ref(),
-                    );
-                    match alt_req.send().await {
-                        Ok(alt_resp) if alt_resp.status().is_success() => {
-                            log_proxy(&format!(
-                                "✓ 换路径成功  ({}ms)",
-                                start.elapsed().as_millis()
-                            ));
-                            push_request_log(&log_source, "✓ 渠道校验兜底成功".to_string());
-                            return process_response(
-                                state,
-                                alt_resp,
-                                &config,
-                                inbound,
-                                &outbound,
-                                &claimed_model,
-                                &actual_model,
-                                is_stream,
-                                upstream_stream,
-                            )
-                            .await;
-                        }
-                        Ok(alt_resp) => {
-                            status = alt_resp.status();
-                            error_body = alt_resp.text().await.unwrap_or_else(|e| {
-                                log_proxy(&format!("✗ 读取回退上游错误响应体失败: {e}"));
-                                format!("{{\"error\":{{\"message\":\"fallback error body unreadable: {e}\"}}}}")
-                            });
-                            kind = upstream_error::classify(status.as_u16(), &error_body);
-                            // 回退路径上的 11102 只说明「这条路没这个模型」，不是模型真不存在：
-                            // 既不能对外宣称模型不可用，也不值得再整流/再回退。
-                            if kind == UpstreamErrorKind::ModelMissing {
-                                kind = UpstreamErrorKind::FallbackModelMissing;
-                            }
-                            err_label = upstream_error::label(kind, status.as_u16(), &error_body);
-                            log_proxy(&format!(
-                                "✗ 换路径也失败: {} [{}]",
-                                status.as_u16(),
-                                err_label
-                            ));
-                            push_request_log(
-                                &log_source,
-                                format!("✗ 换路径失败 {} {}", status.as_u16(), err_label),
-                            );
-                        }
-                        Err(e) => {
-                            log_proxy(&format!("✗ 换路径请求失败: {e}"));
-                            push_request_log(&log_source, format!("✗ 换路径请求失败: {e}"));
-                        }
-                    }
+                channel_rescue::Rescue::Rescued(resp) => {
+                    return process_response(
+                        state,
+                        resp,
+                        &config,
+                        inbound,
+                        &outbound,
+                        &claimed_model,
+                        &actual_model,
+                        is_stream,
+                        upstream_stream,
+                    )
+                    .await;
                 }
+                channel_rescue::Rescue::Failed {
+                    status: next_status,
+                    error_body: next_body,
+                    kind: next_kind,
+                } => {
+                    status = next_status;
+                    error_body = next_body;
+                    kind = next_kind;
+                }
+                channel_rescue::Rescue::Skipped => {}
+            }
+        }
+
+        // ⑦-0c 我们注入的 `stream_options` 被上游拒（报文点名该字段）→ 去掉后原路重发一次。
+        if !config.upstream_is_aggregate
+            && out_body.get("stream_options").is_some()
+            && crate::proxy::stream_options::is_stream_options_rejected(status.as_u16(), &error_body)
+        {
+            let retry = channel_rescue::retry_without_stream_options(channel_rescue::PlainRetry {
+                client: &state.client, headers, url: &upstream_url, auth_name: &auth_name,
+                route_api_key: &route_api_key, route_headers: &route_headers, body: &out_body,
+                session: session.as_ref(), log_source: &log_source,
+            })
+            .await;
+            if let Some(resp) = retry {
+                return process_response(state, resp, &config, inbound, &outbound, &claimed_model, &actual_model, is_stream, upstream_stream).await;
             }
         }
 

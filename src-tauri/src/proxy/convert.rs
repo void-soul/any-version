@@ -9,6 +9,8 @@
 
 use serde_json::Value;
 
+use super::non_chat_model::{has_non_chat_tag, is_non_chat_model_id};
+
 /// 请求体：P_in → P_out（同协议原样返回，不做模型名改写）。
 pub fn convert_request(inbound: &str, outbound: &str, body: &Value, model: &str) -> Value {
     match (inbound, outbound) {
@@ -199,9 +201,6 @@ fn strip_data_url_prefix(url: &str) -> Option<String> {
     Some(payload.to_string())
 }
 
-/// 标识非聊天模型的 tag（图像/视频生成，客户端拿去聊天会被上游拒）
-pub const NON_CHAT_MODEL_TAGS: &[&str] = &["text-to-image", "image-to-image", "text-to-video"];
-
 /// 名称以这些**前缀**开头的不是聊天模型（嵌入 / 补全 / 代码专用，选了报 `11102`）。
 ///
 /// 必须是**前缀**而不是子串：`x-completion-turbo` 这类正常聊天模型不该被误杀
@@ -219,11 +218,12 @@ pub const TINY_OUTPUT_MAX_TOKENS: u64 = 256;
 /// 判断一条模型目录项是不是「可聊天的模型」。
 ///
 /// 规则来自 WorkBuddy 后端 `/v2/enterprises/personal/models` 的实际结构：
-/// 1. `tags` 命中图像/视频 → 不是聊天模型
+/// 1. `tags` 命中图像/视频/音频生成 → 不是聊天模型（大小写不敏感）
 /// 2. `vendor == "tencent"` → 内部模型（补全/跳转等）
 /// 3. id 以 `nes-` / `completion-` / `codewise-` 开头 → 不是聊天模型
 /// 4. id 含 `rewrite` / `jump` → 内部功能
 /// 5. `0 < maxOutputTokens <= 256` → tiny 输出（补全/内联），选了会调不通
+/// 6. id 命中视频/音频生成后缀或片段 → 不是聊天模型（多模态对话优先放行）
 ///
 /// **这是唯一一份过滤规则**：`proxy` 的 `/v1/models` 与 Buddy 2API 的 preflight
 /// 都调它，避免两处漂移（镜像 Python 版 `_filter_chat_models` 的规则）。
@@ -234,18 +234,7 @@ pub fn is_chat_model(model: &Value) -> bool {
     if id.is_empty() {
         return false;
     }
-    let is_non_chat = model
-        .get("tags")
-        .and_then(|t| t.as_array())
-        .map(|tags| {
-            tags.iter().any(|t| {
-                t.as_str()
-                    .map(|s| NON_CHAT_MODEL_TAGS.contains(&s))
-                    .unwrap_or(false)
-            })
-        })
-        .unwrap_or(false);
-    if is_non_chat {
+    if has_non_chat_tag(model.get("tags")) {
         return false;
     }
     if model.get("vendor").and_then(|v| v.as_str()) == Some("tencent") {
@@ -259,6 +248,10 @@ pub fn is_chat_model(model: &Value) -> bool {
         return false;
     }
     if INTERNAL_MODEL_KEYWORDS.iter().any(|k| lower.contains(k)) {
+        return false;
+    }
+    // 视频/音频生成模型：选中必然失败（参考 issue #461）；多模态对话优先放行。
+    if is_non_chat_model_id(&lower) {
         return false;
     }
     // tiny 输出窗口：补全 / 内联提示类，上游会回 11102。缺失或 0 表示未知，不剔。

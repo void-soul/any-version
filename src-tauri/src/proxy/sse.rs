@@ -257,17 +257,36 @@ pub fn aggregate_chat_chunks(
 ///
 /// `incremental = true`（标准 `delta.tool_calls`）时 `arguments` 是**增量片段**，要接在
 /// 已有片段之后；`false`（`message.tool_calls` 一次给全）时直接覆盖。
+///
+/// **无 `index` 时按 `id` 归槽**（2026-12-05 修正，对齐参考 423d697）：
+/// 原先 `unwrap_or(0)` 会把一条帧里的多个工具调用全部并进 0 号槽 ——
+/// 客户端拿到的是「一个参数拼在一起、名字被覆盖」的畸形调用，执行的是错工具。
 fn push_tool_call(
     tools: &mut Vec<(u64, String, String, String, String)>,
     call: &serde_json::Value,
     incremental: bool,
 ) {
-    let index = call.get("index").and_then(|v| v.as_u64()).unwrap_or(0);
     let id = call
         .get("id")
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
+    let index = match call.get("index").and_then(|v| v.as_u64()) {
+        Some(index) => index,
+        None => {
+            // 无 index：优先按 id 找已有槽；id 也为空（纯增量帧）就新开一槽，
+            // 绝不再默认并进 0 号槽。
+            let existing = if id.is_empty() {
+                None
+            } else {
+                tools.iter().position(|(_, slot_id, _, _, _)| *slot_id == id)
+            };
+            match existing {
+                Some(position) => tools[position].0,
+                None => tools.iter().map(|(slot, _, _, _, _)| *slot).max().map_or(0, |max| max + 1),
+            }
+        }
+    };
     let kind = call
         .get("type")
         .and_then(|v| v.as_str())
@@ -336,6 +355,52 @@ mod tests {
             json!("{\"path\":\"a.txt\"}")
         );
         assert_eq!(out["choices"][0]["finish_reason"], json!("tool_calls"));
+    }
+
+    #[test]
+    fn tool_calls_without_index_are_slotted_by_id() {
+        // 2026-12-05 修正：上游不给 index 时，原先全部并进 0 号槽 ——
+        // 两个调用会拼成一个畸形调用（参数串在一起、名字被后者覆盖）。
+        let chunks = vec![
+            json!({"choices": [{"index": 0, "delta": {"tool_calls": [
+                {"id": "call_a", "type": "function",
+                 "function": {"name": "read_file", "arguments": "{\"path\":\"a\"}"}}]}}]}),
+            json!({"choices": [{"index": 0, "delta": {"tool_calls": [
+                {"id": "call_b", "type": "function",
+                 "function": {"name": "write_file", "arguments": "{\"path\":\"b\"}"}}]}}]}),
+            // 同一 id 的后续增量帧必须接回自己的槽
+            json!({"choices": [{"index": 0, "delta": {"tool_calls": [
+                {"id": "call_a", "function": {"arguments": ",\"x\":1}"}}]}}]}),
+        ];
+        let out = aggregate_chat_chunks(&chunks, "m");
+        let calls = out["choices"][0]["message"]["tool_calls"].as_array().unwrap();
+        assert_eq!(calls.len(), 2, "两个调用必须各占一槽: {calls:?}");
+        assert_eq!(calls[0]["id"], json!("call_a"));
+        assert_eq!(calls[0]["function"]["name"], json!("read_file"));
+        assert_eq!(
+            calls[0]["function"]["arguments"],
+            json!("{\"path\":\"a\"},\"x\":1}"),
+            "同 id 的增量要接回自己的槽（增量按原样拼接）"
+        );
+        assert_eq!(calls[1]["id"], json!("call_b"));
+        assert_eq!(calls[1]["function"]["name"], json!("write_file"));
+        assert_eq!(calls[1]["function"]["arguments"], json!("{\"path\":\"b\"}"));
+    }
+
+    #[test]
+    fn tool_calls_without_index_or_id_open_new_slots() {
+        // 纯增量帧（既无 index 也无 id）不能并进 0 号槽，否则会污染已有调用
+        let chunks = vec![
+            json!({"choices": [{"index": 0, "delta": {"tool_calls": [
+                {"function": {"name": "first", "arguments": "{}"}}]}}]}),
+            json!({"choices": [{"index": 0, "delta": {"tool_calls": [
+                {"function": {"name": "second", "arguments": "{}"}}]}}]}),
+        ];
+        let out = aggregate_chat_chunks(&chunks, "m");
+        let calls = out["choices"][0]["message"]["tool_calls"].as_array().unwrap();
+        assert_eq!(calls.len(), 2, "{calls:?}");
+        assert_eq!(calls[0]["function"]["name"], json!("first"));
+        assert_eq!(calls[1]["function"]["name"], json!("second"));
     }
 
     #[test]

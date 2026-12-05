@@ -45,9 +45,13 @@ pub(super) async fn models_handler(
             req = req.header(header::CONTENT_TYPE, v);
         }
     }
-    if let Some(ua) = headers.get(header::USER_AGENT) {
-        if let Ok(v) = ua.to_str() {
-            req = req.header(header::USER_AGENT, v);
+    // 入站 UA 只在供应商没配 UA 时透传：reqwest 的 `header()` 是 append 语义，
+    // 两边都发会造出两个 User-Agent 头（WorkBuddy 这类按 UA 做渠道校验的上游会判异常）。
+    if !crate::proxy::headers::overrides(&config.upstream_headers, "user-agent") {
+        if let Some(ua) = headers.get(header::USER_AGENT) {
+            if let Ok(v) = ua.to_str() {
+                req = req.header(header::USER_AGENT, v);
+            }
         }
     }
 

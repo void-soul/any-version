@@ -593,9 +593,9 @@ use inbound::{
     chat_completions_handler, count_tokens_handler, google_handler, health_handler,
     messages_handler, models_handler, responses_handler,
 };
-
+mod channel_rescue;
 mod dispatch;
 use dispatch::process_request;
-
 mod response;
+mod sse_events;
 use response::process_response;

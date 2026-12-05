@@ -1,6 +1,8 @@
 pub mod channel;
 pub mod failure;
 pub mod metering;
+pub mod move_system_to_user;
+pub mod non_chat_model;
 pub mod hooks;
 pub mod convert;
 pub mod empty_answer;
@@ -15,7 +17,9 @@ pub mod schema_fix;
 pub mod server;
 pub mod session_headers;
 pub mod sse;
+pub mod sse_idle;
 pub mod stream_guard;
+pub mod stream_options;
 pub mod transform;
 pub mod types;
 pub mod upstream;
