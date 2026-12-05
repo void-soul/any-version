@@ -114,14 +114,14 @@ pub use switch_usage::{record_switch_usage, ensure_switch_snapshot_current};
 use account_index::{load_index, load_index_checked};
 mod identity;
 use identity::{matching_account_id, reliable_email, validate_account};
-
+mod refresh_cas;
+pub use refresh_cas::upsert_account_after_refresh;
 fn save_index(platform: BuddyPlatform, index: &BuddyAccountIndex) -> Result<(), String> {
     let path = index_path(platform)?;
     let content =
         serde_json::to_string_pretty(index).map_err(|e| format!("序列化账号索引失败: {}", e))?;
     write_atomic(&path, &content)
 }
-
 mod oauth_enrichment;
 pub use oauth_enrichment::merge_optional_oauth_enrichment;
 

@@ -11,10 +11,13 @@
 
 pub(crate) mod atrest;
 pub(crate) mod credentials;
+pub(crate) mod headers;
+pub(crate) mod keepalive_window;
+pub(crate) mod outbound_ua;
 pub(crate) mod upstream;
 mod refresh;
 
-use crate::proxy::types::{ProxyConfig, UpstreamHeader};
+use crate::proxy::types::ProxyConfig;
 
 /// 启动前自检的一项结果
 #[derive(Debug, Clone, serde::Serialize)]
@@ -106,7 +109,6 @@ pub fn run_preflight(inputs: &PreflightInputs) -> PreflightReport {
 /// 上游地址与鉴权头。`upstream_api_key` 留空 —— 鉴权由 `upstream_headers` 里的
 /// `Authorization` 承担，`proxy` 的 `has_authorization` 会因此跳过 provider key 注入。
 pub fn build_proxy_config(port: u16, account: &credentials::Account) -> ProxyConfig {
-    use crate::proxy::types::UpstreamHeader;
     let mut cfg = ProxyConfig::default();
     cfg.listen_address = "127.0.0.1".to_string();
     cfg.listen_port = port;
@@ -150,31 +152,9 @@ pub fn build_proxy_config(port: u16, account: &credentials::Account) -> ProxyCon
     cfg
 }
 
-/// WorkBuddy 后端要求的 5 个鉴权头
-pub fn workbuddy_headers(account: &credentials::Account) -> Vec<UpstreamHeader> {
-    vec![
-        UpstreamHeader {
-            key: "Authorization".to_string(),
-            value: format!("Bearer {}", account.access_token),
-        },
-        UpstreamHeader {
-            key: "X-User-Id".to_string(),
-            value: account.uid.clone(),
-        },
-        UpstreamHeader {
-            key: "X-Enterprise-Id".to_string(),
-            value: account.enterprise_id.clone(),
-        },
-        UpstreamHeader {
-            key: "X-Tenant-Id".to_string(),
-            value: account.enterprise_id.clone(),
-        },
-        UpstreamHeader {
-            key: "X-Domain".to_string(),
-            value: account.domain.clone(),
-        },
-    ]
-}
+/// WorkBuddy 后端的出站请求头（5 鉴权头 + UA 族）—— 实现在 [`headers`]，这里只做再导出：
+/// 聊天、预检、账号热更新三处共用同一份。
+pub use headers::workbuddy_headers;
 
 #[cfg(test)]
 mod tests {
@@ -267,6 +247,8 @@ mod tests {
         assert_eq!(get("X-Enterprise-Id").as_deref(), Some("ent-1"));
         assert_eq!(get("X-Tenant-Id").as_deref(), Some("ent-1"));
         assert_eq!(get("X-Domain").as_deref(), Some("www.codebuddy.cn"));
+        // 头族本身（含 UA / X-IDE-Version）在 `headers` 模块里测；这里只钉「配置真的用了它」。
+        assert!(get("User-Agent").is_some(), "UA 族必须随配置注入");
         assert!(
             crate::proxy::headers::has_authorization(&cfg.upstream_headers),
             "显式带 Authorization 时 proxy 不应再注入 provider key"
@@ -286,6 +268,20 @@ mod tests {
         assert_eq!(uid_of(&a).as_deref(), Some("uid-1"));
         assert_eq!(uid_of(&b).as_deref(), Some("uid-2"), "切号后鉴权头要跟着换");
         assert_eq!(a.listen_port, b.listen_port, "切号不需要换端口/重启");
+    }
+
+    #[test]
+    fn global_account_gets_international_ua_brand() {
+        let mut global = account();
+        global.domain = "www.workbuddy.ai".into();
+        let cfg = build_proxy_config(8788, &global);
+        let ua = cfg
+            .upstream_headers
+            .iter()
+            .find(|h| h.key.eq_ignore_ascii_case("User-Agent"))
+            .map(|h| h.value.clone())
+            .expect("必须带 User-Agent");
+        assert!(ua.starts_with("WorkBuddy AI/"), "{ua}");
     }
 
     #[test]
@@ -693,6 +689,8 @@ fn start_credentials_watcher(
 
 #[cfg(test)]
 mod runtime_tests;
+#[cfg(test)]
+mod real_machine_probe;
 
     /// 端到端：真机起服务、打真请求。
     ///

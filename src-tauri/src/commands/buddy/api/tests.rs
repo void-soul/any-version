@@ -107,6 +107,12 @@ fn revoked_refresh_errors_are_classified() {
     assert!(is_revoked_refresh_error("12153:refresh token is invalid"));
     assert!(is_revoked_refresh_error("Token is not active"));
     assert!(!is_revoked_refresh_error("network timeout"));
+    // 2026-12-05 补：只带数字码、不带任何已知文案的形态也要认（上游换过文案）
+    assert!(is_revoked_refresh_error("12153"));
+    assert!(is_revoked_refresh_error("12153:refresh token failed"));
+    assert!(is_session_dead_code(Some(SESSION_DEAD_CODE)));
+    assert!(!is_session_dead_code(Some(10001)));
+    assert!(!is_session_dead_code(None));
     // 带前缀的错误要能被上层识别成"需重新登录"
     assert!(revoked_error("invalid_grant").starts_with(AUTH_REVOKED_PREFIX));
 }
@@ -136,8 +142,13 @@ fn refresh_due_matches_reference_cadence() {
     ));
     // 已过期 → 刷
     assert!(refresh_due_at(Some(now - 1000), Some(today_ms), now));
-    // 没有过期时间（老账号/导入）→ 刷
-    assert!(refresh_due_at(None, Some(today_ms), now));
+    // 2026-12-05 修正：到期未知（老账号 / 第三方导入 / expiresAt=0）不再每次调用都刷，
+    // 改走每日保活 —— 今天刷过就不刷，真过期由「用量 401 → 强制刷新」那条第二跳兜住
+    assert!(!refresh_due_at(None, Some(today_ms), now));
+    assert!(!refresh_due_at(Some(0), Some(today_ms), now));
+    assert!(refresh_due_at(None, Some(yesterday_ms), now));
+    // 到期未知且从没刷过 → 刷一次换到完整信息
+    assert!(refresh_due_at(None, None, now));
 }
 
 #[test]
@@ -270,6 +281,16 @@ fn token_expiry_normalization() {
     let from_in = token_expiry_at(&json!({"expiresIn": 3600})).unwrap();
     let now_ms = chrono::Utc::now().timestamp_millis();
     assert!((from_in - (now_ms + 3600_000)).abs() < 2000);
+    // 0 / 负数 = 未知（对齐 WorkDaddy normalizeTimestamp：<= 0 → null），
+    // 绝不能当成"已过期"，更不能覆盖调用方已知的到期时间
+    assert_eq!(token_expiry_at(&json!({"expiresAt": 0})), None);
+    assert_eq!(token_expiry_at(&json!({"expiresAt": -1})), None);
+    assert_eq!(token_expiry_at(&json!({"expires_at": "0"})), None);
+    assert_eq!(token_expiry_at(&json!({"expiresIn": 0})), None);
+    assert_eq!(token_expiry_at(&json!({"expiresIn": -60})), None);
+    assert_eq!(token_expiry_at(&json!({})), None);
+    // 0 归 null 后，expiresIn 仍可作为回退
+    assert!(token_expiry_at(&json!({"expiresAt": 0, "expiresIn": 60})).is_some());
 }
 
 // ─── 签到结果分类（对齐 WorkDaddy `checkin-result.js` 的语义） ───

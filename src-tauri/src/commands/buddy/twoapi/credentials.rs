@@ -258,7 +258,15 @@ impl Credentials {
         let account = parse_account(&snapshot.raw, &self.secret)?;
         let key = identity(&account);
         state.policy.check(&key, std::time::Instant::now())?;
-        if !needs_refresh(account.expires_at_ms, now_ms(), REFRESH_SKEW_MS) { return Ok(account); }
+        // 保活窗口（72h / 14 天最大年龄 / 未知到期 24h 节流）与「上次刷新时间 = auth 文件
+        // mtime」的口径都在 keepalive_window.rs。
+        if !super::keepalive_window::keepalive_due_with_mtime(
+            account.expires_at_ms,
+            snapshot.mtime,
+            super::keepalive_window::now_ms(),
+        ) {
+            return Ok(account);
+        }
         let pending = state.pending.take().filter(|(identity, _)| identity == &key);
         let tokens = match pending {
             Some((_, tokens)) => tokens,
@@ -585,19 +593,6 @@ mod tests {
     }
 
     #[test]
-    fn token_refresh_is_decided_with_a_skew_margin() {
-        // 到期前 60s 就要刷新：否则请求正好卡在过期瞬间发出，服务端会拒
-        let now = 1_000_000_000_000i64;
-        assert!(super::needs_refresh(now + 30_000, now, 60_000), "临近过期应刷新");
-        assert!(!super::needs_refresh(now + 120_000, now, 60_000), "还很新不用刷");
-        assert!(super::needs_refresh(now - 1_000, now, 60_000), "已过期必须刷");
-        assert!(
-            !super::needs_refresh(0, now, 60_000),
-            "没有过期时间就别乱刷（明文/老格式登录态）"
-        );
-    }
-
-    #[test]
     fn missing_file_yields_readable_error() {
         let cred = super::Credentials::new(
             PathBuf::from("D:/no/such/workbuddy-desktop.info"),
@@ -660,25 +655,4 @@ mod tests {
         assert_eq!(found, Some(new), "应取 mtime 最新的那个");
         let _ = std::fs::remove_dir_all(&dir);
     }
-}
-
-/// 提前这么多毫秒就认为需要刷新（到期瞬间才刷会撞上服务端拒绝）
-pub const REFRESH_SKEW_MS: i64 = 60_000;
-
-/// 当前 epoch 毫秒
-pub fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
-}
-
-/// token 是否需要刷新。
-///
-/// `expires_at_ms <= 0` 表示登录态里没有过期时间（老格式/明文），此时不猜、不刷。
-pub fn needs_refresh(expires_at_ms: i64, now_ms: i64, skew_ms: i64) -> bool {
-    if expires_at_ms <= 0 {
-        return false;
-    }
-    now_ms + skew_ms >= expires_at_ms
 }

@@ -66,8 +66,11 @@ pub(super) async fn fetch(account: Account) -> Result<Tokens, Failure> {
         return Err(Failure {message:"缺少刷新凭据".into(), terminal:true, wait:None});
     }
     let url = format!("{}/v2/plugin/auth/token/refresh", super::upstream::BACKEND_BASE);
+    // 出站 UA 对齐（D21）：参考 0063 写明「全部出站请求生效：chat/refresh/checkin/...」，
+    // reqwest 不配 UA 时默认不发该头 —— 刷新路径此前就是这种形态。
     let response = reqwest::Client::new().post(url)
         .bearer_auth(&account.access_token)
+        .header("User-Agent", super::outbound_ua::desktop_ua_for(&account.domain))
         .header("X-User-Id", &account.uid).header("X-Enterprise-Id", &account.enterprise_id)
         .header("X-Tenant-Id", &account.enterprise_id).header("X-Domain", &account.domain)
         .header("X-Refresh-Token", &account.refresh_token).header("X-Auth-Refresh-Source", "plugin")
@@ -147,6 +150,6 @@ mod tests {
         assert!(!error.terminal);
         let tokens = decode(response(200, r#"{"code":0,"data":{"accessToken":"new","refreshToken":"rotated","expiresIn":3600}}"#)).await.ok().unwrap();
         assert_eq!(tokens.refresh.as_deref(), Some("rotated"));
-        assert!(tokens.expires_at.unwrap() > super::super::credentials::now_ms() + 3500_000);
+        assert!(tokens.expires_at.unwrap() > super::super::keepalive_window::now_ms() + 3500_000);
     }
 }
