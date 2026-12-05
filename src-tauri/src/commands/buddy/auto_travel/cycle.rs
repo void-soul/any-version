@@ -95,6 +95,11 @@ pub async fn run_auto_travel_cycle_if_needed(
         }
         attempted_ids.push(account.id.clone());
 
+        // 任务前置保活：与签到侧同构 —— 令牌临期/过期先刷一次，避免整轮 401。
+        // 旅行是 WorkBuddy 专属活动，平台固定。
+        let account =
+            &super::super::api::ensure_fresh_access_token(BuddyPlatform::Workbuddy, &account).await;
+
         // 这笔旅行归属的日期：归来/领取都归档到出发那天
         // （跨零点时，比如 23:50 出发、次日 01:00 归来，仍记在出发日）
         let travel_day = sch

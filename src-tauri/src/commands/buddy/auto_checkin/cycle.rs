@@ -123,6 +123,10 @@ pub async fn run_auto_checkin_cycle_if_needed(
         let account = &claimed.0;
         let _claim = claimed.1;
         if !same_settings(&execution_base, &get_config_checked()?) { break; }
+        // 任务前置保活：令牌临期/过期就先刷一次再签到。
+        // 不刷的话，后台跑一晚 + 用户没开面板 = 令牌过期即整轮 401，该账号当天直接 exhausted，
+        // 而刷新一下本来能救回来（WorkDaddy `daemon.js::performAccountCheckin` 与参考 D patch 0029 都做这一步）。
+        let account = &api::ensure_fresh_access_token(platform, account).await;
         let email_display = if !account.email.trim().is_empty() {
             account.email.clone()
         } else {

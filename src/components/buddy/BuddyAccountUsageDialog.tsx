@@ -126,6 +126,23 @@ export function BuddyAccountUsageDialog({ displayName, usageAccount, planBadge, 
           );
         })()}
 
+        {(() => {
+          // 非吊销的令牌刷新失败此前只进后端日志：配额查询成功时界面上完全看不到。
+          const raw = usageAccount.authRaw as
+            | { lastRefreshError?: string; lastRefreshErrorAt?: number }
+            | null
+            | undefined;
+          if (!raw?.lastRefreshError) return null;
+          return (
+            <div className="text-micro text-amber-400/90 mb-3">
+              {t("buddy.refreshWarning")}: {raw.lastRefreshError}
+              {raw.lastRefreshErrorAt
+                ? ` · ${formatTime(Math.floor(raw.lastRefreshErrorAt / 1000))}`
+                : ""}
+            </div>
+          );
+        })()}
+
         <div className="flex justify-end gap-2 pt-1">
           <button
             onClick={() => refreshAccount(usageAccount.id)}

@@ -21,17 +21,41 @@ pub const TRAVEL_AUTH_EXPIRED_PREFIX: &str = AUTH_EXPIRED_PREFIX;
 /// 账号状态：登录态已被吊销，需重新登录/重新导入。
 pub const STATUS_AUTH_REVOKED: &str = "auth_revoked";
 
+/// 官方「会话已失效」业务码（参考 D `services/tencent.py` / `grouppool.py`：12153 = session dead）。
+pub const SESSION_DEAD_CODE: i64 = 12153;
+
+/// 业务码是否表示会话已失效（刷新救不回来）。
+pub fn is_session_dead_code(code: Option<i64>) -> bool {
+    code == Some(SESSION_DEAD_CODE)
+}
+
 /// refresh 接口的错误文本是否属于「会话已被服务端吊销」（这种重试没有任何意义）。
 ///
 /// 实测（2026-10-23，17/20 账号同时中招）两种形态：
 /// - 聚合网关：`invalid_grant: Session doesn't have required client`
 /// - 官方域：`refresh token is invalid`
+///
+/// 2026-12-05 补：原先只认文案，**漏认数字码 `12153`** —— 上游把文案换成
+/// 「12153:refresh token failed」这类不带 `invalid_grant` 的形态时，好号会被当成网络错误反复重试。
 pub fn is_revoked_refresh_error(message: &str) -> bool {
     let lower = message.to_lowercase();
     lower.contains("invalid_grant")
         || lower.contains("refresh token is invalid")
         || lower.contains("session doesn't have required client")
         || lower.contains("token is not active")
+        || lower.contains(&SESSION_DEAD_CODE.to_string())
+}
+
+/// 构造「本次鉴权没过、刷新一次可能恢复」的错误文案（带 [`AUTH_EXPIRED_PREFIX`]）。
+///
+/// 与 [`revoked_error`] 的分工：只有明确的会话失效信号（12153 / refresh 吊销文案）才判吊销，
+/// 其余 401/403 一律走这里 —— 单次网关抖动不该把账号打成 `auth_revoked`（2026-12-05 修正）。
+pub(super) fn auth_expired_error(detail: &str) -> String {
+    format!(
+        "{}本次请求未通过鉴权（{}），刷新一次令牌可能恢复",
+        AUTH_EXPIRED_PREFIX,
+        detail.trim()
+    )
 }
 
 /// 构造「登录态被吊销」的错误文案（带 [`AUTH_REVOKED_PREFIX`]，调用方据此置账号状态）。
@@ -176,6 +200,98 @@ pub(super) async fn travel_request_once(
     serde_json::from_str(&text).map_err(|e| {
         TravelAttempt::Retryable(format!("解析 {} 响应失败 (host={}): {}", path, host, e))
     })
+}
+
+/// 成长中心「领取」类接口的原始响应（保留 HTTP 状态码）。
+///
+/// `travel_request` 会把非 200 压成错误字符串，但领取接口必须区分：
+/// **409 = 该档位/任务此前已领取（成功终态，不是失败）**，401/403 = 登录态过期。
+/// 压成字符串就分不出来了，所以这里单独保留 `(status, text)`。
+pub(crate) async fn travel_request_raw(
+    method: reqwest::Method,
+    path: &str,
+    body: Option<Value>,
+    access_token: &str,
+    uid: Option<&str>,
+    enterprise_id: Option<&str>,
+    domain: Option<&str>,
+) -> Result<TravelRawResponse, String> {
+    let hosts = workbuddy_api_hosts(access_token);
+    // 有副作用的请求只打首选域：换域重发会重复领取（与 travel_request 同约束）。
+    let hosts: Vec<&'static str> = if method == reqwest::Method::GET {
+        hosts
+    } else {
+        hosts.into_iter().take(1).collect()
+    };
+    let mut last_err: Option<String> = None;
+    for (index, host) in hosts.iter().enumerate() {
+        let timeout = if index == 0 { 30 } else { 8 };
+        match travel_request_once_raw(
+            host,
+            timeout,
+            method.clone(),
+            path,
+            body.clone(),
+            access_token,
+            uid,
+            enterprise_id,
+            domain,
+        )
+        .await
+        {
+            Ok(response) => return Ok(response),
+            Err(error) => last_err = Some(error),
+        }
+    }
+    Err(last_err.unwrap_or_else(|| format!("请求 {} 失败：所有候选域均不可用", path)))
+}
+
+/// `travel_request_raw` 的原始响应体。
+pub(crate) struct TravelRawResponse {
+    pub status: u16,
+    pub text: String,
+}
+
+async fn travel_request_once_raw(
+    host: &str,
+    timeout_secs: u64,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<Value>,
+    access_token: &str,
+    uid: Option<&str>,
+    enterprise_id: Option<&str>,
+    domain: Option<&str>,
+) -> Result<TravelRawResponse, String> {
+    let client = build_client_with_timeout(timeout_secs)?;
+    let url = format!("{}{}", host, path);
+    let mut req = if method == reqwest::Method::GET {
+        client.get(&url)
+    } else {
+        client.post(&url)
+    }
+    .header("Authorization", format!("Bearer {}", access_token))
+    .header("Content-Type", "application/json");
+    if let Some(u) = uid {
+        req = req.header("X-User-Id", u);
+    }
+    if let Some(eid) = enterprise_id {
+        req = req.header("X-Enterprise-Id", eid);
+        req = req.header("X-Tenant-Id", eid);
+    }
+    if let Some(d) = domain {
+        req = req.header("X-Domain", d);
+    }
+    if let Some(body) = body {
+        req = req.json(&body);
+    }
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("请求 {} 失败: {}", path, e))?;
+    let status = resp.status().as_u16();
+    let text = resp.text().await.unwrap_or_default();
+    Ok(TravelRawResponse { status, text })
 }
 
 /// 查询旅行状态。

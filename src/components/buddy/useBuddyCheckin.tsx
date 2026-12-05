@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { RefreshCw, Loader2, Gauge, CalendarCheck, Eraser, ChevronDown, ChevronRight, ChevronLeft, CalendarDays, ListChecks, Cat } from "lucide-react";
 import { GROWTH_CAT_STATE_KEY, addMinutes, buildMonthCells, dayProgress, localDateStr, localMonthStr, monthBounds, shiftMonthStr, type BuddyAccount, type BuddyActionLogEntry, type BuddyAutoCheckinConfig, type BuddyAutoTravelConfig, type BuddyCheckinTasksView, type BuddyDailyRecords, type BuddyGrowthOverview, type BuddyTravelTasksView, type Tab } from "./BuddyPanel.model";
+import { BuddyManualCheckinButton, BuddyManualCheckinSection, BuddyStreakTiers } from "./BuddyManualCheckinParts";
+import { useBuddyManualActions } from "./useBuddyManualActions";
 import type { Dispatch, SetStateAction } from "react";
 
 /** Owns the BuddyCheckin feature, independently of page rendering. */
@@ -29,6 +31,8 @@ export function useBuddyCheckin({ setMessage, tab, showMsg, load, platform }: {
   // 签到/派旅行只对 WorkBuddy 账号有效：状态卡固定用 WorkBuddy 账号列表，
   // 与顶部的平台选择解耦（否则在默认的 CodeBuddy CN 标签下会全部显示"待生成/未安排"）。
   const [wbAccounts, setWbAccounts] = useState<BuddyAccount[]>([]);
+  // 手动签到可用的全部账号（含 CodeBuddy CN）；自动签到/派出仍只认 WorkBuddy。
+  const [manualAccounts, setManualAccounts] = useState<BuddyAccount[]>([]);
 
   // 成长计划视图（任务进度 / 连续活跃 / 猫猫旅行 / 奖励），仅 WorkBuddy 账号
   const [growth, setGrowth] = useState<BuddyGrowthOverview | null>(null);
@@ -92,7 +96,7 @@ export function useBuddyCheckin({ setMessage, tab, showMsg, load, platform }: {
   // 自动签到配置/行为日志/今日任务列表/旅行配置加载（签到与派出仅限 WorkBuddy）
   const loadAutoCheckin = useCallback(async () => {
     try {
-      const [config, logs, tasks, travel, travelTaskView, wb] = await Promise.all([
+      const [config, logs, tasks, travel, travelTaskView, wb, cn] = await Promise.all([
         invoke<BuddyAutoCheckinConfig>("buddy_auto_checkin_get_config"),
         invoke<BuddyActionLogEntry[]>("buddy_get_action_logs"),
         invoke<BuddyCheckinTasksView>("buddy_auto_checkin_tasks"),
@@ -100,6 +104,8 @@ export function useBuddyCheckin({ setMessage, tab, showMsg, load, platform }: {
         invoke<BuddyTravelTasksView>("buddy_auto_travel_tasks"),
         // 状态卡固定用 WorkBuddy 账号：与签到/派出的数据源保持一致
         invoke<BuddyAccount[]>("buddy_list_accounts", { platform: "workbuddy" }),
+        // 手动签到入口需要 CN 账号（自动任务不覆盖 CN）
+        invoke<BuddyAccount[]>("buddy_list_accounts", { platform: "codebuddy_cn" }),
       ]);
       setAutoConfig(config);
       setActionLogs(logs ?? []);
@@ -107,6 +113,7 @@ export function useBuddyCheckin({ setMessage, tab, showMsg, load, platform }: {
       setTravelConfig(travel);
       setTravelTasks(travelTaskView);
       setWbAccounts(wb ?? []);
+      setManualAccounts([...(wb ?? []), ...(cn ?? [])]);
       // 成长计划取第一个 WorkBuddy 账号（与签到/派出的数据源一致）
       const growthTarget = (wb ?? [])[0] ?? null;
       setGrowthTargetId(growthTarget?.id ?? null);
@@ -202,6 +209,18 @@ export function useBuddyCheckin({ setMessage, tab, showMsg, load, platform }: {
       setAutoBusy(false);
     }
   };
+
+  // 档位领取 + 单账号手动签到：动作在独立 hook 里，这里只给「成功后刷新什么」的回调。
+  const { claimingTier, manualCheckinId, claimStreakTier, runManualCheckin } = useBuddyManualActions({ setMessage, showMsg });
+  const refreshAfterManual = async (forceGrowthId?: string) => {
+    if (forceGrowthId) await loadGrowth(forceGrowthId, true);
+    await loadAutoCheckin();
+    await loadCalendar(calendarMonth);
+    await load();
+  };
+  const claimTier = (tier: string) =>
+    void claimStreakTier(growthTarget ?? wbAccounts[0], tier, (target) => refreshAfterManual(target.id));
+  const runManual = (id: string, platform: string) => void runManualCheckin(id, platform, () => refreshAfterManual());
 
 const renderCheckinWorkspace = () => (<div className="flex-1 overflow-y-auto p-4">
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
@@ -300,30 +319,7 @@ const renderCheckinWorkspace = () => (<div className="flex-1 overflow-y-auto p-4
                       </span>
                     </div>
                     {growth.streak && growth.streak.tiers.length > 0 && (
-                      <div className="flex items-center gap-3 pl-1 flex-wrap">
-                        {growth.streak.tiers.map((tier) => (
-                          <span
-                            key={tier.key}
-                            className={tier.status === "claimed" ? "text-emerald-400" : "text-slate-500"}
-                          >
-                            {tier.key}
-                            {t(`buddy.growth.tierStatus.${tier.status}`, { defaultValue: tier.status })}
-                          </span>
-                        ))}
-                        {growth.streak.nextTierRemaining != null && growth.streak.nextTier && (
-                          <span className="text-slate-500">
-                            {t("buddy.growth.streakNextTier", {
-                              tier: growth.streak.nextTier,
-                              days: growth.streak.nextTierRemaining,
-                            })}
-                          </span>
-                        )}
-                        {growth.streak.makeupCards != null && (
-                          <span className="text-slate-500">
-                            {t("buddy.growth.streakMakeup", { count: growth.streak.makeupCards })}
-                          </span>
-                        )}
-                      </div>
+                      <BuddyStreakTiers streak={growth.streak} claimingTier={claimingTier} onClaim={claimTier} />
                     )}
                     <div className="flex items-start gap-2">
                       <span className="font-semibold text-slate-300">{t("buddy.growth.travel")}</span>
@@ -500,6 +496,8 @@ const renderCheckinWorkspace = () => (<div className="flex-1 overflow-y-auto p-4
                                 ? ` · ${t("buddy.accountStatus.actualTime", { time: task.lastCheckinTime })}`
                                 : ""}
                             </div>
+                            {/* 单账号手动签到：CN 平台也可用（自动签到仍仅 WorkBuddy） */}
+                            <BuddyManualCheckinButton acc={acc} busyId={manualCheckinId} onRun={runManual} />
                           </div>
                           {/* 派出 */}
                           <div className="space-y-0.5 min-w-0">
@@ -534,6 +532,8 @@ const renderCheckinWorkspace = () => (<div className="flex-1 overflow-y-auto p-4
                   })}
                 </div>
               )}
+              {/* CodeBuddy CN 账号：自动任务不覆盖，但手动签到在命令层可用 */}
+              <BuddyManualCheckinSection accounts={manualAccounts} busyId={manualCheckinId} onRun={runManual} />
               </>)}
             </div>
 
