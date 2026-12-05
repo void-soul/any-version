@@ -250,6 +250,8 @@ pub(super) async fn forward(
         // 整流各只认领一次，避免上游持续报错时无限重试）
         let mut rectified = false;
         let mut rectified_body: Option<Value> = None;
+        // `stream_options` 兜底只认领一次（与整流同款：同一候选不无限重试）
+        let mut stream_options_stripped = false;
         loop {
             attempts += 1;
             let result = try_candidate(
@@ -339,6 +341,32 @@ pub(super) async fn forward(
                             err.message
                         ),
                     );
+                    // `stream_options` 被拒（400/422 且报文点名该字段）：去掉后重发一次。
+                    // **必须排在反应式整流之前** —— 整流的 unknown-field 分支会命中
+                    // "Unknown parameter: 'stream_options'"，返回一份没改过的 body 并占掉
+                    // 唯一一次整流机会，兜底就永远轮不到（pitfalls：注入协议字段必须配撤回退路）。
+                    if !stream_options_stripped {
+                        if let Some(fixed) = strip_stream_options_for_retry(
+                            err.status,
+                            &err.error_body,
+                            &err.outbound_body,
+                        ) {
+                            stream_options_stripped = true;
+                            rectified_body = Some(fixed);
+                            emit_aggregate_log(
+                                &state.app,
+                                "rectify",
+                                "info",
+                                format!(
+                                    "候选 #{} {} / {} 不接受 stream_options，已去掉该字段重发一次",
+                                    idx + 1,
+                                    candidate.provider_name,
+                                    candidate.model_id
+                                ),
+                            );
+                            continue;
+                        }
+                    }
                     // 反应式整流（与单工具协议代理同一套实现）：上游报的是「能修的错」
                     // （thinking 签名 / budget、图片不支持、协议残留字段）就修正后重试一次；
                     // 修不了才往下走。这是抄 cc-switch forwarder 的「报错后整流重试」。

@@ -80,12 +80,13 @@ pub(super) fn rewrite_upstream_model(mut body: Value, model: &str) -> Value {
 }
 
 /// 单候选请求：成功返回响应；失败返回分类错误。
-/// 空闲超时包装：流式过程中两个 chunk 之间超过 `idle` 没有数据就终止流。
+/// 空闲超时包装：流式过程中超过 `idle` 没有**内容**就终止流。
 ///
-/// 抄 cc-switch `AppProxyConfig.streamingIdleTimeout`。注意它**只能终止当前流**，
-/// 不能换候选 —— 首字节之后上游已经开始产出，换一家会把这段输出重复计费。
-/// 流被终止时以 `io::Error` 收尾，axum 会把它当成连接错误传给客户端，
-/// 客户端至少能立刻报错而不是无限挂住。
+/// 抄 cc-switch `AppProxyConfig.streamingIdleTimeout`，判据换成参考 423d697 的
+/// 「只有 `data:` 帧续命」：任何字节都续命的话，上游只发心跳就能把死流续到总超时。
+/// 注意它**只能终止当前流**，不能换候选 —— 首字节之后上游已经开始产出，
+/// 换一家会把这段输出重复计费。流被终止时以 `io::Error` 收尾，axum 会把它当成
+/// 连接错误传给客户端，客户端至少能立刻报错而不是无限挂住。
 pub(super) fn idle_timeout_stream<S>(
     inner: S,
     idle: std::time::Duration,
@@ -93,28 +94,7 @@ pub(super) fn idle_timeout_stream<S>(
 where
     S: futures_util::Stream<Item = Result<bytes::Bytes, reqwest::Error>> + Send + 'static,
 {
-    async_stream::stream! {
-        // Pin 到堆上：reqwest 的 `bytes_stream()` 只承诺 `impl Stream`，不承诺 Unpin，
-        // 而 `StreamExt::next` 需要 Unpin。`Pin<Box<S>>` 本身是 Unpin。
-        let mut inner = Box::pin(inner);
-        loop {
-            match tokio::time::timeout(idle, futures_util::StreamExt::next(&mut inner)).await {
-                Ok(Some(Ok(chunk))) => yield Ok(chunk),
-                Ok(Some(Err(e))) => {
-                    yield Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()));
-                    break;
-                }
-                Ok(None) => break,
-                Err(_) => {
-                    yield Err(std::io::Error::new(
-                        std::io::ErrorKind::TimedOut,
-                        format!("上游流式响应空闲超时（{}s 无数据）", idle.as_secs()),
-                    ));
-                    break;
-                }
-            }
-        }
-    }
+    crate::proxy::sse_idle::content_idle_stream(inner, idle)
 }
 
 pub(super) async fn try_candidate(
@@ -166,6 +146,29 @@ pub(super) async fn try_candidate(
                 model,
                 &candidate.base_url,
             );
+            // 流式用量：OpenAI 出站补 `stream_options.include_usage`（与代理 `dispatch` 同一套）。
+            // 放在优化器/整流之后，避免被预防式整流当未知字段剥掉；调用方显式配过则不动。
+            // 跨协议（`cross`）出站已被强制改成非流式，不能加流式字段。
+            // 兜底在 `forward.rs`：上游 400/422 点名该字段时去掉重发一次。
+            if outbound == "openai" && !cross && stream_requested {
+                let injected =
+                    crate::proxy::stream_options::ensure_openai_stream_usage(&mut built);
+                emit_aggregate_log(
+                    &state.app,
+                    "usage",
+                    "info",
+                    format!(
+                        "候选 {} / {} 流式用量：{}",
+                        candidate.provider_name,
+                        candidate.model_id,
+                        if injected {
+                            "已注入 stream_options.include_usage"
+                        } else {
+                            "调用方已显式配置 stream_options，未改动"
+                        }
+                    ),
+                );
+            }
             built
         }
     };
@@ -408,7 +411,7 @@ fn cross_protocol_response(
     let model = candidate.model_id.clone();
     let provider_id = candidate.provider_id.clone();
     let outbound = candidate.outbound;
-    let stream = resp.bytes_stream();
+    let stream = crate::proxy::sse_idle::content_idle_stream(resp.bytes_stream(), idle_timeout);
     let sse = async_stream::stream! {
         let mut conv = match (inbound, outbound) {
             ("anthropic", Outbound::OpenAi) => Some(CrossStreamConverter::AnthropicToOpenai(
@@ -427,22 +430,17 @@ fn cross_protocol_response(
         tokio::pin!(stream);
         let mut progress = crate::proxy::stream_guard::StreamProgress::new();
         let mut failure = None;
-        // 空闲超时：两个 chunk 之间超过 `idle_timeout` 无数据就终止流（首字节之后不能换
-        // 候选 —— 上游已在产出，换一家会重复计费，只能把错误传给客户端让它立刻失败）
+        // 内容空闲超时由 `content_idle_stream` 负责（只有 `data:` 帧续命）；这里只接结果。
+        // 首字节之后不能换候选 —— 上游已在产出，换一家会重复计费，只能把错误传给客户端。
         'read: loop {
-            let next = tokio::time::timeout(idle_timeout, stream.next()).await;
-            let r = match next {
-                Ok(Some(r)) => r,
-                Ok(None) => break,
-                Err(_) => {
-                    failure = Some(format!("上游流式响应空闲超时（{}s 无数据）", idle_timeout.as_secs()));
-                    break;
-                }
+            let r = match stream.next().await {
+                Some(r) => r,
+                None => break,
             };
             let chunk = match r {
                 Ok(c) => c,
                 Err(e) => {
-                    failure = Some(format!("上游流式响应读取失败: {e}"));
+                    failure = Some(format!("上游流式响应中断: {e}"));
                     break;
                 }
             };

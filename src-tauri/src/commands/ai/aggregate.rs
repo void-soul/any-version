@@ -290,6 +290,9 @@ pub use context::*;
 mod forward;
 use forward::*;
 
+mod stream_usage;
+use stream_usage::*;
+
 mod upstream_response;
 use upstream_response::*;
 
