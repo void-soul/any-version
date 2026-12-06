@@ -74,6 +74,42 @@
           "to": 928
         }
       ]
+    },
+    {
+      "date": "2026-12-06",
+      "reason": "2026-12-06 Buddy 备注互导同步(#Q-0730)、SDK Python 源码版版本过滤与回归测试(#Q-0731)、tasks 五态状态机与两列待办清单(#Q-0732)三批改动新增逻辑与用例；其中 port.rs 的增长系更早的 #Q-0716 引入但基线未同步，本次一并记录",
+      "growth": [
+        {
+          "file": "src-tauri/src/commands/tasks/commands.rs",
+          "from": 945,
+          "to": 996
+        },
+        {
+          "file": "src-tauri/src/app_commands.rs",
+          "from": 928,
+          "to": 929
+        },
+        {
+          "file": "src-tauri/src/commands/port.rs",
+          "from": 820,
+          "to": 842
+        },
+        {
+          "file": "src-tauri/src/commands/buddy/store.rs",
+          "from": 800,
+          "to": 820
+        },
+        {
+          "file": "src-tauri/src/commands/project/registry.rs",
+          "from": 662,
+          "to": 695
+        },
+        {
+          "file": "src-tauri/src/commands/buddy/store/tests.rs",
+          "from": 523,
+          "to": 593
+        }
+      ]
     }
   ],
   "files": [
@@ -94,12 +130,12 @@
       "lines": 996
     },
     {
-      "file": "src-tauri/src/commands/favorites/db/tests.rs",
-      "lines": 994
+      "file": "src-tauri/src/commands/tasks/commands.rs",
+      "lines": 996
     },
     {
-      "file": "src/components/buddy/BuddyPanel.tsx",
-      "lines": 992
+      "file": "src-tauri/src/commands/favorites/db/tests.rs",
+      "lines": 994
     },
     {
       "file": "src/components/ai/McpManager.tsx",
@@ -118,10 +154,6 @@
       "lines": 985
     },
     {
-      "file": "src/components/project/ProjectDetailPanel.tsx",
-      "lines": 984
-    },
-    {
       "file": "src/components/mindmap/MindmapPanel.CanvasInner.tsx",
       "lines": 983
     },
@@ -130,16 +162,20 @@
       "lines": 982
     },
     {
+      "file": "src/components/project/ProjectDetailPanel.tsx",
+      "lines": 981
+    },
+    {
+      "file": "src/components/buddy/BuddyPanel.tsx",
+      "lines": 980
+    },
+    {
       "file": "src/components/ai/CollabRoom.tsx",
       "lines": 979
     },
     {
       "file": "src/components/launcher/AddItemModal.tsx",
       "lines": 978
-    },
-    {
-      "file": "src/components/favorites/FavoritesPanel.tsx",
-      "lines": 976
     },
     {
       "file": "src-tauri/src/commands/music/plugin_playback.rs",
@@ -163,7 +199,7 @@
     },
     {
       "file": "src-tauri/src/commands/buddy/twoapi/mod.rs",
-      "lines": 962
+      "lines": 960
     },
     {
       "file": "src/components/music/MusicPanel.tsx",
@@ -174,12 +210,12 @@
       "lines": 948
     },
     {
-      "file": "src-tauri/src/commands/project/scanner.rs",
+      "file": "src/components/favorites/FavoritesPanel.tsx",
       "lines": 948
     },
     {
-      "file": "src-tauri/src/commands/tasks/commands.rs",
-      "lines": 945
+      "file": "src-tauri/src/commands/project/scanner.rs",
+      "lines": 948
     },
     {
       "file": "src-tauri/src/commands/mihomo/factory.rs",
@@ -200,6 +236,10 @@
     {
       "file": "src/components/GlobalSettings.tsx",
       "lines": 931
+    },
+    {
+      "file": "src-tauri/src/app_commands.rs",
+      "lines": 929
     },
     {
       "file": "src-tauri/src/commands/ai/translate.rs",
@@ -243,15 +283,11 @@
     },
     {
       "file": "src-tauri/src/proxy/optimizers.rs",
-      "lines": 900
+      "lines": 899
     },
     {
       "file": "src-tauri/src/commands/buddy/twoapi/atrest.rs",
-      "lines": 895
-    },
-    {
-      "file": "src-tauri/src/app_commands.rs",
-      "lines": 928
+      "lines": 894
     },
     {
       "file": "src-tauri/src/commands/ai/codex_plugins.rs",
@@ -266,16 +302,16 @@
       "lines": 871
     },
     {
-      "file": "src-tauri/src/proxy/server/response.rs",
-      "lines": 863
-    },
-    {
-      "file": "src-tauri/src/proxy/convert.rs",
-      "lines": 857
-    },
-    {
       "file": "src-tauri/src/commands/launcher/commands.rs",
       "lines": 847
+    },
+    {
+      "file": "src-tauri/src/proxy/server/response.rs",
+      "lines": 846
+    },
+    {
+      "file": "src-tauri/src/commands/port.rs",
+      "lines": 842
     },
     {
       "file": "src/App.tsx",
@@ -294,7 +330,7 @@
       "lines": 830
     },
     {
-      "file": "src-tauri/src/commands/port.rs",
+      "file": "src-tauri/src/commands/buddy/store.rs",
       "lines": 820
     },
     {
@@ -304,10 +340,6 @@
     {
       "file": "src-tauri/src/commands/node_manager/tests.rs",
       "lines": 811
-    },
-    {
-      "file": "src-tauri/src/commands/buddy/store.rs",
-      "lines": 800
     },
     {
       "file": "src/components/buddy/BuddyPanel.model.tsx",
@@ -332,6 +364,10 @@
     {
       "file": "src-tauri/src/commands/ai/tool_config_restore.rs",
       "lines": 784
+    },
+    {
+      "file": "src-tauri/src/proxy/convert.rs",
+      "lines": 781
     },
     {
       "file": "src-tauri/src/commands/buddy/codebuddy_cn.rs",
@@ -442,20 +478,16 @@
       "lines": 695
     },
     {
+      "file": "src-tauri/src/commands/project/registry.rs",
+      "lines": 695
+    },
+    {
       "file": "src-tauri/src/lib.rs",
       "lines": 693
     },
     {
-      "file": "src-tauri/src/commands/buddy/sessions/tests.rs",
-      "lines": 690
-    },
-    {
       "file": "src-tauri/src/commands/mihomo/manager.rs",
       "lines": 686
-    },
-    {
-      "file": "src-tauri/src/commands/buddy/twoapi/credentials.rs",
-      "lines": 684
     },
     {
       "file": "src-tauri/src/commands/mindmap/scan.rs",
@@ -466,16 +498,12 @@
       "lines": 671
     },
     {
+      "file": "src-tauri/src/commands/buddy/sessions/tests.rs",
+      "lines": 669
+    },
+    {
       "file": "src/components/devtools/useWsDebugger.ts",
       "lines": 668
-    },
-    {
-      "file": "src-tauri/src/commands/buddy/api/refresh.rs",
-      "lines": 667
-    },
-    {
-      "file": "src-tauri/src/commands/project/registry.rs",
-      "lines": 662
     },
     {
       "file": "src-tauri/src/proxy/responses/stream.rs",
@@ -492,6 +520,10 @@
     {
       "file": "src-tauri/src/commands/launcher/windows/execution.rs",
       "lines": 660
+    },
+    {
+      "file": "src-tauri/src/commands/buddy/twoapi/credentials.rs",
+      "lines": 658
     },
     {
       "file": "src-tauri/src/commands/ai/usage.rs",
@@ -566,6 +598,10 @@
       "lines": 614
     },
     {
+      "file": "src-tauri/src/commands/buddy/api/refresh.rs",
+      "lines": 614
+    },
+    {
       "file": "src/components/TranslatePanel.tsx",
       "lines": 607
     },
@@ -594,6 +630,10 @@
       "lines": 595
     },
     {
+      "file": "src-tauri/src/commands/buddy/store/tests.rs",
+      "lines": 593
+    },
+    {
       "file": "src-tauri/src/commands/s3_common.rs",
       "lines": 589
     },
@@ -607,7 +647,7 @@
     },
     {
       "file": "src-tauri/src/commands/ai/aggregate/upstream_response.rs",
-      "lines": 584
+      "lines": 582
     },
     {
       "file": "src/components/api/panelSubs.tsx",
@@ -620,10 +660,6 @@
     {
       "file": "src-tauri/src/commands/file_io.rs",
       "lines": 577
-    },
-    {
-      "file": "src-tauri/src/commands/buddy/api/checkin.rs",
-      "lines": 576
     },
     {
       "file": "src-tauri/src/commands/mindmap/commands/agent_tools.rs",
@@ -686,6 +722,10 @@
       "lines": 537
     },
     {
+      "file": "src-tauri/src/commands/buddy/api/checkin.rs",
+      "lines": 537
+    },
+    {
       "file": "src-tauri/src/commands/ai/launch/process_launch.rs",
       "lines": 536
     },
@@ -699,10 +739,6 @@
     },
     {
       "file": "src/components/SystemTools/mihomo/ProxiesPanel.tsx",
-      "lines": 523
-    },
-    {
-      "file": "src-tauri/src/commands/buddy/store/tests.rs",
       "lines": 523
     },
     {
@@ -759,10 +795,6 @@
     },
     {
       "file": "src/components/PickyPanel.tsx",
-      "lines": 504
-    },
-    {
-      "file": "src-tauri/src/proxy/server/dispatch.rs",
       "lines": 504
     },
     {
