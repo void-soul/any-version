@@ -110,6 +110,17 @@
           "to": 593
         }
       ]
+    },
+    {
+      "date": "2026-12-06",
+      "reason": "2026-12-06 CodeBuddy CLI(cbc) 登录态注入：注册 3 条命令（注入/可用性/启动），与 2026-11-11 rdp/ssh 注册同性质（AUDIT-049 growth approval）",
+      "growth": [
+        {
+          "file": "src-tauri/src/app_commands.rs",
+          "from": 929,
+          "to": 932
+        }
+      ]
     }
   ],
   "files": [
@@ -166,16 +177,16 @@
       "lines": 981
     },
     {
-      "file": "src/components/buddy/BuddyPanel.tsx",
-      "lines": 980
-    },
-    {
       "file": "src/components/ai/CollabRoom.tsx",
       "lines": 979
     },
     {
       "file": "src/components/launcher/AddItemModal.tsx",
       "lines": 978
+    },
+    {
+      "file": "src/components/buddy/BuddyPanel.tsx",
+      "lines": 970
     },
     {
       "file": "src-tauri/src/commands/music/plugin_playback.rs",
@@ -234,12 +245,12 @@
       "lines": 935
     },
     {
-      "file": "src/components/GlobalSettings.tsx",
-      "lines": 931
+      "file": "src-tauri/src/app_commands.rs",
+      "lines": 932
     },
     {
-      "file": "src-tauri/src/app_commands.rs",
-      "lines": 929
+      "file": "src/components/GlobalSettings.tsx",
+      "lines": 931
     },
     {
       "file": "src-tauri/src/commands/ai/translate.rs",
