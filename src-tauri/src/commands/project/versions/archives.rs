@@ -229,8 +229,11 @@ where
         .send()
         .await
         .map_err(|e| format!("下载请求失败: {}", e))?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP 请求失败，状态码: {}", res.status()));
+    let status = res.status();
+    if !status.is_success() {
+        // 保留返回给前端的错误文案；把实际 URL 留在日志里便于定位上游 404
+        eprintln!("[SDK Download] 下载失败: url={}, status={}", url, status);
+        return Err(format!("HTTP 请求失败，状态码: {}", status));
     }
 
     let total = res.content_length().unwrap_or(0);

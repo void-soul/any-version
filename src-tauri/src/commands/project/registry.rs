@@ -326,6 +326,39 @@ mod tests {
         );
     }
 
+    /// Python 进入 security-fixes-only 后只发源码包，列表必须过滤掉这些版本：
+    /// 否则用户能选中 3.12.16 这类版本，安装时请求 embed-amd64.zip 必然 404。
+    #[test]
+    fn python_remote_versions_exclude_source_only_releases() {
+        let python = load_all()
+            .into_iter()
+            .find(|project| project.id == "python")
+            .expect("应能加载 Python 项目配置");
+        let patterns: Vec<regex::Regex> = python
+            .remote_versions_config
+            .as_ref()
+            .and_then(|config| config.get("exclude_version_patterns"))
+            .and_then(|value| value.as_array())
+            .expect("Python 远程版本配置应声明排除规则")
+            .iter()
+            .filter_map(|value| value.as_str())
+            .map(|pattern| regex::Regex::new(pattern).expect("排除规则必须是合法正则"))
+            .collect();
+        assert!(!patterns.is_empty());
+        let excluded = |version: &str| patterns.iter().any(|re| re.is_match(version));
+        // 3.12.10 / 3.13.17 是官方最后带 Windows 二进制包的版本
+        for version in ["3.12.11", "3.12.16", "3.13.18", "3.13.19"] {
+            assert!(
+                excluded(version),
+                "仅源码版本 {} 不应出现在可安装列表",
+                version
+            );
+        }
+        for version in ["3.12.10", "3.13.17", "3.14.10", "3.15.2"] {
+            assert!(!excluded(version), "含二进制的版本 {} 被误过滤", version);
+        }
+    }
+
     /// 拆分出来的独立配置文件（env_vars / find_rules / package_managers /
     /// remote_versions_config）解析失败时，`load_from_dir` 会**静默回退**到 config.json
     /// 的内联值（通常为空），项目本身仍能加载成功。因此必须单独验证它们能解析：
