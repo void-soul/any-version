@@ -132,6 +132,17 @@
           "to": 937
         }
       ]
+    },
+    {
+      "date": "2026-12-06",
+      "reason": "2026-12-06 CodeBuddy CLI 切号与批量导入：注册表由 8 条改为 10 条（删注入、增切号/批量导入/批量删除），与 2026-11-11 rdp/ssh 注册同性质（AUDIT-049 growth approval）",
+      "growth": [
+        {
+          "file": "src-tauri/src/app_commands.rs",
+          "from": 937,
+          "to": 939
+        }
+      ]
     }
   ],
   "files": [
@@ -253,7 +264,7 @@
     },
     {
       "file": "src-tauri/src/app_commands.rs",
-      "lines": 937
+      "lines": 939
     },
     {
       "file": "src-tauri/src/commands/rtsp_server.rs",
