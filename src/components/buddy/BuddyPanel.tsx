@@ -1,6 +1,7 @@
 import { reportInvokeError } from "../../utils/invokeOrReport";
 import { BuddyAccountName } from "./BuddyAccountName";
 import { BuddyAccountActions } from "./BuddyAccountActions";
+import { BuddyCliPanel } from "./BuddyCliPanel";
 import { buddyAccountDisplayName } from "./accountDisplayName";
 import { BuddyAccountSearch, useBuddyAccountSearch } from "./BuddyAccountSearch";
 import { runBuddyAccountSwitch, formatBuddySwitchResult } from "./runBuddyAccountSwitch";
@@ -34,6 +35,8 @@ import { QuotaBar } from "./BuddyPanel.QuotaBar";
 export default function BuddyPanel() {
   const { t } = useTranslation();
   const [platform, setPlatform] = useState<string>("codebuddy-cn");
+  // CodeBuddy CLI 视图：CLI 有自己的账号库（与两个 IDE 平台并列，但不是第三个 IDE 平台）。
+  const [cliView, setCliView] = useState(false);
   const platformScope = useBuddyPlatformScope(platform);
   const platformLabel = PLATFORMS.find((p) => p.id === platform)?.label ?? platform;
   const [tab, setTab] = useState<Tab>("accounts");
@@ -427,9 +430,11 @@ export default function BuddyPanel() {
       {/* 头部 */}
       {/* 头部工具栏：窄窗口下让整行折行，而不是把按钮压到文字换行 */}
       <BuddyPlatformHeader
-        setPlatform={setPlatform}
+        setPlatform={(id) => { setCliView(false); setPlatform(id); }}
         platform={platform}
         platformLoading={platformLoading}
+        cliSelected={cliView}
+        onSelectCli={() => setCliView(true)}
         tabs={tabs}
         setTab={setTab}
         tab={tab}
@@ -508,11 +513,11 @@ export default function BuddyPanel() {
         renderConflictSummary()
       )}
 
-      {/* ─── 2API Tab ─── */}
-      {tab === "twoapi" && <TwoApiPanel />}
+      {/* ─── CodeBuddy CLI 视图 / 2API Tab ─── */}
+      {cliView ? <BuddyCliPanel onMessage={showMsg} /> : tab === "twoapi" && <TwoApiPanel />}
 
       {/* ─── 账号 Tab ─── */}
-      {tab === "accounts" && (
+      {!cliView && tab === "accounts" && (
         <>
           <BuddyAccountSearch query={accountSearch.query} onChange={accountSearch.changeQuery} shown={accountSearch.visibleAccounts.length} total={accounts.length} />
           <div className="flex flex-wrap items-center gap-2 px-4 py-1.5 border-b border-white/5 flex-shrink-0 text-tiny whitespace-nowrap [&>button]:shrink-0 [&>select]:shrink-0">
@@ -850,9 +855,9 @@ export default function BuddyPanel() {
                         normalizedColumnInput={normalizedColumnInput} commitCell={commitCell} clearCell={clearCell}
                       />)}
                       {/* 操作 */}
-                      <BuddyAccountActions accountId={acc.id} platform={platform} busy={busy} isCurrent={isCurrent}
+                      <BuddyAccountActions accountId={acc.id} busy={busy} isCurrent={isCurrent}
                         switchTitle={acc.authOriginMatches === false ? originTip : t("buddy.switch")}
-                        onSwitch={switchAccount} onMessage={(ok, text) => showMsg(ok, text)} />
+                        onSwitch={switchAccount} />
                     </div>
                   );
                 })}
@@ -863,18 +868,13 @@ export default function BuddyPanel() {
       )}
 
       {/* ─── 会话 Tab ─── */}
-      {tab === "sessions" && (
-        renderSessionsWorkspace()
-      )}
+      {!cliView && tab === "sessions" && renderSessionsWorkspace()}
 
       {/* ─── 签到 Tab ─── */}
-      {tab === "checkin" && (
-        renderCheckinWorkspace()
-      )}
+      {!cliView && tab === "checkin" && renderCheckinWorkspace()}
 
-      {/* 路径信息 */}
       {/* ─── 设置 Tab：自动签到 + 客户端路径 ─── */}
-      {tab === "settings" && (
+      {!cliView && tab === "settings" && (
         <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
           <BuddyAutoCheckinSettings
             autoConfig={autoConfig}

@@ -24,6 +24,9 @@ use sha2::{Digest, Sha256};
 
 use super::models::BuddyAccount;
 
+pub(crate) mod accounts;
+pub(crate) mod parse;
+
 /// cbc 登录态文件名：官方 `product.json` 的 `authentication.id` 加 `.info`。
 pub const CLI_AUTH_FILE_NAME: &str = "Tencent-Cloud.coding-copilot.info";
 

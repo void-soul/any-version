@@ -240,3 +240,171 @@ fn write_reports_target_account_when_the_token_does_not_match() {
         Some(account.access_token.as_str())
     );
 }
+
+// ─── 本机登录态解析（从 cbc 导入账号的前提） ───
+
+fn sample_cli_auth_json() -> String {
+    json!({
+        "account": {
+            "uid": "u-77",
+            "email": "cli-user@example.com",
+            "nickname": "CLI 用户",
+            "uin": "10001",
+            "deployStatus": { "statusCode": 0 }
+        },
+        "auth": {
+            "accessToken": "access-token",
+            "refreshToken": "refresh-token",
+            "tokenType": "Bearer",
+            "domain": "www.codebuddy.cn",
+            "expiresAt": 1_798_514_539_000_i64,
+            "sessionState": "sess-local"
+        },
+        "accounts": [ { "uid": "u-77" } ]
+    })
+    .to_string()
+}
+
+#[test]
+fn parse_reads_identity_and_tokens_from_the_official_file() {
+    let parsed = parse::parse_cli_auth_json(&sample_cli_auth_json()).expect("应解析成功");
+    assert_eq!(parsed.uid.as_deref(), Some("u-77"));
+    assert_eq!(parsed.email, "cli-user@example.com");
+    assert_eq!(parsed.nickname.as_deref(), Some("CLI 用户"));
+    assert_eq!(parsed.access_token, "access-token");
+    assert_eq!(parsed.refresh_token.as_deref(), Some("refresh-token"));
+    assert_eq!(parsed.token_type.as_deref(), Some("Bearer"));
+    assert_eq!(parsed.domain.as_deref(), Some("www.codebuddy.cn"));
+    assert_eq!(parsed.expires_at, Some(1_798_514_539_000_i64));
+    assert_eq!(parsed.session_state.as_deref(), Some("sess-local"));
+    // 身份字段与 auth 块原样保留：注入时要用它们还原 cbc 的会话。
+    assert!(parsed.profile.is_some());
+    assert!(parsed.auth.is_some());
+}
+
+#[test]
+fn parse_normalizes_second_timestamps_and_rejects_broken_payloads() {
+    let seconds = json!({
+        "account": { "uid": "u-1" },
+        "auth": { "accessToken": "t", "expiresAt": 1_798_514_539_i64 }
+    })
+    .to_string();
+    let parsed = parse::parse_cli_auth_json(&seconds).expect("应解析成功");
+    assert_eq!(parsed.expires_at, Some(1_798_514_539_000_i64));
+
+    assert!(parse::parse_cli_auth_json("not json").is_err());
+    assert!(parse::parse_cli_auth_json(&json!({ "account": { "uid": "u-1" } }).to_string()).is_err());
+}
+
+// ─── CLI 独立账号库 ───
+
+#[test]
+fn cli_library_keeps_one_record_per_identity_and_keeps_user_remarks() {
+    let temp = TempDir::new();
+    let first = accounts::account_from_tokens(
+        "token-a".to_string(),
+        None,
+        None,
+        Some("cli-user@example.com".to_string()),
+    );
+    let saved = accounts::upsert_account_under(&temp.0, first).expect("写入应成功");
+    assert_eq!(saved.source, accounts::SOURCE_TOKEN);
+
+    // 同一个邮箱再导入一次（换了 token）→ 覆盖同一条，不新增。
+    let again = accounts::account_from_tokens(
+        "token-b".to_string(),
+        None,
+        None,
+        Some("cli-user@example.com".to_string()),
+    );
+    accounts::upsert_account_under(&temp.0, again).expect("覆盖应成功");
+    let list = accounts::list_accounts_under(&temp.0);
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].access_token, "token-b");
+
+    // 备注是用户自己写的，覆盖导入时不能被冲掉。
+    let mut with_remark = list[0].clone();
+    with_remark.remark = Some("工作号".to_string());
+    accounts::upsert_account_under(&temp.0, with_remark).expect("改名应成功");
+    let again = accounts::account_from_tokens(
+        "token-c".to_string(),
+        None,
+        None,
+        Some("cli-user@example.com".to_string()),
+    );
+    accounts::upsert_account_under(&temp.0, again).expect("覆盖应成功");
+    let list = accounts::list_accounts_under(&temp.0);
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].remark.as_deref(), Some("工作号"));
+}
+
+#[test]
+fn cli_library_deletes_records_and_reports_missing_ones() {
+    let temp = TempDir::new();
+    let account = accounts::account_from_tokens(
+        "token-a".to_string(),
+        None,
+        None,
+        Some("cli-user@example.com".to_string()),
+    );
+    let saved = accounts::upsert_account_under(&temp.0, account).expect("写入应成功");
+    assert!(accounts::load_account_under(&temp.0, &saved.id).is_some());
+    accounts::delete_account_under(&temp.0, &saved.id).expect("删除应成功");
+    assert!(accounts::load_account_under(&temp.0, &saved.id).is_none());
+    assert!(accounts::delete_account_under(&temp.0, &saved.id).is_err());
+}
+
+#[test]
+fn working_dir_is_global_and_can_be_cleared() {
+    let temp = TempDir::new();
+    assert_eq!(accounts::working_dir_under(&temp.0), None);
+    accounts::set_working_dir_under(&temp.0, Some("C://work".to_string())).expect("设置应成功");
+    assert_eq!(accounts::working_dir_under(&temp.0).as_deref(), Some("C://work"));
+    accounts::set_working_dir_under(&temp.0, Some("   ".to_string())).expect("清空应成功");
+    assert_eq!(accounts::working_dir_under(&temp.0), None);
+}
+
+#[test]
+fn cli_account_ids_come_from_uid_email_or_token_digest() {
+    assert_eq!(
+        accounts::derive_account_id(Some("u-1"), "a@b.c", "token"),
+        "cli-u-1"
+    );
+    assert_eq!(
+        accounts::derive_account_id(None, "a+b@c.cn", "token"),
+        "cli-a_b_c.cn"
+    );
+    let digest = accounts::derive_account_id(None, "", "token");
+    assert!(digest.starts_with("cli-tok-"), "无 uid 无邮箱时用 token 摘要: {digest}");
+    assert_eq!(digest, accounts::derive_account_id(None, "", "token"));
+}
+
+#[test]
+fn copying_an_ide_account_keeps_credentials_but_not_the_ide_identity() {
+    let ide = sample_account();
+    let cli = accounts::account_from_ide(&ide);
+    assert_eq!(cli.source, accounts::SOURCE_IDE);
+    assert_eq!(
+        accounts::to_buddy_account(&cli).platform,
+        accounts::CLI_ACCOUNT_PLATFORM
+    );
+    assert_eq!(cli.access_token, ide.access_token);
+    assert_eq!(cli.uid, ide.uid);
+    // CLI 账号有自己的 id，不与 IDE 账号库共用主键。
+    assert_ne!(cli.id, ide.id);
+}
+
+#[test]
+fn cli_account_converts_into_the_official_account_shape() {
+    let cli = accounts::account_from_tokens(
+        "token-a".to_string(),
+        Some("refresh".to_string()),
+        Some("Bearer".to_string()),
+        Some("工作号".to_string()),
+    );
+    let buddy = accounts::to_buddy_account(&cli);
+    assert_eq!(buddy.access_token, "token-a");
+    assert_eq!(buddy.refresh_token.as_deref(), Some("refresh"));
+    assert_eq!(buddy.email, "工作号");
+    assert_eq!(buddy.display_name(), "工作号");
+}

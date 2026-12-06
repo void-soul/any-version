@@ -108,7 +108,7 @@ pub(crate) fn account_id_seed(account: &BuddyAccount, prefix: &str) -> String {
 }
 
 /// 账号（统一模型：workbuddy / codebuddy-cn 共用）
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuddyAccount {
     pub id: String,
