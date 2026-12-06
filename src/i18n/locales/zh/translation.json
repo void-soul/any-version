@@ -5924,6 +5924,7 @@
     "accountRemark": "备注",
     "accountRemarkPlaceholder": "例如：完整手机号或便于识别的名称",
     "accountRemarkHint": "填写后优先显示备注；清空并保存后恢复原名称。",
+    "originalAccount": "原号码：{{value}}",
     "accountSearch": "搜索账号",
     "accountSearchPlaceholder": "搜索备注 / 昵称 / 邮箱 / UID / 手机号 / 标签",
     "clearAccountSearch": "清空账号搜索",

@@ -374,7 +374,9 @@ pub fn delete_accounts(platform: BuddyPlatform, account_ids: &[String]) -> Resul
 
 /// 账号跨平台互导（复刻 cockpit-tools `sync_accounts_to_codebuddy_cn` /
 /// `sync_accounts_to_workbuddy`）：复制指定账号（`account_ids` 为空 = 全部），
-/// 目标平台 upsert 按 uid/email 去重；签到状态与标签属于单平台数据，不跨平台携带。返回成功数量。
+/// 目标平台 upsert 按 uid/email 去重；签到状态与标签属于单平台数据，不跨平台携带。
+/// 备注作为本地展示元数据一并复制，按目标去重后的账号 ID 写入；来源备注为空时保留目标备注。
+/// 返回成功数量。
 pub fn sync_accounts(
     from: BuddyPlatform,
     to: BuddyPlatform,
@@ -392,6 +394,9 @@ pub fn sync_accounts(
             .filter_map(|id| load_account(from, id))
             .collect()
     };
+    // 备注独立存储：先校验两侧文件可读，避免账号已写入后才发现脏文件
+    let source_remarks = load_account_remarks(from)?;
+    load_account_remarks(to)?;
     let mut synced = 0usize;
     for source in accounts {
         let mut target = source.clone();
@@ -408,7 +413,22 @@ pub fn sync_accounts(
         target.checkin_rewards = None;
         target.tags = None;
         match upsert_account(to, target) {
-            Ok(_) => {
+            Ok(upserted) => {
+                if let Some(remark) = source_remarks
+                    .get(&source.id)
+                    .filter(|value| !value.trim().is_empty())
+                {
+                    // 去重可能命中已有账号：必须按实际落库的 ID 写备注
+                    set_account_remark(to, &upserted.id, remark).map_err(|error| {
+                        format!(
+                            "[Buddy Sync] {} -> {} 备注同步失败: email={}, error={}",
+                            from.as_str(),
+                            to.as_str(),
+                            source.email,
+                            error
+                        )
+                    })?;
+                }
                 synced += 1;
                 eprintln!(
                     "[Buddy Sync] {} -> {} 同步成功: email={}",

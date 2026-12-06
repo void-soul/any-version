@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BuddyAccount } from "../BuddyPanel.model";
-import { buddyAccountDisplayName } from "../accountDisplayName";
+import { buddyAccountDisplayName, buddyAccountOriginalName } from "../accountDisplayName";
 import { filterBuddyAccounts } from "../accountSearch";
 
 const account = { id: "one", email: "a@example.com", nickname: "138****1234", uid: "uid" } as BuddyAccount;
@@ -29,5 +29,13 @@ describe("Buddy account remarks", () => {
     expect(buddyAccountDisplayName(value)).toBe("13800001234");
     expect(filterBuddyAccounts([value], "13800001234")).toEqual([value]);
     expect(filterBuddyAccounts([account], "13800001234")).toEqual([]);
+  });
+  it("keeps the original masked phone available while the remark is displayed", () => {
+    const value = { ...account, remark: "13800001234" };
+    expect(buddyAccountDisplayName(value)).toBe("13800001234");
+    expect(buddyAccountOriginalName(value)).toBe("138****1234");
+    expect(buddyAccountOriginalName({ ...value, nickname: "  " })).toBe("a@example.com");
+    expect(buddyAccountOriginalName({ ...value, nickname: "", email: "" })).toBe("uid");
+    expect(buddyAccountOriginalName({ ...value, nickname: "", email: "", uid: null })).toBe("unknown");
   });
 });

@@ -329,6 +329,76 @@ fn sync_accounts_between_platforms_resets_checkin_and_dedupes() {
     assert!(list_accounts(BuddyPlatform::CodebuddyCn).is_empty());
 }
 
+#[test]
+fn sync_accounts_copies_remarks_with_deduped_target_ids() {
+    let (_root, _guard) = test_root();
+    upsert_account(
+        test_platform(),
+        sample_account("remark1", "remark@test.com"),
+    )
+    .unwrap();
+    set_account_remark(test_platform(), "remark1", "  13800001234  ").unwrap();
+
+    // WB -> CN：备注跟着账号走，写入按目标平台重新生成的 ID
+    assert_eq!(
+        sync_accounts(test_platform(), BuddyPlatform::CodebuddyCn, &[]).unwrap(),
+        1
+    );
+    let cn = list_accounts(BuddyPlatform::CodebuddyCn);
+    assert_eq!(cn.len(), 1);
+    let cn_id = cn[0].id.clone();
+    assert_ne!(cn_id, "remark1");
+    assert_eq!(
+        load_account_remarks(BuddyPlatform::CodebuddyCn)
+            .unwrap()
+            .get(&cn_id)
+            .map(String::as_str),
+        Some("13800001234")
+    );
+
+    // 再次导入按 uid/email 命中同一目标账号：备注按来源覆盖
+    set_account_remark(BuddyPlatform::CodebuddyCn, &cn_id, "旧备注").unwrap();
+    assert_eq!(
+        sync_accounts(test_platform(), BuddyPlatform::CodebuddyCn, &[]).unwrap(),
+        1
+    );
+    assert_eq!(
+        load_account_remarks(BuddyPlatform::CodebuddyCn)
+            .unwrap()
+            .get(&cn_id)
+            .map(String::as_str),
+        Some("13800001234")
+    );
+
+    // CN -> WB：反向同步命中 WB 原 ID，备注写回该 ID
+    assert_eq!(
+        sync_accounts(BuddyPlatform::CodebuddyCn, test_platform(), &[]).unwrap(),
+        1
+    );
+    assert_eq!(
+        load_account_remarks(test_platform())
+            .unwrap()
+            .get("remark1")
+            .map(String::as_str),
+        Some("13800001234")
+    );
+
+    // 来源备注清空后再次导入：保留目标已有的本地备注
+    set_account_remark(test_platform(), "remark1", "").unwrap();
+    set_account_remark(BuddyPlatform::CodebuddyCn, &cn_id, "目标自定义").unwrap();
+    assert_eq!(
+        sync_accounts(test_platform(), BuddyPlatform::CodebuddyCn, &[]).unwrap(),
+        1
+    );
+    assert_eq!(
+        load_account_remarks(BuddyPlatform::CodebuddyCn)
+            .unwrap()
+            .get(&cn_id)
+            .map(String::as_str),
+        Some("目标自定义")
+    );
+}
+
 fn times(entries: &[(&str, i64)]) -> std::collections::HashMap<String, i64> {
     entries.iter().map(|(k, v)| (k.to_string(), *v)).collect()
 }

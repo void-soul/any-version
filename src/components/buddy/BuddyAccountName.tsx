@@ -4,7 +4,7 @@ import { Pencil, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { SharedModal } from "../shared/Modal";
 import { SharedButton, inputCls, labelCls } from "../shared/Button";
-import { buddyAccountDisplayName } from "./accountDisplayName";
+import { buddyAccountDisplayName, buddyAccountOriginalName } from "./accountDisplayName";
 import type { BuddyAccount } from "./BuddyPanel.model";
 import type { BuddyPlatformScope } from "./platformScope";
 
@@ -37,7 +37,8 @@ export function BuddyAccountName({ account, platform, scope, onSaved }: {
     <button type="button" title={t("buddy.editAccountRemark")}
       onClick={() => { setDraft(account.remark ?? ""); setError(null); setOpen(true); }}
       className="group inline-flex items-center gap-1 min-w-0 cursor-pointer text-left">
-      <span className="font-semibold text-white truncate max-w-[150px]">{buddyAccountDisplayName(account)}</span>
+      <span title={t("buddy.originalAccount", { value: buddyAccountOriginalName(account) })}
+        className="font-semibold text-white truncate max-w-[150px]">{buddyAccountDisplayName(account)}</span>
       <Pencil className="w-3 h-3 text-slate-500 group-hover:text-slate-200 flex-shrink-0" />
     </button>
     <SharedModal open={open} onClose={() => { if (!saving) setOpen(false); }}
