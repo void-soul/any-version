@@ -6023,12 +6023,9 @@
     "accountRemarkHint": "The remark replaces the displayed name. Clear and save to restore the original name.",
     "originalAccount": "Original account: {{value}}",
     "cli": {
-      "inject": "Write login state to CodeBuddy CLI",
       "launch": "Launch CodeBuddy CLI with this account",
       "notInstalled": "CodeBuddy CLI was not detected; install it using the official guide",
-      "injected": "Wrote the CodeBuddy CLI login state for {{account}}.",
       "restartHint": "Exit the running cbc session and restart it, otherwise it writes the previous account back while refreshing the token.",
-      "injectFailed": "Failed to write the CodeBuddy CLI login state: {{error}}",
       "launchFailed": "Failed to launch CodeBuddy CLI: {{error}}",
       "added": "Added the CLI account",
       "addFailed": "Failed to add the CLI account: {{error}}",
@@ -6060,7 +6057,18 @@
         "local": "Imported locally",
         "ide": "From CodeBuddy CN",
         "token": "Added manually"
-      }
+      },
+      "switch": "Switch to this account",
+      "switched": "Switched to {{account}}.",
+      "switchFailed": "Failed to switch the CodeBuddy CLI account: {{error}}",
+      "syncedConversations": "Synced {{count}} conversations.",
+      "current": "Current",
+      "deleteSelected": "Delete selected ({{count}})",
+      "deletedSelected": "Deleted {{count}} CLI accounts",
+      "deleteConfirmNames": "These CLI accounts will be deleted: {{names}}",
+      "importFromIde": "Import to CLI",
+      "importedSummary": "Imported into the CLI library: {{added}} added, {{updated}} updated, {{total}} in total",
+      "importFailed": "Failed to import the CLI accounts: {{error}}"
     },
     "accountSearch": "Search accounts",
     "accountSearchPlaceholder": "Search remark / name / email / UID / phone / tags",

@@ -2,6 +2,7 @@ import { reportInvokeError } from "../../utils/invokeOrReport";
 import { BuddyAccountName } from "./BuddyAccountName";
 import { BuddyAccountActions } from "./BuddyAccountActions";
 import { BuddyCliPanel } from "./BuddyCliPanel";
+import { BuddyCliImportButton } from "./BuddyCliImportButton";
 import { buddyAccountDisplayName } from "./accountDisplayName";
 import { BuddyAccountSearch, useBuddyAccountSearch } from "./BuddyAccountSearch";
 import { runBuddyAccountSwitch, formatBuddySwitchResult } from "./runBuddyAccountSwitch";
@@ -367,9 +368,7 @@ export default function BuddyPanel() {
     setMessage(null);
     try {
       const count = await invoke<number>("buddy_sync_accounts", {
-        fromPlatform: platform,
-        toPlatform: other.id,
-        accountIds: [...selectedIds],
+        fromPlatform: platform, toPlatform: other.id, accountIds: [...selectedIds],
       });
       if (!lease.current()) return;
       showMsg(true, t("buddy.syncImported", { count, target: other.label }));
@@ -555,8 +554,7 @@ export default function BuddyPanel() {
               <option value="expiry">{t("buddy.sortExpiry")}</option>
             </select>
             <div className="flex-1" />
-            {/* 账号库专用批量操作（与「加列」同尺寸）：
-                全选/取消全选 + 刷新 + 导出/导入 + 删除。
+            {/* 账号库专用批量操作（与「加列」同尺寸）：全选/取消全选 + 刷新 + 导出/导入 + 删除。
                 原先摆在面板顶栏与每行操作列，顶栏按钮是全局位置但操作只对这个账号库有意义；
                 行内按钮则每行重复一整套 —— 统一收进这一行，按勾选批量执行。 */}
             <button
@@ -611,6 +609,8 @@ export default function BuddyPanel() {
                 <Users className="w-3 h-3" /> {t("buddy.syncImport", { target: otherPlatform.label })}
               </button>
             )}
+            {/* 勾选的账号批量导入 CLI 账号库（CLI 页签那边是「切号」，方向相反） */}
+            <BuddyCliImportButton platform={platform} selectedIds={[...selectedIds]} disabled={busy || platformLoading} onMessage={showMsg} />
             <button
               onClick={() => {
                 setAddMode("oauth");

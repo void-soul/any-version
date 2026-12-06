@@ -408,3 +408,20 @@ fn cli_account_converts_into_the_official_account_shape() {
     assert_eq!(buddy.email, "工作号");
     assert_eq!(buddy.display_name(), "工作号");
 }
+
+#[test]
+fn identity_check_matches_the_write_side_rule() {
+    let existing = vec![accounts::account_from_ide(&sample_account())];
+    // 同一个人（uid 相同、邮箱相同）→ 判为已存在，批量导入时算「覆盖」。
+    let same = accounts::account_from_ide(&sample_account());
+    assert!(accounts::has_same_identity(&existing, &same));
+    // 换了个人 → 不算已存在，算「新增」。
+    let other = accounts::account_from_tokens(
+        "token-x".to_string(),
+        None,
+        None,
+        Some("other@example.com".to_string()),
+    );
+    assert!(!accounts::has_same_identity(&existing, &other));
+    assert!(!accounts::has_same_identity(&[], &other));
+}

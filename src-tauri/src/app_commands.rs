@@ -807,10 +807,12 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::buddy::buddy_switch_account,
         commands::buddy::buddy_cli_list_accounts,
         commands::buddy::buddy_cli_add_account,
+        commands::buddy::buddy_cli_import_accounts,
         commands::buddy::buddy_cli_update_account,
         commands::buddy::buddy_cli_delete_account,
+        commands::buddy::buddy_cli_delete_accounts,
         commands::buddy::buddy_cli_set_working_dir,
-        commands::buddy::buddy_cli_inject,
+        commands::buddy::buddy_cli_switch_account,
         commands::buddy::buddy_cli_available,
         commands::buddy::buddy_cli_launch,
         // 2API（内嵌的 WorkBuddy → OpenAI/Anthropic 兼容 API）

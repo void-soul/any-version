@@ -5951,12 +5951,9 @@
     "accountRemarkHint": "填写后优先显示备注；清空并保存后恢复原名称。",
     "originalAccount": "原号码：{{value}}",
     "cli": {
-      "inject": "注入登录态到 CodeBuddy CLI",
       "launch": "以该账号启动 CodeBuddy CLI",
       "notInstalled": "未检测到 CodeBuddy CLI，请先按官方指南安装",
-      "injected": "已为 {{account}} 写入 CodeBuddy CLI 登录态。",
       "restartHint": "请退出正在运行的 cbc 会话后重新启动，否则它刷新 token 时会把原账号写回。",
-      "injectFailed": "注入 CodeBuddy CLI 登录态失败：{{error}}",
       "launchFailed": "启动 CodeBuddy CLI 失败：{{error}}",
       "added": "已添加 CLI 账号",
       "addFailed": "添加 CLI 账号失败：{{error}}",
@@ -5988,7 +5985,18 @@
         "local": "本机导入",
         "ide": "来自 CodeBuddy CN",
         "token": "手动添加"
-      }
+      },
+      "switch": "切换到该账号",
+      "switched": "已切换到 {{account}}。",
+      "switchFailed": "切换 CodeBuddy CLI 账号失败：{{error}}",
+      "syncedConversations": "已同步 {{count}} 条会话。",
+      "current": "当前",
+      "deleteSelected": "删除所选（{{count}}）",
+      "deletedSelected": "已删除 {{count}} 个 CLI 账号",
+      "deleteConfirmNames": "即将删除这些 CLI 账号：{{names}}",
+      "importFromIde": "导入 CLI",
+      "importedSummary": "已导入 CLI 账号库：新增 {{added}}，覆盖 {{updated}}，当前共 {{total}} 个",
+      "importFailed": "导入 CLI 账号失败：{{error}}"
     },
     "accountSearch": "搜索账号",
     "accountSearchPlaceholder": "搜索备注 / 昵称 / 邮箱 / UID / 手机号 / 标签",

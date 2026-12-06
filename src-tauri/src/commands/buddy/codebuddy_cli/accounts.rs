@@ -152,7 +152,8 @@ fn cli_dir_under(root: &Path) -> PathBuf {
     root.join("buddy").join("codebuddy_cli")
 }
 
-/// 每个账号独立的 cbc config 目录根。
+/// 每个账号独立的 cbc config 目录根（已废弃：改成切号 + junction 共享会话）。
+#[allow(dead_code)]
 pub fn profiles_dir() -> Result<PathBuf, String> {
     Ok(cli_dir()?.join("profiles"))
 }
@@ -222,6 +223,15 @@ fn same_identity(left: &CliAccount, right: &CliAccount) -> bool {
     let left_email = left.email.trim();
     let right_email = right.email.trim();
     !left_email.is_empty() && left_email == right_email
+}
+
+/// 账号库里是否已经有同一个人（uid 或邮箱相同）。
+///
+/// 批量导入要用它判断「新增」还是「覆盖」：判断规则必须和写入侧
+/// （`upsert_account_under` 里的 `same_identity`）完全一致，否则会出现
+/// 「说是新增、实际覆盖」的计数错位。
+pub fn has_same_identity(existing: &[CliAccount], candidate: &CliAccount) -> bool {
+    existing.iter().any(|item| same_identity(item, candidate))
 }
 
 /// 写入（新增或覆盖同一个人）。

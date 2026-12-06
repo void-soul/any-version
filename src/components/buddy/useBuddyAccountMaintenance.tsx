@@ -4,6 +4,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import { selectRotationCandidate, type RotationAccount } from "./quota";
+import {
+  toggleSelectAll as toggleAllSelection,
+  toggleSelection,
+} from "./accountSelection";
 import { accountCreditSegments, parseQuotaItems, summarizeQuota, type BuddyAccount, type BuddyAccountView } from "./BuddyPanel.model";
 import type { Dispatch, SetStateAction } from "react";
 
@@ -228,21 +232,12 @@ export function useBuddyAccountMaintenance({ platformScope, showMsg, accounts, c
   const exportSelected = async () => exportByIds([...selectedIds]);
 
   const toggleSelect = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    setSelectedIds((prev) => toggleSelection(prev, id));
   };
 
-  // 全选 / 取消全选：已全选则清空，否则勾上当前全部账号
+  // 全选 / 取消全选：与 CLI 页签同一套语义（按当前列表逐个比对，不用数量猜）
   const toggleSelectAll = () => {
-    setSelectedIds((prev) =>
-      accounts.length > 0 && prev.size === accounts.length
-        ? new Set()
-        : new Set(accounts.map((a) => a.id)),
-    );
+    setSelectedIds((prev) => toggleAllSelection(prev, accounts.map((a) => a.id)));
   };
 
   const selectedCount = selectedIds.size;

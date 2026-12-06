@@ -1,4 +1,5 @@
 import type { BuddyAccount } from "./BuddyPanel.model";
+import { toggleSelectAll } from "./accountSelection";
 
 /** Search display/identity fields only; credentials and raw responses are excluded. */
 export function filterBuddyAccounts(accounts: BuddyAccount[], query: string): BuddyAccount[] {
@@ -11,7 +12,7 @@ export function filterBuddyAccounts(accounts: BuddyAccount[], query: string): Bu
   });
 }
 
+/** 搜索结果全选/取消全选：与三个页签共用同一套勾选语义。 */
 export function toggleSearchResultSelection(accounts: BuddyAccount[], selected: Set<string>): Set<string> {
-  return accounts.length > 0 && accounts.every((account) => selected.has(account.id))
-    ? new Set() : new Set(accounts.map((account) => account.id));
+  return toggleSelectAll(selected, accounts.map((account) => account.id));
 }

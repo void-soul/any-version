@@ -1,15 +1,19 @@
 // CodeBuddy CLI（cbc）账号面板。
 //
-// CLI 账号与 IDE 账号分开：这里是 CLI 侧自己的账号库，注入与启动都以它为准。
+// CLI 账号与 IDE 账号分开：这里是 CLI 侧自己的账号库，切换与启动都以它为准。
 // 账号三个来源：本机 cbc 登录态导入 / 从 CodeBuddy CN 账号复制 / 手动粘贴 token。
+//
+// 勾选、全选、批量删除与两个 IDE 页签同构（共用 accountSelection），
+// 行内「切换」= 把该账号切成 cbc 当前登录账号（写登录态 + 接管会话目录）。
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
-import { FolderOpen, Pencil, Play, Plus, Terminal, Trash2 } from "lucide-react";
+import { CheckCheck, FolderOpen, LogIn, Pencil, Play, Plus, Terminal, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SharedModal } from "../shared/Modal";
 import { SharedButton, inputCls, labelCls } from "../shared/Button";
-import { ACC_BTN } from "./BuddyPanel.model";
+import { ACC_BTN, TOOL_BTN, TOOL_BTN_DANGER } from "./BuddyPanel.model";
+import { isAllSelected, toggleSelectAll, toggleSelection } from "./accountSelection";
 import {
   CLI_SOURCE_IDE,
   CLI_SOURCE_LOCAL,
@@ -42,6 +46,14 @@ export function BuddyCliPanel({ onMessage }: { onMessage: (ok: boolean, text: st
   const [label, setLabel] = useState("");
   const [editing, setEditing] = useState<CliAccountItem | null>(null);
   const [remarkDraft, setRemarkDraft] = useState("");
+  // 勾选状态：与两个 IDE 页签同构（全选 / 批量删除都只看这个集合）
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // 待删除的账号 id（行内删除与批量删除共用一个确认弹窗）
+  const [deleteIds, setDeleteIds] = useState<string[] | null>(null);
+
+  const allIds = cli.accounts.map((account) => account.id);
+  const allSelected = isAllSelected(selectedIds, allIds);
+  const selectedCount = selectedIds.size;
 
   useEffect(() => {
     void cli.refresh();
@@ -114,6 +126,26 @@ export function BuddyCliPanel({ onMessage }: { onMessage: (ok: boolean, text: st
           </button>
         )}
         <span className="ml-auto flex flex-wrap items-center gap-2">
+          {/* 勾选批量操作：与 IDE 页签同一套语义（全选按当前列表取反） */}
+          <button
+            type="button"
+            className={TOOL_BTN}
+            disabled={allIds.length === 0}
+            onClick={() => setSelectedIds((previous) => toggleSelectAll(previous, allIds))}
+            title={t("buddy.selectAll")}
+          >
+            <CheckCheck className="w-3 h-3" />
+            {allSelected ? t("buddy.selectAllClear") : t("buddy.selectAll")}
+          </button>
+          <button
+            type="button"
+            className={TOOL_BTN_DANGER}
+            disabled={selectedCount === 0}
+            onClick={() => setDeleteIds([...selectedIds])}
+            title={t("buddy.delete")}
+          >
+            <Trash2 className="w-3 h-3" /> {t("buddy.cli.deleteSelected", { count: selectedCount })}
+          </button>
           <button
             type="button"
             className="ui-btn px-2 py-1"
@@ -154,10 +186,30 @@ export function BuddyCliPanel({ onMessage }: { onMessage: (ok: boolean, text: st
       ) : (
         <div className="rounded-ctl border border-white/10 divide-y divide-white/5">
           {cli.accounts.map((account) => (
-            <div key={account.id} className="flex items-center gap-2 px-3 py-2 text-tiny">
+            <div
+              key={account.id}
+              className={`flex items-center gap-2 px-3 py-2 text-tiny ${
+                account.isCurrent
+                  ? "bg-emerald-500/[0.06] ring-1 ring-inset ring-emerald-400/50"
+                  : selectedIds.has(account.id)
+                    ? "bg-sky-500/[0.06]"
+                    : ""
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={selectedIds.has(account.id)}
+                onChange={() =>
+                  setSelectedIds((previous) => toggleSelection(previous, account.id))
+                }
+                className="accent-[var(--module-accent)] w-3 h-3 flex-shrink-0 cursor-pointer"
+              />
               <span className="font-semibold text-white truncate max-w-[220px]">
                 {account.remark || account.label || account.id}
               </span>
+              {account.isCurrent && (
+                <span className="text-emerald-300 flex-shrink-0">{t("buddy.cli.current")}</span>
+              )}
               <span className="text-slate-500">{t(`buddy.cli.source.${account.source}`)}</span>
               <span className="text-slate-500 truncate max-w-[260px]">
                 {formatExpiry(account.expiresAt, t)}
@@ -166,11 +218,11 @@ export function BuddyCliPanel({ onMessage }: { onMessage: (ok: boolean, text: st
                 <button
                   type="button"
                   className={ACC_BTN}
-                  title={t("buddy.cli.inject")}
-                  disabled={cli.busy}
-                  onClick={() => void cli.inject(account.id)}
+                  title={t("buddy.cli.switch")}
+                  disabled={cli.busy || account.isCurrent}
+                  onClick={() => void cli.switchAccount(account.id)}
                 >
-                  <Terminal className="w-3 h-3" />
+                  <LogIn className="w-3 h-3" />
                 </button>
                 <button
                   type="button"
@@ -196,7 +248,7 @@ export function BuddyCliPanel({ onMessage }: { onMessage: (ok: boolean, text: st
                   type="button"
                   className={ACC_BTN}
                   title={t("buddy.cli.remove")}
-                  onClick={() => void cli.removeAccount(account.id)}
+                  onClick={() => setDeleteIds([account.id])}
                 >
                   <Trash2 className="w-3 h-3" />
                 </button>
@@ -304,6 +356,43 @@ export function BuddyCliPanel({ onMessage }: { onMessage: (ok: boolean, text: st
             </SharedButton>
           </div>
         </form>
+      </SharedModal>
+      {/* 删除确认（行内删除与批量删除共用一个弹窗） */}
+      <SharedModal
+        open={deleteIds !== null}
+        onClose={() => setDeleteIds(null)}
+        title={t("buddy.delTitle")}
+        width={420}
+      >
+        <p className="text-tiny text-slate-300 mb-4">
+          {t("buddy.cli.deleteConfirmNames", {
+            names: (deleteIds ?? [])
+              .map((id) => cli.accounts.find((account) => account.id === id))
+              .filter((account): account is CliAccountItem => !!account)
+              .map((account) => account.remark || account.label || account.id)
+              .join("、"),
+          })}
+        </p>
+        <div className="flex justify-end gap-2">
+          <SharedButton type="button" onClick={() => setDeleteIds(null)}>
+            {t("common.cancel")}
+          </SharedButton>
+          <SharedButton
+            variant="danger"
+            type="button"
+            disabled={cli.busy}
+            onClick={() => {
+              const ids = deleteIds ?? [];
+              setDeleteIds(null);
+              setSelectedIds(new Set());
+              // 单个走单删、多个走批删：两条后端命令都留着用，语义也一样。
+              if (ids.length === 1) void cli.removeAccount(ids[0]);
+              else void cli.removeAccounts(ids);
+            }}
+          >
+            {t("buddy.deleteConfirm")}
+          </SharedButton>
+        </div>
       </SharedModal>
     </div>
   );

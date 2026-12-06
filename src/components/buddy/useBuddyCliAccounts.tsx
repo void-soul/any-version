@@ -22,6 +22,8 @@ export interface CliAccountItem {
   source: string;
   expiresAt: number | null;
   domain: string | null;
+  /** 是否是 cbc 当前登录的账号 */
+  isCurrent: boolean;
   createdAt: number;
   lastUsed: number;
 }
@@ -29,6 +31,7 @@ export interface CliAccountItem {
 interface CliLibraryView {
   accounts: CliAccountItem[];
   workingDir: string | null;
+  currentUid: string | null;
 }
 
 /** CLI 账号的来源：手动粘贴 token。 */
@@ -116,23 +119,17 @@ export function useBuddyCliAccounts(onMessage: (ok: boolean, text: string) => vo
     [onMessage, refresh, t],
   );
 
-  /** 把账号写进 cbc 的全局登录态文件。 */
-  const inject = useCallback(
-    async (accountId: string) => {
+  /** 批量删除账号（勾选后一次性删）。 */
+  const removeAccounts = useCallback(
+    async (accountIds: string[]) => {
+      if (accountIds.length === 0) return;
       setBusy(true);
       try {
-        const outcome = await invoke<{ accountLabel: string; cliInstalled: boolean }>(
-          "buddy_cli_inject",
-          { accountId },
-        );
-        setCliInstalled(outcome.cliInstalled);
+        const deleted = await invoke<number>("buddy_cli_delete_accounts", { accountIds });
         await refresh();
-        onMessage(
-          true,
-          `${t("buddy.cli.injected", { account: outcome.accountLabel })} ${t("buddy.cli.restartHint")}`,
-        );
+        onMessage(true, t("buddy.cli.deletedSelected", { count: deleted }));
       } catch (error) {
-        onMessage(false, t("buddy.cli.injectFailed", { error: String(error) }));
+        onMessage(false, t("buddy.cli.deleteFailed", { error: String(error) }));
       } finally {
         setBusy(false);
       }
@@ -140,7 +137,34 @@ export function useBuddyCliAccounts(onMessage: (ok: boolean, text: string) => vo
     [onMessage, refresh, t],
   );
 
-  /** 按账号启动 cbc（独立 config 目录，可与全局登录态并存）。 */
+  /** 切换到某个 CLI 账号：写登录态 + 接管会话目录 + 收敛会话归属。 */
+  const switchAccount = useCallback(
+    async (accountId: string) => {
+      setBusy(true);
+      try {
+        const outcome = await invoke<{
+          accountLabel: string;
+          syncedConversations: number;
+          currentUid: string | null;
+        }>("buddy_cli_switch_account", { accountId });
+        await refresh();
+        onMessage(
+          true,
+          `${t("buddy.cli.switched", { account: outcome.accountLabel })} ${t(
+            "buddy.cli.syncedConversations",
+            { count: outcome.syncedConversations },
+          )} ${t("buddy.cli.restartHint")}`,
+        );
+      } catch (error) {
+        onMessage(false, t("buddy.cli.switchFailed", { error: String(error) }));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [onMessage, refresh, t],
+  );
+
+  /** 按账号启动 cbc（会话目录走受管 home，打开就是最新会话）。 */
   const launch = useCallback(
     async (accountId: string) => {
       setBusy(true);
@@ -179,7 +203,8 @@ export function useBuddyCliAccounts(onMessage: (ok: boolean, text: string) => vo
     addAccount,
     updateRemark,
     removeAccount,
-    inject,
+    removeAccounts,
+    switchAccount,
     launch,
     saveWorkingDir,
   };
