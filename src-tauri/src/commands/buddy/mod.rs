@@ -15,6 +15,7 @@ mod api;
 mod auto_checkin;
 mod auto_travel;
 mod client_process;
+mod codebuddy_cli;
 mod codebuddy_cn;
 mod crypto;
 mod daily_history;
@@ -409,6 +410,9 @@ pub use checkin_commands::*;
 
 mod session_commands;
 pub use session_commands::*;
+
+mod cli_commands;
+pub use cli_commands::*;
 
 /// Release in-memory login state and directory/overview caches after operations stop.
 pub fn release_runtime_resources() -> Result<(), String> {

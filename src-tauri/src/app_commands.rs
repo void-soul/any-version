@@ -805,6 +805,9 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::buddy::buddy_import_from_local,
         commands::buddy::buddy_get_current_account_id,
         commands::buddy::buddy_switch_account,
+        commands::buddy::buddy_inject_account_to_cli,
+        commands::buddy::buddy_cli_available,
+        commands::buddy::buddy_launch_cli,
         // 2API（内嵌的 WorkBuddy → OpenAI/Anthropic 兼容 API）
         crate::commands::buddy::twoapi::buddy2api_status,
         crate::commands::buddy::twoapi::buddy2api_preflight,

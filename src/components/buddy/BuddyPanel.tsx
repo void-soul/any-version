@@ -1,5 +1,6 @@
 import { reportInvokeError } from "../../utils/invokeOrReport";
 import { BuddyAccountName } from "./BuddyAccountName";
+import { BuddyAccountActions } from "./BuddyAccountActions";
 import { buddyAccountDisplayName } from "./accountDisplayName";
 import { BuddyAccountSearch, useBuddyAccountSearch } from "./BuddyAccountSearch";
 import { runBuddyAccountSwitch, formatBuddySwitchResult } from "./runBuddyAccountSwitch";
@@ -25,8 +26,8 @@ import { useTranslation } from "react-i18next";
 import TwoApiPanel from "./TwoApiPanel";
 import { Plug } from "lucide-react";
 import { formatQuotaNumber } from "./quota";
-import { RefreshCw, Download, Upload, Trash2, Check, Loader2, Users, AlertTriangle, CircleAlert, CircleCheck, Plus, MessageSquareText, CalendarCheck, LogIn, X, Settings, Star } from "lucide-react";
-import { ACC_BTN, COL_ACTIONS, COL_CREDITS_MIN, COL_INFO, COL_W, LABEL_TONE, PLATFORMS, TOOL_BTN, TOOL_BTN_DANGER, TOOL_BTN_PRIMARY, describeLabel, getDosageText, getPlanBadge, parseQuotaItems, summarizeQuota, type BuddyAccount, type BuddyActionLogEntry, type BuddyAutoCheckinConfig, type BuddyAutoTravelConfig, type BuddyCheckinTasksView, type BuddyConflictProgress, type BuddyPaths, type BuddySwitchProgress, type BuddyTravelTasksView, type Tab } from "./BuddyPanel.model";
+import { RefreshCw, Download, Upload, Trash2, Check, Loader2, Users, AlertTriangle, CircleAlert, CircleCheck, Plus, MessageSquareText, CalendarCheck, X, Settings, Star } from "lucide-react";
+import { COL_ACTIONS, COL_CREDITS_MIN, COL_INFO, COL_W, LABEL_TONE, PLATFORMS, TOOL_BTN, TOOL_BTN_DANGER, TOOL_BTN_PRIMARY, describeLabel, getDosageText, getPlanBadge, parseQuotaItems, summarizeQuota, type BuddyAccount, type BuddyActionLogEntry, type BuddyAutoCheckinConfig, type BuddyAutoTravelConfig, type BuddyCheckinTasksView, type BuddyConflictProgress, type BuddyPaths, type BuddySwitchProgress, type BuddyTravelTasksView, type Tab } from "./BuddyPanel.model";
 import { BuddyCreditCell, UsageStaleHint } from "./UsageFreshnessHints";
 import { QuotaBar } from "./BuddyPanel.QuotaBar";
 
@@ -849,20 +850,9 @@ export default function BuddyPanel() {
                         normalizedColumnInput={normalizedColumnInput} commitCell={commitCell} clearCell={clearCell}
                       />)}
                       {/* 操作 */}
-                      <div style={{ width: COL_ACTIONS }} className="flex items-center justify-end gap-1 px-1 flex-shrink-0 border-l border-white/5">
-                        <button
-                          onClick={() => switchAccount(acc.id)}
-                          disabled={busy || isCurrent}
-                          className={ACC_BTN}
-                          title={
-                            acc.authOriginMatches === false
-                              ? originTip
-                              : t("buddy.switch")
-                          }
-                        >
-                          <LogIn className="w-3 h-3" />
-                        </button>
-                      </div>
+                      <BuddyAccountActions accountId={acc.id} platform={platform} busy={busy} isCurrent={isCurrent}
+                        switchTitle={acc.authOriginMatches === false ? originTip : t("buddy.switch")}
+                        onSwitch={switchAccount} onMessage={(ok, text) => showMsg(ok, text)} />
                     </div>
                   );
                 })}

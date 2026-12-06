@@ -6022,6 +6022,15 @@
     "accountRemarkPlaceholder": "Full phone number or a recognizable name",
     "accountRemarkHint": "The remark replaces the displayed name. Clear and save to restore the original name.",
     "originalAccount": "Original account: {{value}}",
+    "cli": {
+      "inject": "Write login state to CodeBuddy CLI",
+      "launch": "Launch CodeBuddy CLI with this account",
+      "notInstalled": "CodeBuddy CLI was not detected; install it using the official guide",
+      "injected": "Wrote the CodeBuddy CLI login state for {{account}}.",
+      "restartHint": "Exit the running cbc session and restart it, otherwise it writes the previous account back while refreshing the token.",
+      "injectFailed": "Failed to write the CodeBuddy CLI login state: {{error}}",
+      "launchFailed": "Failed to launch CodeBuddy CLI: {{error}}"
+    },
     "accountSearch": "Search accounts",
     "accountSearchPlaceholder": "Search remark / name / email / UID / phone / tags",
     "clearAccountSearch": "Clear account search",
