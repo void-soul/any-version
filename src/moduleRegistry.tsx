@@ -48,7 +48,7 @@ const PAGE_LOADERS: Record<string, ComponentType<any>> = {
   music: lazyLoad(() => import("./components/music/MusicPanel")),
   favorites: lazyLoad(() => import("./components/favorites/FavoritesPanel")),
   suno: lazyLoad(() => import("./components/suno/SunoPanel")),
-  tasks: lazyLoad(() => import("./components/tasks/TaskCalendarPanel")),
+  tasks: lazyLoad(() => import("./components/tasks/TaskListPanel")),
   dbdesigner: lazyLoad(() => import("./components/dbdesigner/DbDesignerPanel")),
   rdp: lazyLoad(() => import("./components/rdp/RdpPanel")),
 };

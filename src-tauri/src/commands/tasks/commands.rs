@@ -10,10 +10,15 @@ use super::models::*;
 // ─── 内部工具 ───
 
 /// 从查询行构造 TaskItem（列顺序必须与 TASK_COLUMNS 一致）。
-const TASK_COLUMNS: &str = "id, title, description, detail, scheduled_date, parent_id, color, position_x, position_y, priority, progress, \
+const TASK_COLUMNS: &str = "id, title, description, detail, scheduled_date, parent_id, color, position_x, position_y, priority, status, progress, \
      sort_order, estimate_minutes, tags, archived, created_at, updated_at, completed_at";
 
+/// 活动列表默认排除已删除 / 已废弃；保留 archived 条件兼容旧库。
+const ACTIVE_TASK_COND: &str = " AND archived = 0 AND status NOT IN ('deleted','abandoned')";
+const VISIBLE_TASK_COND: &str = " AND status NOT IN ('deleted','abandoned')";
+
 fn row_to_task(row: &rusqlite::Row) -> rusqlite::Result<TaskItem> {
+    let status: String = row.get(10)?;
     Ok(TaskItem {
         id: row.get(0)?,
         title: row.get(1)?,
@@ -25,22 +30,25 @@ fn row_to_task(row: &rusqlite::Row) -> rusqlite::Result<TaskItem> {
         position_x: row.get(7)?,
         position_y: row.get(8)?,
         priority: row.get(9)?,
-        progress: row.get(10)?,
-        sort_order: row.get(11)?,
-        estimate_minutes: row.get(12)?,
-        tags: row.get(13)?,
-        archived: row.get::<_, i64>(14)? != 0,
-        created_at: row.get(15)?,
-        updated_at: row.get(16)?,
-        completed_at: row.get(17)?,
+        status: TaskStatus::from_str(&status),
+        progress: row.get(11)?,
+        sort_order: row.get(12)?,
+        estimate_minutes: row.get(13)?,
+        tags: row.get(14)?,
+        archived: row.get::<_, i64>(15)? != 0,
+        created_at: row.get(16)?,
+        updated_at: row.get(17)?,
+        completed_at: row.get(18)?,
     })
 }
 
-fn status_str(progress: i64) -> &'static str {
+/// 旧转移记录沿用历史的三态字符串，新五态不改写历史数据。
+fn legacy_status_str(progress: i64) -> &'static str {
     match derive_status(progress) {
-        TaskStatus::Done => "done",
+        TaskStatus::Completed => "done",
         TaskStatus::InProgress => "inProgress",
-        TaskStatus::Todo => "todo",
+        TaskStatus::NotStarted => "todo",
+        TaskStatus::Deleted | TaskStatus::Abandoned => "todo",
     }
 }
 
@@ -120,10 +128,10 @@ fn insert_move(
         params![
             new_id("mv"),
             task_id,
-            status_str(from_progress),
+            legacy_status_str(from_progress),
             from_progress,
             from_date,
-            status_str(to_progress),
+            legacy_status_str(to_progress),
             to_progress,
             to_date,
             reason,
@@ -182,7 +190,11 @@ fn fetch_task(conn: &rusqlite::Connection, id: &str) -> Result<TaskItem, String>
 pub fn tasks_list_by_date(date: Option<String>, include_archived: Option<bool>) -> Result<Vec<TaskItem>, String> {
     let include_archived = include_archived.unwrap_or(false);
     with_conn(|conn| {
-        let arch_cond = if include_archived { "" } else { " AND archived = 0" };
+        let arch_cond = if include_archived {
+            VISIBLE_TASK_COND
+        } else {
+            ACTIVE_TASK_COND
+        };
         let (sql, has_date) = match &date {
             Some(_) => (
                 format!(
@@ -213,14 +225,33 @@ pub fn tasks_list_by_date(date: Option<String>, include_archived: Option<bool>) 
     })
 }
 
+/// 列出全部任务（含已删除 / 已废弃，供标准 todo 列表按状态筛选）。
+#[tauri::command]
+pub fn tasks_list_all() -> Result<Vec<TaskItem>, String> {
+    with_conn(|conn| {
+        let mut stmt = conn
+            .prepare(&format!(
+                "SELECT {} FROM tasks ORDER BY \
+                 CASE status WHEN 'in_progress' THEN 0 WHEN 'not_started' THEN 1 \
+                 WHEN 'completed' THEN 2 WHEN 'abandoned' THEN 3 ELSE 4 END, \
+                 sort_order ASC, created_at ASC",
+                TASK_COLUMNS
+            ))
+            .map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([], row_to_task).map_err(|e| e.to_string())?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|e| format!("读取任务失败: {}", e))
+    })
+}
+
 /// 列出日期区间内的任务（用于日历/复盘）。
 #[tauri::command]
 pub fn tasks_list_range(start: String, end: String) -> Result<Vec<TaskItem>, String> {
     with_conn(|conn| {
         let mut stmt = conn
             .prepare(&format!(
-                "SELECT {} FROM tasks WHERE archived = 0 AND scheduled_date IS NOT NULL \
-                 AND scheduled_date >= ?1 AND scheduled_date <= ?2 \
+                "SELECT {} FROM tasks WHERE archived = 0 AND status NOT IN ('deleted','abandoned') \
+                 AND scheduled_date IS NOT NULL AND scheduled_date >= ?1 AND scheduled_date <= ?2 \
                  ORDER BY scheduled_date ASC, sort_order ASC",
                 TASK_COLUMNS
             ))
@@ -239,7 +270,11 @@ pub fn tasks_search(keyword: String, include_archived: Option<bool>) -> Result<V
     let include_archived = include_archived.unwrap_or(false);
     with_conn(|conn| {
         let like = format!("%{}%", keyword.trim());
-        let arch_cond = if include_archived { "" } else { " AND archived = 0" };
+        let arch_cond = if include_archived {
+            VISIBLE_TASK_COND
+        } else {
+            ACTIVE_TASK_COND
+        };
         let mut stmt = conn
             .prepare(&format!(
                 "SELECT {} FROM tasks WHERE (title LIKE ?1 OR description LIKE ?1 OR tags LIKE ?1){} \
@@ -260,8 +295,8 @@ pub fn tasks_list_overdue(before: Option<String>) -> Result<Vec<TaskItem>, Strin
     with_conn(|conn| {
         let mut stmt = conn
             .prepare(&format!(
-                "SELECT {} FROM tasks WHERE archived = 0 AND progress < 100 \
-                 AND scheduled_date IS NOT NULL AND scheduled_date < ?1 \
+                "SELECT {} FROM tasks WHERE archived = 0 AND status NOT IN ('deleted','abandoned') \
+                 AND progress < 100 AND scheduled_date IS NOT NULL AND scheduled_date < ?1 \
                  ORDER BY scheduled_date ASC, sort_order ASC",
                 TASK_COLUMNS
             ))
@@ -284,15 +319,21 @@ pub fn tasks_create(input: CreateTaskInput) -> Result<TaskItem, String> {
     with_conn(move |conn| {
         let id = new_id("task");
         let ts = now_ts();
-        let progress = clamp_progress(input.progress);        let sort_order = next_sort_order(conn, &input.scheduled_date);
+        let sort_order = next_sort_order(conn, &input.scheduled_date);
         let parent_id = input.parent_id.filter(|parent| !parent.trim().is_empty());
         validate_parent(conn, Some(&id), &parent_id)?;
-        let completed_at = if progress >= 100 { Some(ts.clone()) } else { None };
+        let (status, progress, completed_at) = reconcile_status_progress(
+            input.status.as_deref(),
+            clamp_progress(input.progress),
+            TaskStatus::NotStarted,
+            None,
+            &ts,
+        );
 
         conn.execute(
             "INSERT INTO tasks (id, title, description, detail, scheduled_date, parent_id, color, position_x, position_y, priority, progress, \
-             sort_order, estimate_minutes, tags, archived, created_at, updated_at, completed_at) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 0, ?15, ?16, ?17)",
+             sort_order, estimate_minutes, tags, archived, created_at, updated_at, completed_at, status) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 0, ?15, ?16, ?17, ?18)",
             params![
                 id,
                 title,
@@ -311,6 +352,7 @@ pub fn tasks_create(input: CreateTaskInput) -> Result<TaskItem, String> {
                 ts,
                 ts,
                 completed_at,
+                status.as_str(),
             ],
         )
         .map_err(|e| format!("创建任务失败: {}", e))?;
@@ -346,7 +388,14 @@ pub fn tasks_update(id: String, input: UpdateTaskInput) -> Result<TaskItem, Stri
         let estimate = input.estimate_minutes.unwrap_or(old.estimate_minutes);
         let tags = input.tags.unwrap_or(old.tags.clone());
         let archived = input.archived.unwrap_or(old.archived);
-        let progress = clamp_progress(input.progress.unwrap_or(old.progress));
+        let ts = now_ts();
+        let (status, progress, completed_at) = reconcile_status_progress(
+            input.status.as_deref(),
+            clamp_progress(input.progress.unwrap_or(old.progress)),
+            old.status,
+            old.completed_at.clone(),
+            &ts,
+        );
         let sort_order = match input.sort_order {
             Some(v) => v,
             None => {
@@ -359,17 +408,10 @@ pub fn tasks_update(id: String, input: UpdateTaskInput) -> Result<TaskItem, Stri
             }
         };
 
-        // completed_at 由 progress 派生，避免出现"未完成却有完成时间"。
-        let completed_at = if progress >= 100 {
-            old.completed_at.clone().or_else(|| Some(now_ts()))
-        } else {
-            None
-        };
-
         conn.execute(
             "UPDATE tasks SET title = ?1, description = ?2, detail = ?3, scheduled_date = ?4, parent_id = ?5, color = ?6, position_x = ?7, position_y = ?8, priority = ?9, \
              progress = ?10, sort_order = ?11, estimate_minutes = ?12, tags = ?13, archived = ?14, \
-             updated_at = ?15, completed_at = ?16 WHERE id = ?17",
+             updated_at = ?15, completed_at = ?16, status = ?18 WHERE id = ?17",
             params![
                 title.trim(),
                 description,
@@ -385,9 +427,10 @@ pub fn tasks_update(id: String, input: UpdateTaskInput) -> Result<TaskItem, Stri
                 estimate,
                 tags,
                 if archived { 1 } else { 0 },
-                now_ts(),
+                ts,
                 completed_at,
                 id,
+                status.as_str(),
             ],
         )
         .map_err(|e| format!("更新任务失败: {}", e))?;
@@ -407,7 +450,7 @@ pub fn tasks_update(id: String, input: UpdateTaskInput) -> Result<TaskItem, Stri
     })
 }
 
-/// 设置进度：progress 是完成度唯一真相来源，status 与 completedAt 全部由它派生。
+/// 设置进度：显式改进度会把状态同步为对应的活动状态（已删除 / 已废弃会被重新激活）。
 /// 可选同时写复盘日志；进度未满且指定 carryToDate 时，自动结转到该日期。
 #[tauri::command]
 pub fn tasks_set_progress(id: String, input: SetProgressInput) -> Result<TaskItem, String> {
@@ -421,11 +464,14 @@ pub fn tasks_set_progress(id: String, input: SetProgressInput) -> Result<TaskIte
             _ => old.scheduled_date.clone(),
         };
 
-        let completed_at = if new_progress >= 100 {
-            old.completed_at.clone().or_else(|| Some(now_ts()))
-        } else {
-            None
-        };
+        let ts = now_ts();
+        let (status, new_progress, completed_at) = reconcile_status_progress(
+            Some(derive_status(new_progress).as_str()),
+            new_progress,
+            old.status,
+            old.completed_at.clone(),
+            &ts,
+        );
         let sort_order = if new_date != old.scheduled_date {
             next_sort_order(conn, &new_date)
         } else {
@@ -434,8 +480,8 @@ pub fn tasks_set_progress(id: String, input: SetProgressInput) -> Result<TaskIte
 
         conn.execute(
             "UPDATE tasks SET progress = ?1, scheduled_date = ?2, sort_order = ?3, \
-             updated_at = ?4, completed_at = ?5 WHERE id = ?6",
-            params![new_progress, new_date, sort_order, now_ts(), completed_at, id],
+             updated_at = ?4, completed_at = ?5, status = ?7 WHERE id = ?6",
+            params![new_progress, new_date, sort_order, ts, completed_at, id, status.as_str()],
         )
         .map_err(|e| format!("更新进度失败: {}", e))?;
 
@@ -490,11 +536,14 @@ pub fn tasks_move(id: String, input: MoveTaskInput) -> Result<TaskItem, String> 
             None => old.scheduled_date.clone(),
         };
         let to_progress = clamp_progress(input.to_progress.unwrap_or(old.progress));
-        let completed_at = if to_progress >= 100 {
-            old.completed_at.clone().or_else(|| Some(now_ts()))
-        } else {
-            None
-        };
+        let ts = now_ts();
+        let (status, to_progress, completed_at) = reconcile_status_progress(
+            Some(derive_status(to_progress).as_str()),
+            to_progress,
+            old.status,
+            old.completed_at.clone(),
+            &ts,
+        );
         let sort_order = if to_date != old.scheduled_date {
             next_sort_order(conn, &to_date)
         } else {
@@ -503,8 +552,8 @@ pub fn tasks_move(id: String, input: MoveTaskInput) -> Result<TaskItem, String> 
 
         conn.execute(
             "UPDATE tasks SET scheduled_date = ?1, progress = ?2, sort_order = ?3, \
-             updated_at = ?4, completed_at = ?5 WHERE id = ?6",
-            params![to_date, to_progress, sort_order, now_ts(), completed_at, id],
+             updated_at = ?4, completed_at = ?5, status = ?7 WHERE id = ?6",
+            params![to_date, to_progress, sort_order, ts, completed_at, id, status.as_str()],
         )
         .map_err(|e| format!("转移任务失败: {}", e))?;
 
@@ -525,8 +574,8 @@ pub fn tasks_carry_over(to_date: Option<String>) -> Result<i64, String> {
     with_transaction(move |conn| {
         let mut stmt = conn
             .prepare(&format!(
-                "SELECT {} FROM tasks WHERE archived = 0 AND progress < 100 \
-                 AND scheduled_date IS NOT NULL AND scheduled_date < ?1",
+                "SELECT {} FROM tasks WHERE archived = 0 AND status NOT IN ('deleted','abandoned') \
+                 AND progress < 100 AND scheduled_date IS NOT NULL AND scheduled_date < ?1",
                 TASK_COLUMNS
             ))
             .map_err(|e| e.to_string())?;
@@ -730,10 +779,11 @@ pub fn tasks_summary(date: String) -> Result<TaskSummary, String> {
         let (total, completed, in_progress, estimate): (i64, i64, i64, i64) = conn
             .query_row(
                 "SELECT COUNT(*), \
-                 SUM(CASE WHEN progress >= 100 THEN 1 ELSE 0 END), \
-                 SUM(CASE WHEN progress > 0 AND progress < 100 THEN 1 ELSE 0 END), \
+                 SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), \
+                 SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END), \
                  COALESCE(SUM(estimate_minutes), 0) \
-                 FROM tasks WHERE archived = 0 AND scheduled_date = ?1",
+                 FROM tasks WHERE archived = 0 AND status NOT IN ('deleted','abandoned') \
+                 AND scheduled_date = ?1",
                 params![date],
                 |r| Ok((r.get(0)?, r.get::<_, Option<i64>>(1)?.unwrap_or(0), r.get::<_, Option<i64>>(2)?.unwrap_or(0), r.get(3)?)),
             )
@@ -766,9 +816,10 @@ pub fn tasks_day_stats(start: String, end: String) -> Result<Vec<DayStat>, Strin
         let mut stmt = conn
             .prepare(
                 "SELECT scheduled_date, COUNT(*), \
-                 SUM(CASE WHEN progress >= 100 THEN 1 ELSE 0 END), \
-                 SUM(CASE WHEN progress > 0 AND progress < 100 THEN 1 ELSE 0 END) \
-                 FROM tasks WHERE archived = 0 AND scheduled_date IS NOT NULL \
+                 SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), \
+                 SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) \
+                 FROM tasks WHERE archived = 0 AND status NOT IN ('deleted','abandoned') \
+                 AND scheduled_date IS NOT NULL \
                  AND scheduled_date >= ?1 AND scheduled_date <= ?2 \
                  GROUP BY scheduled_date ORDER BY scheduled_date ASC",
             )

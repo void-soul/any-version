@@ -107,6 +107,10 @@ fn failed_move_and_reference_writes_roll_back_the_whole_command() {
 fn legacy_migration_rolls_back_partial_import_and_retries_without_duplicates() {
     let _guard = db_guard();
     let source = crate::commands::config::get_data_dir().join("mindmap.db");
+    if let Some(parent) = source.parent() {
+        std::fs::create_dir_all(parent).unwrap();
+    }
+    let _ = std::fs::remove_file(&source);
     let conn = rusqlite::Connection::open(&source).unwrap();
     conn.execute_batch(
         "CREATE TABLE mindmap_documents(id TEXT, name TEXT, project_dir TEXT);
@@ -130,4 +134,107 @@ fn legacy_migration_rolls_back_partial_import_and_retries_without_duplicates() {
     }).unwrap();
     assert_eq!(tasks_search("legacy fixture".into(), None).unwrap().len(), 2);
     std::fs::remove_file(source).unwrap();
+}
+
+#[test]
+fn explicit_status_and_progress_stay_in_sync() {
+    let _guard = db_guard();
+    let task = tasks_create(input(json!({
+        "title": "five-state fixture", "scheduledDate": "2026-12-01"
+    }))).unwrap();
+    assert_eq!(task.status.as_str(), "not_started");
+    assert_eq!(task.progress, 0);
+
+    // 显式状态优先：进行中不能停在 0 / 100
+    let task = tasks_update(task.id.clone(), input(json!({
+        "status": "in_progress", "progress": 100
+    }))).unwrap();
+    assert_eq!(task.status.as_str(), "in_progress");
+    assert_eq!(task.progress, 1);
+    assert!(task.completed_at.is_none());
+
+    // 显式改进度回到活动三态
+    let task = tasks_set_progress(task.id.clone(), input(json!({"progress": 100}))).unwrap();
+    assert_eq!(task.status.as_str(), "completed");
+    assert_eq!(task.progress, 100);
+    assert!(task.completed_at.is_some());
+
+    // 已删除 / 已废弃为非活动状态：进度冻结，默认查询不可见，但全量列表可见
+    let task = tasks_update(task.id.clone(), input(json!({"status": "deleted"}))).unwrap();
+    assert_eq!(task.status.as_str(), "deleted");
+    assert_eq!(task.progress, 100);
+    assert!(tasks_search("five-state fixture".into(), None)
+        .unwrap()
+        .is_empty());
+    assert!(tasks_list_all()
+        .unwrap()
+        .iter()
+        .any(|item| item.id == task.id));
+
+    let task = tasks_update(task.id.clone(), input(json!({"status": "abandoned"}))).unwrap();
+    assert_eq!(task.status.as_str(), "abandoned");
+    assert_eq!(task.progress, 100);
+
+    let task = tasks_update(task.id.clone(), input(json!({"status": "not_started"}))).unwrap();
+    assert_eq!(task.status.as_str(), "not_started");
+    assert_eq!(task.progress, 0);
+    assert!(task.completed_at.is_none());
+
+    let task = tasks_update(task.id.clone(), input(json!({"status": "deleted"}))).unwrap();
+    let task = tasks_set_progress(task.id.clone(), input(json!({"progress": 50}))).unwrap();
+    assert_eq!(task.status.as_str(), "in_progress");
+    assert_eq!(task.progress, 50);
+    tasks_delete(task.id).unwrap();
+}
+
+#[test]
+fn status_backfill_is_idempotent_on_reopen() {
+    let _guard = db_guard();
+    let done = tasks_create(input(json!({"title": "backfill done", "progress": 100}))).unwrap();
+    let active = tasks_create(input(json!({"title": "backfill active", "progress": 40}))).unwrap();
+    let archived = tasks_create(input(json!({"title": "backfill archived"}))).unwrap();
+
+    // 模拟老库：状态列存在但尚未按 progress / archived 回填
+    db::with_conn(|conn| {
+        conn.execute(
+            "UPDATE tasks SET status = 'not_started', archived = 0 WHERE id IN (?1, ?2, ?3)",
+            rusqlite::params![done.id.clone(), active.id.clone(), archived.id.clone()],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "UPDATE tasks SET archived = 1 WHERE id = ?1",
+            rusqlite::params![archived.id.clone()],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .unwrap();
+
+    db::init_db().unwrap();
+    let all = tasks_list_all().unwrap();
+    let find = |id: &str| {
+        all.iter()
+            .find(|item| item.id == id)
+            .unwrap()
+            .status
+            .as_str()
+    };
+    assert_eq!(find(&done.id), "completed");
+    assert_eq!(find(&active.id), "in_progress");
+    assert_eq!(find(&archived.id), "deleted");
+
+    db::init_db().unwrap();
+    let all = tasks_list_all().unwrap();
+    assert_eq!(
+        all.iter()
+            .find(|item| item.id == done.id)
+            .unwrap()
+            .status
+            .as_str(),
+        "completed"
+    );
+
+    for id in [done.id, active.id, archived.id] {
+        tasks_delete(id).unwrap();
+    }
 }

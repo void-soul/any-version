@@ -9,7 +9,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
-  AlertTriangle, Archive, ArchiveRestore, Clock, Pencil, Trash2,
+  AlertTriangle, Clock, Pencil, Trash2,
 } from "lucide-react";
 import { SharedButton, inputCls, labelCls } from "../shared/Button";
 import { SharedModal } from "../shared/Modal";
@@ -17,8 +17,9 @@ import { MarkdownFieldEditor } from "../shared/markdown/MarkdownFieldEditor";
 import { isOverdue } from "./calendarRange";
 import { TaskLogsSection } from "./TaskLogsSection";
 import {
-  PRIORITY_META, addDays, deriveStatus, formatMinutes, progressColor, tasksApi, todayStr,
-  type TaskItem, type TaskPriority,
+  PRIORITY_META, STATUS_META, STATUS_ORDER, addDays, formatMinutes, progressColor,
+  progressForStatus, statusFromProgress, tasksApi, todayStr,
+  type TaskItem, type TaskPriority, type TaskStatus,
 } from "./types";
 
 const PRIORITY_ORDER: TaskPriority[] = ["low", "medium", "high", "urgent"];
@@ -30,13 +31,17 @@ const PRIORITY_LABEL: Record<TaskPriority, string> = {
 };
 
 export function TaskEditorModal({
-  task, day, onClose, onSaved, onRequestDelete,
+  task, day, onClose, onSaved, onRequestDelete, initialParentId = null, parentOptions = [],
 }: {
   task: TaskItem | null;
   day: string;
   onClose: () => void;
   onSaved: () => void;
   onRequestDelete: (task: TaskItem) => void;
+  /** 新建子任务时预置父任务 */
+  initialParentId?: string | null;
+  /** 可选的父任务列表（排除自己及后代） */
+  parentOptions?: TaskItem[];
 }) {
   const { t } = useTranslation();
   const today = todayStr();
@@ -44,6 +49,8 @@ export function TaskEditorModal({
   const [date, setDate] = useState(task?.scheduledDate ?? day);
   const [priority, setPriority] = useState<TaskPriority>((task?.priority as TaskPriority) ?? "medium");
   const [progress, setProgress] = useState(task?.progress ?? 0);
+  const [status, setStatus] = useState<TaskStatus>(task?.status ?? statusFromProgress(task?.progress ?? 0));
+  const [parentId, setParentId] = useState<string | null>(task?.parentId ?? initialParentId);
   const [tags, setTags] = useState(task?.tags ?? "");
   const [description, setDescription] = useState(task?.description ?? "");
   const [detail, setDetail] = useState(task?.detail ?? "");
@@ -54,6 +61,26 @@ export function TaskEditorModal({
   const [editing, setEditing] = useState(!task);
   /** 只读浏览态 */
   const ro = !!task && !editing;
+
+  // 自己与自己的后代不能当父任务，避免形成环（后端也会再校验一次）
+  const forbiddenParents = new Set<string>();
+  if (task) {
+    forbiddenParents.add(task.id);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const candidate of parentOptions) {
+        if (
+          candidate.parentId &&
+          (candidate.parentId === task.id || forbiddenParents.has(candidate.parentId)) &&
+          !forbiddenParents.has(candidate.id)
+        ) {
+          forbiddenParents.add(candidate.id);
+          changed = true;
+        }
+      }
+    }
+  }
 
   const late = !!task && isOverdue({ progress, scheduledDate: date || null }, today);
 
@@ -80,17 +107,30 @@ export function TaskEditorModal({
         await tasksApi.update(task.id, {
           title: trimmed,
           scheduledDate: date || null,
+          parentId,
           priority,
+          status,
+          progress,
           tags,
           description,
           detail,
           estimateMinutes: estimate,
         });
-        // 进度走专用命令：它会记 move record（进度变化也值得留痕）
-        if (progress !== task.progress) await tasksApi.setProgress(task.id, { progress });
+        // 活动任务的进度变化走专用命令，留一条 move record
+        if (status !== "deleted" && status !== "abandoned" && progress !== task.progress) {
+          await tasksApi.setProgress(task.id, { progress });
+        }
       } else {
         await tasksApi.create({
-          title: trimmed, scheduledDate: date || null, priority, tags, description, detail, progress,
+          title: trimmed,
+          scheduledDate: date || null,
+          parentId,
+          priority,
+          status,
+          progress,
+          tags,
+          description,
+          detail,
           estimateMinutes: estimate,
         });
       }
@@ -119,22 +159,6 @@ export function TaskEditorModal({
     }
   };
 
-  /** 归档是软删除、可逆，所以不加确认弹窗；恢复入口在搜索（含已归档）找回的同一个弹窗里 */
-  const toggleArchive = async () => {
-    if (!task || busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    setErr("");
-    try {
-      await tasksApi.setArchived(task.id, !task.archived);
-      onSaved();
-    } catch (e) {
-      setErr(String(e));
-      busyRef.current = false;
-      setBusy(false);
-    }
-  };
-
   return (
     <SharedModal
       open
@@ -142,34 +166,14 @@ export function TaskEditorModal({
       closeDisabled={busy}
       width={520}
       title={task ? (ro ? t("taskPlan.viewTask") : t("taskPlan.editTask")) : t("taskPlan.newTask")}
-      headerActions={task?.archived ? (
-        <span className="rounded-ctl border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-tiny text-amber-200">
-          {t("taskPlan.archivedBadge")}
-        </span>
-      ) : undefined}
       footer={
         <>
-          {/* 删除是破坏性动作，只在编辑态露出来：浏览态不该摆着一个红按钮；
-              归档可逆，两种态都给（打开归档任务主要就是为了恢复） */}
+          {/* 彻底删除只在编辑态露出；普通删除/废弃通过状态字段完成 */}
           {task && !ro && (
             <SharedButton variant="ghost" className="!text-rose-300 hover:!bg-rose-500/10" disabled={busy}
               onClick={() => onRequestDelete(task)}>
               <Trash2 className="h-3 w-3" />
-              {t("taskPlan.delete")}
-            </SharedButton>
-          )}
-          {task && (
-            <SharedButton
-              variant="ghost"
-              disabled={busy}
-              title={t("taskPlan.archiveHint")}
-              className={task.archived
-                ? "!text-emerald-300 hover:!bg-emerald-500/10"
-                : "!text-amber-300 hover:!bg-amber-500/10"}
-              onClick={() => void toggleArchive()}
-            >
-              {task.archived ? <ArchiveRestore className="h-3 w-3" /> : <Archive className="h-3 w-3" />}
-              {task.archived ? t("taskPlan.unarchive") : t("taskPlan.archive")}
+              {t("taskPlan.purge")}
             </SharedButton>
           )}
           <div className="ml-auto flex items-center gap-2">
@@ -212,7 +216,7 @@ export function TaskEditorModal({
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className={labelCls}>{t("taskPlan.dateLabel")}</label>
+          <label className={labelCls}>{t("taskPlan.dueLabel")}</label>
           {ro ? (
             <div className="text-caption text-slate-300">{date || t("taskPlan.unscheduled")}</div>
           ) : (
@@ -257,6 +261,45 @@ export function TaskEditorModal({
         </div>
       </div>
 
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className={labelCls}>{t("taskPlan.statusLabel")}</label>
+          {ro ? (
+            <div className="text-caption text-slate-300">{t(STATUS_META[status].key)}</div>
+          ) : (
+            <select
+              className={inputCls}
+              value={status}
+              onChange={(e) => {
+                const next = e.target.value as TaskStatus;
+                setStatus(next);
+                setProgress(progressForStatus(next, progress));
+              }}
+            >
+              {STATUS_ORDER.map((s) => (
+                <option key={s} value={s}>{t(STATUS_META[s].key)}</option>
+              ))}
+            </select>
+          )}
+        </div>
+        <div>
+          <label className={labelCls}>{t("taskPlan.parentTask")}</label>
+          {ro ? (
+            <div className="text-caption text-slate-300">
+              {parentOptions.find((p) => p.id === parentId)?.title || t("taskPlan.noParent")}
+            </div>
+          ) : (
+            <select className={inputCls} value={parentId ?? ""}
+              onChange={(e) => setParentId(e.target.value || null)}>
+              <option value="">{t("taskPlan.noParent")}</option>
+              {parentOptions
+                .filter((p) => !forbiddenParents.has(p.id))
+                .map((p) => <option key={p.id} value={p.id}>{p.title || t("taskPlan.untitled")}</option>)}
+            </select>
+          )}
+        </div>
+      </div>
+
       <div>
         <label className={labelCls}>{t("taskPlan.estimateLabel")}</label>
         {ro ? (
@@ -280,16 +323,23 @@ export function TaskEditorModal({
       <div>
         <label className={labelCls}>
           {t("taskPlan.progressLabel")} · {progress}%
-          <span className="ml-2 font-normal text-slate-500">{t(`taskPlan.status${deriveStatus(progress) === "done" ? "Done" : deriveStatus(progress) === "inProgress" ? "InProgress" : "Todo"}`)}</span>
+          <span className="ml-2 font-normal text-slate-500">{t(STATUS_META[status].key)}</span>
         </label>
         {!ro && (
           <div className="flex items-center gap-2">
             <input type="range" min={0} max={100} step={5} value={progress}
-              onChange={(e) => setProgress(Number(e.target.value))}
+              onChange={(e) => {
+                const value = Number(e.target.value);
+                setProgress(value);
+                setStatus(statusFromProgress(value));
+              }}
               className="h-1.5 flex-1 cursor-pointer accent-[var(--module-accent)]" />
             <div className="flex items-center gap-1">
               {[0, 50, 100].map((p) => (
-                <button key={p} type="button" onClick={() => setProgress(p)}
+                <button key={p} type="button" onClick={() => {
+                  setProgress(p);
+                  setStatus(statusFromProgress(p));
+                }}
                   className={`rounded border px-1.5 py-0.5 text-tiny transition ${
                     progress === p ? "border-white/25 bg-white/10 text-white" : "border-white/10 text-slate-400 hover:bg-white/5"
                   }`}>

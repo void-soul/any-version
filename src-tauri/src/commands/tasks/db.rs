@@ -31,6 +31,7 @@ fn build_connection() -> Result<rusqlite::Connection, String> {
             description      TEXT    NOT NULL DEFAULT '',
             scheduled_date   TEXT,
             priority         TEXT    NOT NULL DEFAULT 'medium',
+            status           TEXT    NOT NULL DEFAULT 'not_started',
             progress         INTEGER NOT NULL DEFAULT 0,
             sort_order       INTEGER NOT NULL DEFAULT 0,
             estimate_minutes INTEGER NOT NULL DEFAULT 0,
@@ -119,6 +120,21 @@ fn build_connection() -> Result<rusqlite::Connection, String> {
         conn.execute("ALTER TABLE tasks ADD COLUMN detail TEXT NOT NULL DEFAULT ''", [])
             .map_err(|e| format!("迁移任务详细内容字段失败: {}", e))?;
     }
+    // 显式五态：老库按 progress + archived 幂等回填，避免旧任务状态丢失。
+    if !task_columns.iter().any(|column| column == "status") {
+        conn.execute(
+            "ALTER TABLE tasks ADD COLUMN status TEXT NOT NULL DEFAULT 'not_started'",
+            [],
+        )
+        .map_err(|e| format!("迁移任务状态字段失败: {}", e))?;
+    }
+    conn.execute_batch(
+        "UPDATE tasks SET status = 'deleted' WHERE archived = 1;
+         UPDATE tasks SET status = 'completed' WHERE status = 'not_started' AND progress >= 100;
+         UPDATE tasks SET status = 'in_progress' WHERE status = 'not_started' AND progress > 0 AND progress < 100;
+         CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);",
+    )
+    .map_err(|e| format!("回填任务状态失败: {}", e))?;
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tasks_parent ON tasks(parent_id)", [])
         .map_err(|e| format!("创建父任务索引失败: {}", e))?;
 

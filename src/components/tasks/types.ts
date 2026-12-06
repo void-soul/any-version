@@ -3,7 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 // ─── 类型定义（与 src-tauri/src/commands/tasks/models.rs 一一对应） ───
 
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
-export type TaskStatus = "todo" | "inProgress" | "done";
+/** 前三种为活动状态；deleted / abandoned 为非活动状态，默认不出现在列表。 */
+export type TaskStatus = "not_started" | "in_progress" | "completed" | "deleted" | "abandoned";
 
 export interface TaskItem {
   id: string;
@@ -11,7 +12,7 @@ export interface TaskItem {
   description: string;
   /** 详细内容（大段 markdown，弹窗编辑/预览） */
   detail: string;
-  /** 计划日期 YYYY-MM-DD，null 表示未排期（收集箱） */
+  /** 预计完成时间 YYYY-MM-DD（精确到日），null 表示未设置 */
   scheduledDate: string | null;
   /** 父任务 ID，null 表示顶层任务 */
   parentId: string | null;
@@ -20,7 +21,9 @@ export interface TaskItem {
   positionX: number;
   positionY: number;
   priority: TaskPriority;
-  /** 0-100，完成度唯一真相来源 */
+  /** 显式五态，与 status 同步（见 reconcileStatusProgress） */
+  status: TaskStatus;
+  /** 0-100，完成度 */
   progress: number;
   sortOrder: number;
   estimateMinutes: number;
@@ -103,6 +106,7 @@ export interface CreateTaskInput {
   positionX?: number;
   positionY?: number;
   priority?: TaskPriority;
+  status?: TaskStatus;
   progress?: number;
   estimateMinutes?: number;
   tags?: string;
@@ -121,6 +125,7 @@ export interface UpdateTaskInput {
   estimateMinutes?: number;
   tags?: string;
   archived?: boolean;
+  status?: TaskStatus;
   progress?: number;
   sortOrder?: number;
 }
@@ -176,13 +181,23 @@ export interface UpdateStickerInput {
   positionY?: number;
 }
 
-// ─── 状态派生（必须与后端 derive_status 保持一致） ───
+// ─── 状态与进度联动（必须与后端 reconcile_status_progress 保持一致） ───
 
-export function deriveStatus(progress: number): TaskStatus {
-  if (progress >= 100) return "done";
-  if (progress > 0) return "inProgress";
-  return "todo";
+export function statusFromProgress(progress: number): TaskStatus {
+  if (progress >= 100) return "completed";
+  if (progress > 0) return "in_progress";
+  return "not_started";
 }
+
+export function progressForStatus(status: TaskStatus, progress: number): number {
+  const p = Math.max(0, Math.min(100, Math.round(progress)));
+  if (status === "not_started") return 0;
+  if (status === "completed") return 100;
+  if (status === "in_progress") return p === 0 || p >= 100 ? 1 : p;
+  return p; // deleted / abandoned 冻结进度
+}
+
+export const ACTIVE_STATUSES: TaskStatus[] = ["not_started", "in_progress", "completed"];
 
 // ─── UI 展示常量（任务模块主题色 = 黄色 amber） ───
 
@@ -193,10 +208,20 @@ export const PRIORITY_META: Record<TaskPriority, { label: string; text: string; 
   low: { label: "低", text: "text-slate-400", bg: "bg-white/5 border-white/10", dot: "bg-slate-500" },
 };
 
-export const STATUS_META: Record<TaskStatus, { label: string; text: string }> = {
-  done: { label: "已完成", text: "text-emerald-400" },
-  inProgress: { label: "进行中", text: "text-amber-400" },
-  todo: { label: "待开始", text: "text-slate-400" },
+export const STATUS_ORDER: TaskStatus[] = [
+  "in_progress",
+  "not_started",
+  "completed",
+  "abandoned",
+  "deleted",
+];
+
+export const STATUS_META: Record<TaskStatus, { key: string; text: string }> = {
+  in_progress: { key: "taskPlan.statusInProgress", text: "text-amber-400" },
+  not_started: { key: "taskPlan.statusNotStarted", text: "text-slate-400" },
+  completed: { key: "taskPlan.statusCompleted", text: "text-emerald-400" },
+  abandoned: { key: "taskPlan.statusAbandoned", text: "text-slate-500" },
+  deleted: { key: "taskPlan.statusDeleted", text: "text-rose-400" },
 };
 
 /** 进度条配色：低进度偏冷、临近完成偏暖绿 */
@@ -253,6 +278,7 @@ export function parseTags(tags: string): string[] {
 
 export const tasksApi = {
   init: () => invoke<void>("tasks_init"),
+  listAll: () => invoke<TaskItem[]>("tasks_list_all"),
   listByDate: (date: string | null, includeArchived = false) =>
     invoke<TaskItem[]>("tasks_list_by_date", { date, includeArchived }),
   listRange: (start: string, end: string) => invoke<TaskItem[]>("tasks_list_range", { start, end }),

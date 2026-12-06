@@ -595,6 +595,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::api::api_set_favorite,
         commands::tasks::tasks_init,
         commands::tasks::tasks_list_by_date,
+        commands::tasks::tasks_list_all,
         commands::tasks::tasks_list_range,
         commands::tasks::tasks_search,
         commands::tasks::tasks_list_overdue,
