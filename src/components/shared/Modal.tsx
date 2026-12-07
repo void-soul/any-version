@@ -66,12 +66,12 @@ export function SharedModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
-        className={`ui-modal relative w-full shadow-2xl shadow-black/60 ${className}`}
+        className={`ui-modal relative flex w-full flex-col shadow-2xl shadow-black/60 ${className}`}
         style={{ maxWidth: width, maxHeight: "88vh" }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* 顶栏：标题 + 关闭按钮（主题色装饰线） */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 sticky top-0 z-10 rounded-t-panel">
+        <div className="flex shrink-0 items-center justify-between px-4 py-3 border-b border-white/10 rounded-t-panel">
           <h3 id={titleId} className="text-title font-bold text-white flex items-center gap-2 min-w-0">
             <span className="w-1 h-4 rounded-full bg-[var(--module-accent)] flex-shrink-0" />
             <span className="truncate">{title}</span>
@@ -90,13 +90,13 @@ export function SharedModal({
             </button>
           </div>
         </div>
-        {/* 主体 */}
-        <div className={`px-4 py-4 overflow-y-auto ${bodyClass || "space-y-3"}`} style={{ maxHeight: "calc(88vh - 96px)" }}>
+        {/* 主体：flex-1 + min-h-0，内容长时只滚动这里，底栏始终留在弹框内 */}
+        <div className={`min-h-0 flex-1 overflow-y-auto px-4 py-4 ${bodyClass || "space-y-3"}`}>
           {children}
         </div>
         {/* 底部操作区 */}
         {footer && (
-          <div className="px-4 py-3 border-t border-white/10 flex justify-end gap-2 sticky bottom-0 z-10 rounded-b-panel">
+          <div className="flex shrink-0 justify-end gap-2 px-4 py-3 border-t border-white/10 rounded-b-panel">
             {footer}
           </div>
         )}
