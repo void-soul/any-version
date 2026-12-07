@@ -297,7 +297,6 @@ export default function RdpPanel() {
       <div className="flex flex-wrap items-center gap-2">
         <Monitor className="h-5 w-5 text-sky-400" />
         <h2 className="text-title font-semibold">{t("rdp.title")}</h2>
-        <span className="text-tiny text-slate-500">{t("rdp.encryptedNote")}</span>
         <div className="ml-auto flex flex-wrap gap-1.5">
           {hasTabs && (
             <button className={btn} onClick={() => setManageVisible(false)}>

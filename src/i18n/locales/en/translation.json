@@ -46,7 +46,6 @@
   "rdp": {
     "title": "Remote Connections",
     "add": "New Connection",
-    "encryptedNote": "FinalShell passwords can be decrypted/edited; unchanged ones pass through byte-for-byte",
     "revealPassword": "Decrypt and show the current password",
     "importFiles": "Import FinalShell Files",
     "importDir": "Import conn Folder",

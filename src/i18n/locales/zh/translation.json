@@ -46,7 +46,6 @@
   "rdp": {
     "title": "远程连接",
     "add": "新建连接",
-    "encryptedNote": "FinalShell 密码可解密查看/编辑；未改动时按原密文逐字节透传",
     "revealPassword": "解密并显示当前密码",
     "importFiles": "导入 FinalShell 文件",
     "importDir": "导入 conn 目录",
