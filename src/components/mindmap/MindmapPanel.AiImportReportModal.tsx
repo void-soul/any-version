@@ -20,7 +20,7 @@ export function AiImportReportModal({ result, onClose, onOpenDoc }: {
     <div className="fixed inset-0 z-[410] modal-mask flex items-center justify-center bg-black/70 p-4 backdrop-blur-[3px]">
       <div role="dialog" aria-modal="true" aria-label={t("mindmap.aiReportTitle")} className="ui-modal w-[min(94vw,560px)] max-h-[88vh] overflow-y-auto p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="flex items-center gap-2 text-title font-semibold text-white"><Sparkles className="h-4 w-4 text-cyan-400" />{t("mindmap.aiReportTitle")}</h3>
+          <h3 className="flex items-center gap-2 text-title font-semibold text-white"><Sparkles className="h-4 w-4 text-[var(--module-accent)]" />{t("mindmap.aiReportTitle")}</h3>
           <button type="button" className="cursor-pointer rounded p-1 text-slate-400 hover:text-white" onClick={onClose} title={t("mindmap.close")}><X className="h-4 w-4" /></button>
         </div>
         {/* 本次运行总消耗（含路由/探索阶段，来自后端累计） */}
@@ -84,7 +84,7 @@ export function AiImportReportModal({ result, onClose, onOpenDoc }: {
                 title={t("mindmap.openDoc")}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-1.5 text-caption font-semibold text-slate-200">
-                    <span className="shrink-0 rounded border border-cyan-400/40 bg-cyan-400/10 px-1.5 py-0.5 text-micro text-cyan-300">{viewLabel(t, r.view)}</span>
+                    <span className="shrink-0 rounded border border-[var(--module-accent-ring)] bg-[var(--module-accent-soft)] px-1.5 py-0.5 text-micro text-[var(--module-accent)]">{viewLabel(t, r.view)}</span>
                     <span className="truncate">{doc?.document.name ?? t("mindmap.docPlaceholder")}</span>
                   </span>
                   <span className={`shrink-0 rounded px-1.5 py-0.5 text-micro ${ok ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}`}>{ok ? t("mindmap.validationOk") : t("mindmap.validationError")}</span>
@@ -126,7 +126,7 @@ export function AiImportReportModal({ result, onClose, onOpenDoc }: {
         </div>
         <div className="mt-3 flex items-center justify-between gap-2">
           <span className={`text-micro ${allOk ? "text-emerald-300" : "text-slate-500"}`}>{allOk ? t("mindmap.allViewsOk") : t("mindmap.someViewsError")}</span>
-          <button type="button" className="cursor-pointer rounded bg-cyan-500 px-3 py-1.5 text-tiny font-semibold text-slate-950 hover:bg-cyan-400" onClick={onClose}>{t("mindmap.closeBtn")}</button>
+          <button type="button" className="cursor-pointer rounded bg-[var(--module-accent)] px-3 py-1.5 text-tiny font-semibold text-slate-950 hover:bg-[var(--module-accent-strong)]" onClick={onClose}>{t("mindmap.closeBtn")}</button>
         </div>
       </div>
     </div>, document.body);

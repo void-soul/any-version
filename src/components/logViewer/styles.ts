@@ -52,7 +52,7 @@ export const CSS = `
   border: 2px dashed var(--lv-border); margin: 20px; border-radius: 8px;
   color: var(--lv-muted); font-size: 16px; transition: all 0.2s;
 }
-.lv-dropzone.dragover { border-color: var(--lv-accent); background: rgba(137,180,250,0.05); color: var(--lv-accent); }
+.lv-dropzone.dragover { border-color: var(--lv-accent); background: var(--module-accent-soft); color: var(--lv-accent); }
 .lv-dropzone .lv-icon { font-size: 48px; margin-bottom: 12px; }
 
 .lv-root #lv-viewer {

@@ -558,7 +558,7 @@ export default function ApiPanel() {
   ) : null;
 
   return (
-    <div className="h-full flex relative" style={{ ["--module-accent" as string]: "#06b6d4" }}>
+    <div className="h-full flex relative">
       {initializationError && <div role="alert" className="absolute left-2 right-2 top-2 z-40 ui-note-error p-3 flex items-center gap-3"><span className="min-w-0 flex-1 break-words">{initializationError}</span><button type="button" className={btnSecondary} onClick={() => void initialize()}>{t("common.refresh")}</button></div>}
       {/* 左侧栏（可拖动改宽度 / 收起） */}
       {!sidebarCollapsed && (

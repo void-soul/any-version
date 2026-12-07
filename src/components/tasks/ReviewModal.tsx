@@ -137,7 +137,7 @@ export function ReviewModal({
                 {/* 三段式完成度条：完成 / 进行中 / 待开始 */}
                 <div className="flex h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-white/10">
                   {s.completed > 0 && <div className="bg-emerald-500" style={{ flex: s.completed }} />}
-                  {s.inProgress > 0 && <div className="bg-amber-400" style={{ flex: s.inProgress }} />}
+                  {s.inProgress > 0 && <div className="bg-[var(--module-accent)]" style={{ flex: s.inProgress }} />}
                   {s.pending > 0 && <div className="bg-slate-600" style={{ flex: s.pending }} />}
                 </div>
                 <span className="shrink-0 text-micro text-slate-400">{s.completed}/{s.total}</span>

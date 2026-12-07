@@ -21,13 +21,13 @@ export function ProviderProtocolFields({ form, setForm }: ProviderProtocolFields
         <label className="text-micro text-blue-300 font-semibold block">{t("modelcfg.openaiUrl")}</label>
         <input value={form.openai_url} onChange={e => setForm({ ...form, openai_url: e.target.value })}
           placeholder="https://api.openai.com/v1"
-          className="w-full ui-input rounded-ctl px-2.5 py-1.5 text-body text-slate-200 font-mono focus:outline-none focus:border-blue-500" />
+          className="w-full ui-input rounded-ctl px-2.5 py-1.5 text-body text-slate-200 font-mono focus:outline-none focus:border-[var(--module-accent)]" />
         {/* 兼容层差异：有的端点要 `{base}/v1/chat/completions`，有的是 `{base}/chat/completions` */}
         <div className="flex items-center gap-1.5">
           <span className="text-micro text-slate-500">{t("modelcfg.includeV1")}</span>
           <select value={v1ToSelect(form.openai_include_v1)}
             onChange={e => setForm({ ...form, openai_include_v1: selectToV1(e.target.value) })}
-            className="ui-input rounded px-1.5 py-0.5 text-micro text-slate-300 cursor-pointer focus:outline-none focus:border-blue-500"
+            className="ui-input rounded px-1.5 py-0.5 text-micro text-slate-300 cursor-pointer focus:outline-none focus:border-[var(--module-accent)]"
             title={t("modelcfg.includeV1Hint")}>
             <option value="auto">{t("modelcfg.v1Auto")}</option>
             <option value="yes">{t("modelcfg.v1Yes")}</option>

@@ -24,10 +24,10 @@ export function AiRunningPill({ onRestore, onStop, running }: { onRestore: () =>
   // 提示用户恢复弹窗填写表单，而不是误以为还在后台计算。
   const waitingForAnswer = running && Boolean(last && last.step === "ask" && !answeredAsks.has(last.at ?? 0));
   return (
-    <div className={`flex items-center gap-2 rounded-full border bg-slate-900/90 px-3 py-1.5 shadow-xl backdrop-blur-sm ${waitingForAnswer ? "border-amber-400/50 ring-1 ring-amber-400/30" : running ? "border-cyan-400/25" : "border-white/15"}`}>
+    <div className={`flex items-center gap-2 rounded-full border bg-slate-900/90 px-3 py-1.5 shadow-xl backdrop-blur-sm ${waitingForAnswer ? "border-amber-400/50 ring-1 ring-amber-400/30" : running ? "border-[var(--module-accent-ring)]" : "border-white/15"}`}>
       {waitingForAnswer
         ? <MessageCircle className="h-3.5 w-3.5 shrink-0 animate-pulse text-amber-300" />
-        : <Brain className={`h-3.5 w-3.5 shrink-0 ${running ? "animate-pulse text-cyan-300" : "text-slate-400"}`} />}
+        : <Brain className={`h-3.5 w-3.5 shrink-0 ${running ? "animate-pulse text-[var(--module-accent)]" : "text-slate-400"}`} />}
       <div className="min-w-0 text-left">
         <div className={`text-tiny font-semibold leading-tight ${waitingForAnswer ? "text-amber-200" : "text-white"}`}>
           {waitingForAnswer ? t("aiMinimized.waiting") : running ? t("aiMinimized.running") : t("aiMinimized.minimized")}

@@ -331,7 +331,7 @@ function Row({
             e.stopPropagation();
             onPreview();
           }}
-          className="p-1.5 rounded-md hover:bg-white/10 text-slate-400 hover:text-sky-300 transition-all cursor-pointer"
+          className="p-1.5 rounded-md hover:bg-white/10 text-slate-400 hover:text-[var(--module-accent)] transition-all cursor-pointer"
           title={t("clip.previewContent")}
         >
           <ZoomIn className="w-3.5 h-3.5" />
@@ -341,7 +341,7 @@ function Row({
             e.stopPropagation();
             onCopy();
           }}
-          className="p-1.5 rounded-md hover:bg-white/10 text-slate-400 hover:text-sky-300 transition-all cursor-pointer"
+          className="p-1.5 rounded-md hover:bg-white/10 text-slate-400 hover:text-[var(--module-accent)] transition-all cursor-pointer"
           title={t("clip.copyTip")}
         >
           {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
@@ -725,7 +725,7 @@ export default function ClipboardPanel() {
           onClick={() => setPinnedOnly((v) => !v)}
           className={`px-2.5 py-1.5 rounded-ctl border text-caption font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
             pinnedOnly
-              ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
+              ? "bg-[var(--module-accent-soft)] border-[var(--module-accent-ring)] text-[var(--module-accent)]"
               : "bg-white/5 border-white/10 text-slate-400 hover:text-slate-200"
           }`}
         >

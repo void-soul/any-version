@@ -192,7 +192,7 @@ export function BuddyCliPanel({ onMessage }: { onMessage: (ok: boolean, text: st
                 account.isCurrent
                   ? "bg-emerald-500/[0.06] ring-1 ring-inset ring-emerald-400/50"
                   : selectedIds.has(account.id)
-                    ? "bg-sky-500/[0.06]"
+                    ? "bg-[var(--module-accent-soft)]"
                     : ""
               }`}
             >

@@ -46,7 +46,7 @@ export function ToolCacheDirectoryList({ cacheInfos, selectedToolCaches, handleO
               {cache.exists && (
                 <div className="flex items-center gap-1 flex-shrink-0">
                   <button onClick={() => handleOpenCacheDir(cache.full_path)}
-                    className="p-1 rounded text-slate-600 hover:text-[var(--module-accent)] hover:bg-blue-500/10 cursor-pointer"
+                    className="p-1 rounded text-slate-600 hover:text-[var(--module-accent)] hover:bg-[var(--module-accent-soft)] cursor-pointer"
                     title={t("toollaunch.openDir")}>
                     <FolderOpen className="w-3 h-3" />
                   </button>

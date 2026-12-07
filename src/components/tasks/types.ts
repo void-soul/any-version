@@ -199,12 +199,12 @@ export function progressForStatus(status: TaskStatus, progress: number): number 
 
 export const ACTIVE_STATUSES: TaskStatus[] = ["not_started", "in_progress", "completed"];
 
-// ─── UI 展示常量（任务模块主题色 = 黄色 amber） ───
+// ─── UI 展示常量（交互强调色统一走 --module-accent，仅保留紧急/完成等语义色） ───
 
 export const PRIORITY_META: Record<TaskPriority, { label: string; text: string; bg: string; dot: string }> = {
   urgent: { label: "紧急", text: "text-red-300", bg: "bg-red-500/10 border-red-500/25", dot: "bg-red-500" },
   high: { label: "高", text: "text-orange-300", bg: "bg-orange-500/10 border-orange-500/25", dot: "bg-orange-500" },
-  medium: { label: "中", text: "text-amber-300", bg: "bg-amber-500/10 border-amber-500/25", dot: "bg-amber-500" },
+  medium: { label: "中", text: "text-[var(--module-accent)]", bg: "bg-[var(--module-accent-soft)] border-[var(--module-accent-ring)]", dot: "bg-[var(--module-accent)]" },
   low: { label: "低", text: "text-slate-400", bg: "bg-white/5 border-white/10", dot: "bg-slate-500" },
 };
 
@@ -217,18 +217,18 @@ export const STATUS_ORDER: TaskStatus[] = [
 ];
 
 export const STATUS_META: Record<TaskStatus, { key: string; text: string }> = {
-  in_progress: { key: "taskPlan.statusInProgress", text: "text-amber-400" },
+  in_progress: { key: "taskPlan.statusInProgress", text: "text-[var(--module-accent)]" },
   not_started: { key: "taskPlan.statusNotStarted", text: "text-slate-400" },
   completed: { key: "taskPlan.statusCompleted", text: "text-emerald-400" },
   abandoned: { key: "taskPlan.statusAbandoned", text: "text-slate-500" },
   deleted: { key: "taskPlan.statusDeleted", text: "text-rose-400" },
 };
 
-/** 进度条配色：低进度偏冷、临近完成偏暖绿 */
+/** 进度条配色：进行中走主题色，完成走成功绿，未开始为中性灰。 */
 export function progressColor(progress: number): string {
   if (progress >= 100) return "bg-emerald-500";
-  if (progress >= 60) return "bg-amber-400";
-  if (progress > 0) return "bg-amber-500/70";
+  if (progress >= 60) return "bg-[var(--module-accent)]";
+  if (progress > 0) return "bg-[var(--module-accent)]/60";
   return "bg-slate-600";
 }
 

@@ -17,7 +17,7 @@ export function ActivityLine({ e, projectRoot, t }: { e: AiProgressEntry; projec
             {files.map((f) => (
               <button key={f} type="button" disabled={!projectRoot}
                 onClick={(ev) => { ev.stopPropagation(); if (projectRoot) openSourceFile(projectRoot, f); }}
-                className={`nodrag nopan inline-flex max-w-[160px] items-center gap-0.5 truncate rounded border border-white/10 bg-white/[0.04] px-1 py-px font-mono text-[8px] ${projectRoot ? "cursor-pointer text-slate-300 transition hover:border-cyan-400/50 hover:text-cyan-200" : "text-slate-500"}`}
+                className={`nodrag nopan inline-flex max-w-[160px] items-center gap-0.5 truncate rounded border border-white/10 bg-white/[0.04] px-1 py-px font-mono text-[8px] ${projectRoot ? "cursor-pointer text-slate-300 transition hover:border-[var(--module-accent-ring)] hover:text-[var(--module-accent)]" : "text-slate-500"}`}
                 title={projectRoot ? f : ""}>
                 <File className="h-2 w-2 shrink-0" /><span className="truncate">{f.split(/[\\/]/).pop()}</span>
               </button>

@@ -300,7 +300,7 @@ export default function PathEnvManager() {
               placeholder={t("pathenv.addPh")}
               value={newPathInput}
               onChange={(e) => setNewPathInput(e.target.value)}
-              className="flex-1 min-w-[200px] ui-input rounded-ctl px-2.5 py-1.5 text-caption text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+              className="flex-1 min-w-[200px] ui-input rounded-ctl px-2.5 py-1.5 text-caption text-slate-200 placeholder-slate-500 focus:outline-none focus:border-[var(--module-accent-ring)]"
             />
             <div className="flex items-center gap-1">
               <select
@@ -313,7 +313,7 @@ export default function PathEnvManager() {
               </select>
               <button
                 onClick={handleAddPath}
-                className="p-1.5 rounded-ctl bg-blue-600 hover:bg-blue-500 text-white transition-all cursor-pointer"
+                className="p-1.5 rounded-ctl bg-[var(--module-accent)] hover:bg-[var(--module-accent-strong)] text-white transition-all cursor-pointer"
                 title={t("pathenv.addTitle")}
               >
                 <Plus className="w-4 h-4" />
@@ -340,7 +340,7 @@ export default function PathEnvManager() {
                     onClick={() => setSelectedPath(pInfo.path)}
                     className={`p-2.5 rounded-card border flex items-center justify-between gap-3 cursor-pointer group transition-all ${
                       isSelected
-                        ? "bg-blue-600/10 border-blue-500/40"
+                        ? "bg-[var(--module-accent-soft)] border-[var(--module-accent-ring)]"
                         : "bg-slate-900/40 border-white/5 hover:border-white/10"
                     }`}
                   >
@@ -431,7 +431,7 @@ export default function PathEnvManager() {
                     onClick={() => setSelectedPath(pInfo.path)}
                     className={`p-2.5 rounded-card border flex items-center justify-between gap-3 cursor-pointer group transition-all ${
                       isSelected
-                        ? "bg-blue-600/10 border-blue-500/40"
+                        ? "bg-[var(--module-accent-soft)] border-[var(--module-accent-ring)]"
                         : "bg-slate-900/40 border-white/5 hover:border-white/10"
                     }`}
                   >

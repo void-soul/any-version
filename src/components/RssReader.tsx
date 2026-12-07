@@ -727,10 +727,10 @@ export default function RssReader() {
                 <div
                   key={`${articleId}-${idx}`}
                   onClick={() => handleOpenArticle(article.link)}
-                  className="p-3.5 rounded-card border border-white/5 bg-slate-900/30 hover:border-blue-500/30 hover:bg-slate-900/50 transition-all duration-200 cursor-pointer group flex flex-col gap-2 relative overflow-hidden"
+                  className="p-3.5 rounded-card border border-white/5 bg-slate-900/30 hover:border-[var(--module-accent-ring)] hover:bg-slate-900/50 transition-all duration-200 cursor-pointer group flex flex-col gap-2 relative overflow-hidden"
                 >
                   {/* 光晕装饰效果 */}
-                  <div className="absolute right-0 top-0 w-24 h-24 bg-blue-500/5 blur-2xl rounded-full group-hover:bg-blue-500/10 transition-all pointer-events-none" />
+                  <div className="absolute right-0 top-0 w-24 h-24 bg-[var(--module-accent-soft)] blur-2xl rounded-full group-hover:bg-[var(--module-accent-soft)] transition-all pointer-events-none" />
                   <div className="flex items-center justify-between gap-4">
                     <div className="flex items-center gap-2 flex-wrap">
                       <SourceBadge source={article.source} />
@@ -809,14 +809,14 @@ export default function RssReader() {
                   placeholder={t("rss.namePh")}
                   value={newSourceName}
                   onChange={(e) => setNewSourceName(e.target.value)}
-                  className="w-[130px] flex-shrink-0 ui-input rounded-ctl px-2.5 py-1.5 text-caption text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                  className="w-[130px] flex-shrink-0 ui-input rounded-ctl px-2.5 py-1.5 text-caption text-slate-200 placeholder-slate-500 focus:outline-none focus:border-[var(--module-accent-ring)]"
                 />
                 <input
                   type="text"
                   placeholder={t("rss.urlPh")}
                   value={newSourceUrl}
                   onChange={(e) => setNewSourceUrl(e.target.value)}
-                  className="flex-1 ui-input rounded-ctl px-2.5 py-1.5 text-caption text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                  className="flex-1 ui-input rounded-ctl px-2.5 py-1.5 text-caption text-slate-200 placeholder-slate-500 focus:outline-none focus:border-[var(--module-accent-ring)]"
                 />
                 <button
                   onClick={() => testRssUrl(newSourceUrl)}
@@ -828,7 +828,7 @@ export default function RssReader() {
                 <button
                   onClick={handleAddSource}
                   disabled={!newSourceUrl.trim()}
-                  className="px-3 py-1 rounded-ctl bg-blue-600 hover:bg-blue-500 text-white text-tiny font-semibold disabled:opacity-40 cursor-pointer flex-shrink-0 flex items-center gap-0.5"
+                  className="px-3 py-1 rounded-ctl bg-[var(--module-accent)] hover:bg-[var(--module-accent-strong)] text-white text-tiny font-semibold disabled:opacity-40 cursor-pointer flex-shrink-0 flex items-center gap-0.5"
                 >
                   <Plus className="w-3 h-3" /> {t("rss.add")}
                 </button>
@@ -860,7 +860,7 @@ export default function RssReader() {
                           value={name}
                           placeholder={t("rss.editNamePh")}
                           onChange={(e) => handleUpdateSourceName(url, e.target.value)}
-                          className="w-full max-w-[200px] ui-input rounded-md px-2 py-1 text-tiny text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                          className="w-full max-w-[200px] ui-input rounded-md px-2 py-1 text-tiny text-slate-200 placeholder-slate-500 focus:outline-none focus:border-[var(--module-accent-ring)]"
                         />
                         <div className="flex items-center gap-1.5">
                           <span className="rounded px-1 py-0.5 text-micro font-semibold bg-white/5 text-slate-500 border border-white/5">

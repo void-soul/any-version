@@ -30,11 +30,11 @@ export function PhaseStepper({ mode, entries, loading, t }: { mode: AgentWorkben
         if (i === failPhase) state = "fail";
         return (
           <div key={k} className="flex items-center gap-0.5">
-            {i > 0 && <span className={`h-px w-2.5 ${i <= maxPhase ? "bg-cyan-400/50" : "bg-white/10"}`} />}
+            {i > 0 && <span className={`h-px w-2.5 ${i <= maxPhase ? "bg-[var(--module-accent-ring)]" : "bg-white/10"}`} />}
             <span
               className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[8px] font-medium ${
                 state === "done" ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
-                : state === "active" ? "border-cyan-400/50 bg-cyan-400/10 text-cyan-300"
+                : state === "active" ? "border-[var(--module-accent-ring)] bg-[var(--module-accent-soft)] text-[var(--module-accent)]"
                 : state === "fail" ? "border-red-400/40 bg-red-400/10 text-red-300"
                 : "border-white/10 bg-white/[0.03] text-slate-500"
               }`}>

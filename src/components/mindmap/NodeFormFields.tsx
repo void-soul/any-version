@@ -15,7 +15,7 @@ export function NodeFormFields({
 }) {
   const { t } = useTranslation();
   const isMm = ns === "mindmap";
-  const focusCls = isMm ? "focus:border-cyan-400/60" : "focus:border-[var(--mm-accent)]";
+  const focusCls = isMm ? "focus:border-[var(--module-accent-ring)]" : "focus:border-[var(--module-accent-ring)]";
   const colorKey = isMm ? "mindmap.colorLabel" : "mmdpop.color";
   const hex = (color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : null) ?? "#22d3ee";
 

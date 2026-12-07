@@ -20,7 +20,7 @@ export function ResultCard({ result, t, onShowReport }: { result: AiImportResult
           const ok = (r?.diagnostics.length ?? 0) === 0;
           return (
             <div key={d.document.id} className="flex items-center gap-1.5 text-micro">
-              <span className="shrink-0 rounded border border-cyan-400/40 bg-cyan-400/10 px-1.5 py-px text-[8px] text-cyan-300">{viewLabel(t, r?.view ?? "architecture")}</span>
+              <span className="shrink-0 rounded border border-[var(--module-accent-ring)] bg-[var(--module-accent-soft)] px-1.5 py-px text-[8px] text-[var(--module-accent)]">{viewLabel(t, r?.view ?? "architecture")}</span>
               <span className="min-w-0 flex-1 truncate text-slate-300" title={d.document.name}>{d.document.name}</span>
               <span className="shrink-0 font-mono text-[8px] text-slate-500">{r ? t("mindmap.nodeCount", { count: r.nodeCount }) : `${d.nodes.length}`}</span>
               <span className={`shrink-0 rounded px-1 py-px text-[8px] ${ok ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}`}>
@@ -37,7 +37,7 @@ export function ResultCard({ result, t, onShowReport }: { result: AiImportResult
         </div>
       </div>
       <div className="border-t border-emerald-400/15 px-2.5 py-1.5">
-        <button type="button" onClick={onShowReport} className="cursor-pointer text-micro font-medium text-cyan-300 transition hover:text-cyan-200">
+        <button type="button" onClick={onShowReport} className="cursor-pointer text-micro font-medium text-[var(--module-accent)] transition hover:text-[var(--module-accent-strong)]">
           {t("agent.viewReport")} →
         </button>
       </div>

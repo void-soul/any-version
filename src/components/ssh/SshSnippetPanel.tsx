@@ -156,7 +156,7 @@ export function SshSnippetPanel({ onRun }: { onRun: (command: string) => void })
             <div
               key={folder.id}
               className={`group flex items-center gap-1 rounded px-1 py-0.5 text-tiny cursor-pointer ${
-                active?.id === folder.id ? "bg-sky-500/20 text-sky-200" : "text-slate-300 hover:bg-white/5"
+                active?.id === folder.id ? "bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : "text-slate-300 hover:bg-white/5"
               }`}
               onClick={() => setActiveId(folder.id)}
             >
@@ -195,7 +195,7 @@ export function SshSnippetPanel({ onRun }: { onRun: (command: string) => void })
             {(active?.items ?? []).map((item) => (
               <div
                 key={item.id}
-                className="group flex flex-col rounded border border-white/10 bg-black/20 p-2 text-left hover:border-sky-500/40 hover:bg-sky-500/5"
+                className="group flex flex-col rounded border border-white/10 bg-black/20 p-2 text-left hover:border-[var(--module-accent-ring)] hover:bg-[var(--module-accent-soft)]"
               >
                 <div className="flex items-center gap-1">
                   <button className="min-w-0 flex-1 truncate text-left text-tiny text-slate-200" title={item.command} onClick={() => onRun(item.command)}>

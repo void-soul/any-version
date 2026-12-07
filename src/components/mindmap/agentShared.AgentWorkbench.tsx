@@ -226,7 +226,7 @@ export function AgentWorkbench(props: AgentWorkbenchProps) {
     onRun(txt);
   };
 
-  const statusColor = loading ? "text-cyan-300" : runError ? "text-red-300" : "text-slate-400";
+  const statusColor = loading ? "text-[var(--module-accent)]" : runError ? "text-red-300" : "text-slate-400";
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2" style={{ height: "calc(88vh - 120px)", minHeight: 440 }}>
@@ -246,7 +246,7 @@ export function AgentWorkbench(props: AgentWorkbenchProps) {
       {/* 状态条：阶段计划 + 实时统计 */}
       <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-ctl border border-white/10 bg-slate-950/70 px-2 py-1.5">
         <span className="inline-flex shrink-0 items-center gap-1 text-micro font-semibold uppercase tracking-wide text-slate-400">
-          <Brain className={`h-3 w-3 ${loading ? "animate-pulse text-cyan-300" : "text-slate-500"}`} />
+          <Brain className={`h-3 w-3 ${loading ? "animate-pulse text-[var(--module-accent)]" : "text-slate-500"}`} />
           {t("agent.consoleTitle")}
         </span>
         <span className={`text-micro font-medium ${statusColor}`}>{loading ? t("agent.working") : runError ? t("agent.failed") : t("agent.ready")}</span>
@@ -317,7 +317,7 @@ export function AgentWorkbench(props: AgentWorkbenchProps) {
             {/* 从这条分叉：复制该条及之前的历史到新会话（原会话不动） */}
             {onForkSession && m.dbId && !loading && (
               <button type="button" onClick={() => onForkSession(m.dbId as string)}
-                className="hidden shrink-0 cursor-pointer rounded border border-white/10 bg-white/[0.04] p-0.5 text-slate-500 transition hover:border-cyan-400/50 hover:text-cyan-300 group-hover:inline-flex"
+                className="hidden shrink-0 cursor-pointer rounded border border-white/10 bg-white/[0.04] p-0.5 text-slate-500 transition hover:border-[var(--module-accent-ring)] hover:text-[var(--module-accent)] group-hover:inline-flex"
                 title={t("agent.forkHereTip")}>
                 <GitFork className="h-2.5 w-2.5" />
               </button>
@@ -427,9 +427,9 @@ export function AgentWorkbench(props: AgentWorkbenchProps) {
                 <div>
                   <div className="mb-0.5 flex items-center justify-between">
                     <span className="text-micro font-semibold uppercase tracking-wide text-slate-500">{t("mindmap.aiDepthTitle")}</span>
-                    <span className="text-micro font-semibold text-cyan-300">{t(`mindmap.aiDepth${aiDepth}`)}</span>
+                    <span className="text-micro font-semibold text-[var(--module-accent)]">{t(`mindmap.aiDepth${aiDepth}`)}</span>
                   </div>
-                  <input type="range" min={1} max={5} step={1} value={aiDepth} onChange={(e) => onDepthChange(Number(e.target.value))} className="w-full accent-cyan-400" />
+                  <input type="range" min={1} max={5} step={1} value={aiDepth} onChange={(e) => onDepthChange(Number(e.target.value))} className="w-full accent-[var(--module-accent)]" />
                   <p className="mt-0.5 text-[8px] leading-3.5 text-slate-600">{t(`mindmap.aiDepthDesc${aiDepth}`)}</p>
                 </div>
                 <div>
@@ -439,7 +439,7 @@ export function AgentWorkbench(props: AgentWorkbenchProps) {
                       const on = aiViews.includes(v);
                       return (
                         <button key={v} type="button"
-                          className={`cursor-pointer rounded-md border px-1.5 py-0.5 text-micro transition ${on ? "border-cyan-400/60 bg-cyan-400/15 text-white" : "border-white/10 bg-slate-950/60 text-slate-400 hover:text-slate-200"}`}
+                          className={`cursor-pointer rounded-md border px-1.5 py-0.5 text-micro transition ${on ? "border-[var(--module-accent-ring)] bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : "border-white/10 bg-slate-950/60 text-slate-400 hover:text-slate-200"}`}
                           onClick={() => onViewsChange(on ? aiViews.filter((x) => x !== v) : [...aiViews, v])}>
                           {viewLabel(t, v)}
                         </button>
@@ -452,7 +452,7 @@ export function AgentWorkbench(props: AgentWorkbenchProps) {
             ) : (
               <div>
                 <label className="mb-0.5 block text-micro font-semibold uppercase tracking-wide text-slate-500">{t("mindmap.reqTitlePh")}</label>
-                <input className={`w-full rounded-md border border-white/10 bg-slate-950/70 px-2 py-1.5 text-tiny text-slate-200 outline-none focus:border-cyan-400/60`}
+                <input className={`w-full rounded-md border border-white/10 bg-slate-950/70 px-2 py-1.5 text-tiny text-slate-200 outline-none focus:border-[var(--module-accent-ring)]`}
                   value={textTitle} onChange={(e) => onTextTitleChange(e.target.value)} placeholder={t("mindmap.reqTitlePh")} />
               </div>
             )}
@@ -493,12 +493,12 @@ export function AgentWorkbench(props: AgentWorkbenchProps) {
               : t("agent.inputPhFollowUp")
           }
           disabled={loading}
-          className="min-h-[34px] flex-1 resize-none overflow-y-auto rounded-ctl border border-white/10 bg-slate-950/70 px-2.5 py-2 text-caption leading-relaxed text-slate-200 outline-none focus:border-cyan-400/60 disabled:opacity-50"
+          className="min-h-[34px] flex-1 resize-none overflow-y-auto rounded-ctl border border-white/10 bg-slate-950/70 px-2.5 py-2 text-caption leading-relaxed text-slate-200 outline-none focus:border-[var(--module-accent-ring)] disabled:opacity-50"
         />
         {!loading && (
           <button type="button" onClick={submit} disabled={sendDisabled}
             className="inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-1 rounded-ctl px-3 text-tiny font-semibold text-white transition disabled:cursor-default disabled:opacity-40"
-            style={{ backgroundColor: "var(--module-accent, #22d3ee)" }}>
+            style={{ backgroundColor: "var(--module-accent, var(--vex-fallback-primary))" }}>
             <Send className="h-3 w-3" />
             {isFirstRun ? t("agent.runFirst") : t("agent.followUp")}
           </button>

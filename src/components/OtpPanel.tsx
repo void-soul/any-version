@@ -238,7 +238,7 @@ export default function OtpPanel() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t("otp.searchPh")}
-            className="glass-input pl-7 pr-2 py-1.5 text-body bg-black/30 border border-white/10 rounded-ctl w-40 focus:outline-none focus:border-sky-400/50"
+            className="glass-input pl-7 pr-2 py-1.5 text-body bg-black/30 border border-white/10 rounded-ctl w-40 focus:outline-none focus:border-[var(--module-accent-ring)]"
           />
         </div>
         <button
@@ -377,7 +377,7 @@ export default function OtpPanel() {
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
               placeholder={t("otp.importPh")}
-              className="w-full h-32 glass-input px-3 py-2 text-body font-mono bg-black/30 border border-white/10 rounded-ctl focus:outline-none focus:border-sky-400/50 resize-none"
+              className="w-full h-32 glass-input px-3 py-2 text-body font-mono bg-black/30 border border-white/10 rounded-ctl focus:outline-none focus:border-[var(--module-accent-ring)] resize-none"
             />
             <div className="flex justify-end gap-2 mt-3">
               <button onClick={() => setShowImport(false)} className="px-3 py-1.5 rounded-ctl text-caption text-slate-400 hover:bg-white/5 cursor-pointer">{t("otp.cancel")}</button>

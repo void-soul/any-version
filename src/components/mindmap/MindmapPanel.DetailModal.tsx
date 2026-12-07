@@ -136,7 +136,7 @@ export function DetailModal({ node, onUpdate, onClose, projectRoot }: { node: Mi
             <input value={srcInput} onChange={(e) => setSrcInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addSource(); } }}
               placeholder={t("mindmap.filePh")}
-              className="h-6 min-w-0 flex-1 rounded border border-white/10 bg-slate-950/70 px-2 font-mono text-[8px] text-slate-200 outline-none focus:border-cyan-400/60" />
+              className="h-6 min-w-0 flex-1 rounded border border-white/10 bg-slate-950/70 px-2 font-mono text-[8px] text-slate-200 outline-none focus:border-[var(--module-accent-ring)]" />
             <button type="button" onClick={addSource} disabled={!srcInput.trim()}
               className="nodrag nopan shrink-0 rounded border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[8px] text-slate-300 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
               title={t("mindmap.fileAdd")}>

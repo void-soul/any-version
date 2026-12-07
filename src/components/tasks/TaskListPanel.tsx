@@ -16,7 +16,7 @@ import {
 type Filter = TaskStatus | "all";
 
 const STATUS_DOT: Record<TaskStatus, string> = {
-  in_progress: "bg-amber-400",
+  in_progress: "bg-[var(--module-accent)]",
   not_started: "bg-slate-400",
   completed: "bg-emerald-400",
   abandoned: "bg-slate-600",

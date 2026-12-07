@@ -676,7 +676,7 @@ export default function MindmapPanel() {
               {/* 面包屑：路径上级均可点击进入；也是移回相应目录的投放目标 */}
               {activeFolderId && (
                 <div className="mb-1 space-y-0.5">
-                  <button type="button" className={`mb-0.5 flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-tiny select-none ${dragOverFolderId === "__root" ? "ring-1 ring-cyan-400/70 bg-cyan-400/10 text-white" : "text-slate-400 hover:bg-white/[0.05] hover:text-white"}`}
+                  <button type="button" className={`mb-0.5 flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-tiny select-none ${dragOverFolderId === "__root" ? "ring-1 ring-[var(--module-accent-ring)] bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : "text-slate-400 hover:bg-white/[0.05] hover:text-white"}`}
                     onClick={() => setActiveFolderId(null)}
                     data-drop-root>
                     <ChevronRight className="h-3 w-3 -rotate-180" />{t("mindmap.allDocs")} <span className="text-[8px] text-slate-500">{t("mindmap.backToRoot")}</span>
@@ -686,7 +686,7 @@ export default function MindmapPanel() {
                     const over = dragOverFolderId === f.id;
                     if (isLast) {
                       return (
-                        <div key={f.id} className={`mb-0.5 flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-tiny ${over ? "ring-1 ring-cyan-400/70 bg-cyan-400/10 text-white" : "text-slate-400"}`}>
+                        <div key={f.id} className={`mb-0.5 flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-tiny ${over ? "ring-1 ring-[var(--module-accent-ring)] bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : "text-slate-400"}`}>
                           <Folder className="h-3 w-3 shrink-0 text-amber-400/70" />
                           <span className="truncate">{f.name}</span>
                           <span className="shrink-0 text-micro text-slate-500">{f.documentCount}</span>
@@ -694,7 +694,7 @@ export default function MindmapPanel() {
                       );
                     }
                     return (
-                      <button key={f.id} type="button" className={`mb-0.5 flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-tiny cursor-pointer select-none ${over ? "ring-1 ring-cyan-400/70 bg-cyan-400/10 text-white" : "text-slate-400 hover:bg-white/[0.05] hover:text-white"}`}
+                      <button key={f.id} type="button" className={`mb-0.5 flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-tiny cursor-pointer select-none ${over ? "ring-1 ring-[var(--module-accent-ring)] bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : "text-slate-400 hover:bg-white/[0.05] hover:text-white"}`}
                         onClick={() => setActiveFolderId(f.id)}
                         data-drop-folder={f.id}>
                         <Folder className="h-3 w-3 shrink-0 text-amber-400/70" />
@@ -713,7 +713,7 @@ export default function MindmapPanel() {
               {filteredDocs.map(d => {
                 const IconFn = DOC_SOURCE_ICONS[d.sourceType] ?? DOC_SOURCE_ICONS.manual;
                 return (
-                <div key={d.id} className={`group mb-1 flex items-center gap-1.5 rounded-md border px-2.5 py-2 transition select-none ${full?.document.id === d.id ? "border-cyan-400/40 bg-cyan-400/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.06]"}`}
+                <div key={d.id} className={`group mb-1 flex items-center gap-1.5 rounded-md border px-2.5 py-2 transition select-none ${full?.document.id === d.id ? "border-[var(--module-accent-ring)] bg-[var(--module-accent-soft)]" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.06]"}`}
                   title={t("mindmap.docHint")}
                   data-drop-root
                   onMouseDown={(e) => { if (renamingDocId === d.id) return; startDragHandle(e, "doc", d.id, d.name); }}
@@ -726,7 +726,7 @@ export default function MindmapPanel() {
                           onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}
                           onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") void saveRenameDoc(d); else if (e.key === "Escape") setRenamingDocId(null); }}
                           onBlur={() => void saveRenameDoc(d)}
-                          className="w-full rounded border border-cyan-400/50 bg-slate-900 px-1.5 py-0.5 text-caption text-white outline-none" />
+                          className="w-full rounded border border-[var(--module-accent-ring)] bg-slate-900 px-1.5 py-0.5 text-caption text-white outline-none" />
                       ) : (
                         <span className="truncate text-caption text-slate-200">{d.name}</span>
                       )}
@@ -901,11 +901,11 @@ export default function MindmapPanel() {
       {aiReport && <AiImportReportModal result={aiReport} onClose={() => setAiReport(null)} onOpenDoc={(id) => void openReportDoc(id)} />}
       {/* 拖拽浮层：跟随鼠标，提示当前落点是否有效 */}
       {ghost && (
-        <div className="pointer-events-none fixed z-[9998] flex items-center gap-1.5 rounded-md border border-cyan-400/50 bg-slate-900/95 px-2 py-1 text-tiny text-slate-200 shadow-2xl"
+        <div className="pointer-events-none fixed z-[9998] flex items-center gap-1.5 rounded-md border border-[var(--module-accent-ring)] bg-slate-900/95 px-2 py-1 text-tiny text-slate-200 shadow-2xl"
           style={{ left: ghost.x + 14, top: ghost.y + 16 }}>
           {ghost.kind === "folder" ? <Folder className="h-3 w-3 shrink-0 text-amber-400" /> : <FileText className="h-3 w-3 shrink-0 text-slate-400" />}
           <span className="max-w-[150px] truncate font-medium">{ghost.name}</span>
-          <span className={`${ghost.ok ? "text-cyan-300" : "text-slate-500"}`}>{ghost.ok ? t("mindmap.dropOk") : t("mindmap.dropTarget")}</span>
+          <span className={`${ghost.ok ? "text-[var(--module-accent)]" : "text-slate-500"}`}>{ghost.ok ? t("mindmap.dropOk") : t("mindmap.dropTarget")}</span>
         </div>
       )}
       {/* 导入目标选择：新建 / 追加到当前文档 / 替换当前文档内容 */}
@@ -916,12 +916,12 @@ export default function MindmapPanel() {
             <p className="mb-4 truncate text-tiny text-slate-500" title={importPick.path}>{t("mindmap.importTargetDesc", { file: importPick.path.split(/[\\/]/).pop() ?? importPick.path })}</p>
             <div className="space-y-1.5">
               <button type="button"
-                className="w-full rounded-ctl border border-white/10 bg-white/[0.04] px-3 py-2 text-left text-caption text-slate-200 transition hover:border-cyan-400/50 hover:text-white"
+                className="w-full rounded-ctl border border-white/10 bg-white/[0.04] px-3 py-2 text-left text-caption text-slate-200 transition hover:border-[var(--module-accent-ring)] hover:text-white"
                 onClick={() => { const p = importPick; setImportPick(null); void runImportJson(p.path, null).catch((e) => setError(String(e))); }}>
                 <Plus className="mr-1.5 inline h-3 w-3" />{t("mindmap.importTargetNew")}
               </button>
               <button type="button"
-                className="w-full rounded-ctl border border-white/10 bg-white/[0.04] px-3 py-2 text-left text-caption text-slate-200 transition hover:border-cyan-400/50 hover:text-white"
+                className="w-full rounded-ctl border border-white/10 bg-white/[0.04] px-3 py-2 text-left text-caption text-slate-200 transition hover:border-[var(--module-accent-ring)] hover:text-white"
                 onClick={() => confirmImportTarget(false)}>
                 <FileDown className="mr-1.5 inline h-3 w-3" />{t("mindmap.importTargetAppend", { name: importPick.docName })}
               </button>

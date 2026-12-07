@@ -355,8 +355,14 @@ export default function App() {
   const moduleThemeVars = themeAccentVars(activeModuleColor) as React.CSSProperties;
 
   // 把当前主色缓存到本地：下次冷启动时 main.tsx 会在首帧前用它预置变量，消除主色跳变
+  // 同时同步到 documentElement：弹窗/Toast 是 portal 到 body 的，只继承 documentElement
+  // 上的变量；不写这里的话运行时切换主题后，它们会一直停留在启动时的旧色。
   useEffect(() => {
     cacheThemeAccent(activeModuleColor);
+    const vars = themeAccentVars(activeModuleColor);
+    for (const [key, value] of Object.entries(vars)) {
+      document.documentElement.style.setProperty(key, value);
+    }
   }, [activeModuleColor]);
 
   // 动效偏好：选了「始终开启」就在 <html> 上打标记，让 App.css 里

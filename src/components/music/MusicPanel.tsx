@@ -764,7 +764,7 @@ export default function MusicPanel() {
                             void revealTrack(track);
                           }}
                           title={t("music.revealTrack")}
-                          className="p-1 rounded text-slate-500 hover:text-[var(--module-accent)] hover:bg-amber-500/10 cursor-pointer transition-all"
+                          className="p-1 rounded text-slate-500 hover:text-[var(--module-accent)] hover:bg-[var(--module-accent-soft)] cursor-pointer transition-all"
                         >
                           <FolderOpen className="w-3 h-3" />
                         </button>
@@ -774,7 +774,7 @@ export default function MusicPanel() {
                             void openRename(track);
                           }}
                           title={t("music.rename")}
-                          className="p-1 rounded text-slate-500 hover:text-[var(--module-accent)] hover:bg-blue-500/10 cursor-pointer transition-all"
+                          className="p-1 rounded text-slate-500 hover:text-[var(--module-accent)] hover:bg-[var(--module-accent-soft)] cursor-pointer transition-all"
                         >
                           <Pencil className="w-3 h-3" />
                         </button>

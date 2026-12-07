@@ -7,7 +7,6 @@ import { mmApi, type MindmapDocument, type DocumentFull, type MindmapSticker } f
 import { usePopupSize } from "./usePopupSize";
 import VexGlowAvatar from "../VexGlowAvatar";
 import VexGreeting from "../VexGreeting";
-import { VEX_CYBER_ACCENT, resolveThemeAccent } from "../../utils/brand";
 
 const STICKER_PALETTE = ["#fef3c7", "#d4f5d4", "#dbeafe", "#fce7f3", "#e9d5ff", "#fef9c3", "#ccfbf1", "#ffe4e6"];
 
@@ -15,23 +14,6 @@ const STICKER_PALETTE = ["#fef3c7", "#d4f5d4", "#dbeafe", "#fce7f3", "#e9d5ff", 
  *  不再支持选择类型（节点/贴纸切换），此窗口只处理贴纸。 */
 export default function MindmapStickerPopup() {
   const { t } = useTranslation();
-  const [accent, setAccent] = useState(VEX_CYBER_ACCENT);
-  useEffect(() => {
-    (async () => {
-      try {
-        const ap = await invoke<{ moduleThemeColors?: Record<string, string> }>("get_appearance_config");
-        setAccent(resolveThemeAccent(ap.moduleThemeColors));
-      } catch { /* 加载失败用默认色即可 */ }
-    })();
-  }, []);
-
-  const themeVars = {
-    "--mm-accent": accent,
-    "--mm-accent-soft": `color-mix(in srgb, ${accent} 12%, transparent)`,
-    "--mm-accent-ring": `color-mix(in srgb, ${accent} 30%, transparent)`,
-    "--mm-accent-strong": `color-mix(in srgb, ${accent} 85%, white)`,
-  } as React.CSSProperties;
-
   const [docs, setDocs] = useState<MindmapDocument[] | null>(null);
   const [docId, setDocId] = useState<string>("");
   const [full, setFull] = useState<DocumentFull | null>(null);
@@ -135,11 +117,11 @@ export default function MindmapStickerPopup() {
   useEffect(() => { inputRef.current?.focus(); }, [full, docId]);
 
   return (
-    <div ref={rootRef} className="h-screen w-screen overflow-hidden rounded-card border border-white/10 bg-surface-panel shadow-2xl flex flex-col text-slate-200 select-none" style={themeVars}>
+    <div ref={rootRef} className="h-screen w-screen overflow-hidden rounded-card border border-white/10 bg-surface-panel shadow-2xl flex flex-col text-slate-200 select-none">
       {/* 标题栏 */}
-      <div className="flex shrink-0 cursor-grab items-center gap-2 border-b border-white/10 px-3 py-2 active:cursor-grabbing" onMouseDown={onTitleMouseDown} style={{ backgroundColor: "var(--mm-accent-soft)" }}>
+      <div className="flex shrink-0 cursor-grab items-center gap-2 border-b border-white/10 px-3 py-2 active:cursor-grabbing" onMouseDown={onTitleMouseDown} style={{ backgroundColor: "var(--module-accent-soft)" }}>
         <VexGlowAvatar size={18} />
-        <StickyNote className="h-4 w-4" style={{ color: "var(--mm-accent)" }} />
+        <StickyNote className="h-4 w-4" style={{ color: "var(--module-accent)" }} />
         <span className="text-body font-semibold text-white">{t("mmdpop.stickerTitle")}</span>
         <div className="flex-1" />
         <button className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white" onClick={() => void hide()} title={t("mmdpop.close")}>
@@ -162,12 +144,12 @@ export default function MindmapStickerPopup() {
             <span className="font-normal normal-case text-amber-400/70">{t("mmdpop.required")}</span>
           </label>
           {docs && docs.length > 0 ? (
-            <select value={docId} onChange={(e) => setDocId(e.target.value)} className="h-8 w-full rounded-md border border-white/10 bg-slate-950/70 px-2 text-body text-slate-200 outline-none focus:border-[var(--mm-accent)]">
+            <select value={docId} onChange={(e) => setDocId(e.target.value)} className="h-8 w-full rounded-md border border-white/10 bg-slate-950/70 px-2 text-body text-slate-200 outline-none focus:border-[var(--module-accent-ring)]">
               {docs.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           ) : docs && docs.length === 0 ? (
             <input value={newDocName} onChange={(e) => setNewDocName(e.target.value)} placeholder={t("mmdpop.newDocPh")}
-              className="h-8 w-full rounded-md border border-white/10 bg-slate-950/70 px-2 text-body text-slate-200 outline-none focus:border-[var(--mm-accent)]" />
+              className="h-8 w-full rounded-md border border-white/10 bg-slate-950/70 px-2 text-body text-slate-200 outline-none focus:border-[var(--module-accent-ring)]" />
           ) : (
             <div className="text-tiny text-slate-600">{t("mmdpop.loading")}</div>
           )}
@@ -179,7 +161,7 @@ export default function MindmapStickerPopup() {
           <textarea ref={inputRef} value={content} onChange={(e) => setContent(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit(); } }}
             placeholder={t("mmdpop.stickerPh")}
-            className="min-h-[100px] flex-1 resize-none rounded-md border border-white/10 bg-slate-950/70 px-3 py-2 text-body text-slate-200 outline-none focus:border-[var(--mm-accent)]" />
+            className="min-h-[100px] flex-1 resize-none rounded-md border border-white/10 bg-slate-950/70 px-3 py-2 text-body text-slate-200 outline-none focus:border-[var(--module-accent-ring)]" />
         </div>
 
         {/* 贴纸颜色 */}
@@ -202,7 +184,7 @@ export default function MindmapStickerPopup() {
 
         <button onClick={() => void submit()} disabled={busy || !content.trim() || (!docId && !newDocName.trim())}
           className="shrink-0 rounded-ctl py-2 text-body font-semibold text-white disabled:opacity-40"
-          style={{ backgroundColor: "var(--mm-accent)" }}>
+          style={{ backgroundColor: "var(--module-accent)" }}>
           {busy ? t("mmdpop.recording") : t("mmdpop.asSticker")}
         </button>
       </div>
@@ -211,7 +193,7 @@ export default function MindmapStickerPopup() {
       <div {...gripHandlers}
         className="flex h-2.5 shrink-0 cursor-ns-resize touch-none select-none items-center justify-center"
         title={manualH ? t("mmdpop.resizeTipManual") : t("mmdpop.resizeTipAuto")}>
-        <div className="h-0.5 w-10 rounded-full bg-white/20 transition hover:bg-[var(--mm-accent)]" />
+        <div className="h-0.5 w-10 rounded-full bg-white/20 transition hover:bg-[var(--module-accent-strong)]" />
       </div>
     </div>
   );

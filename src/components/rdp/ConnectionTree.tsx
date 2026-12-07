@@ -110,13 +110,13 @@ function DroppableFolderHeader({ node, depth, editing, draft, isCollapsed, onTog
       {...attributes}
       {...listeners}
       aria-label={node.name}
-      className={`group flex touch-none items-center gap-1 border-t border-white/5 py-1.5 pr-2 hover:bg-white/5 ${isOver ? "bg-sky-500/10 ring-1 ring-inset ring-sky-400" : ""} ${isDragging ? "opacity-40" : ""}`}
+      className={`group flex touch-none items-center gap-1 border-t border-white/5 py-1.5 pr-2 hover:bg-white/5 ${isOver ? "bg-[var(--module-accent-soft)] ring-1 ring-inset ring-[var(--module-accent-ring)]" : ""} ${isDragging ? "opacity-40" : ""}`}
       style={{ paddingLeft: 8 + depth * 14 }}
     >
       <button className="p-0.5 text-slate-500 hover:text-slate-200" onPointerDown={(e) => e.stopPropagation()} onClick={onToggle}>
         {isCollapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
       </button>
-      {isCollapsed ? <Folder className="h-3.5 w-3.5 text-amber-300/80" /> : <FolderOpen className="h-3.5 w-3.5 text-amber-300/80" />}
+      {isCollapsed ? <Folder className="h-3.5 w-3.5 text-[var(--module-accent)]/80" /> : <FolderOpen className="h-3.5 w-3.5 text-[var(--module-accent)]/80" />}
       {editing ? (
         <input
           autoFocus
@@ -127,7 +127,7 @@ function DroppableFolderHeader({ node, depth, editing, draft, isCollapsed, onTog
             if (e.key === "Enter") onCommitRename();
             if (e.key === "Escape") onCancelRename();
           }}
-          className="min-w-0 flex-1 rounded bg-black/40 px-1.5 py-0.5 text-tiny text-slate-100 outline-none ring-1 ring-sky-400"
+          className="min-w-0 flex-1 rounded bg-black/40 px-1.5 py-0.5 text-tiny text-slate-100 outline-none ring-1 ring-[var(--module-accent-ring)]"
         />
       ) : (
         <span className="min-w-0 flex-1 truncate text-tiny text-slate-100">{node.name}</span>
@@ -159,7 +159,7 @@ function DroppableRootZone() {
   return (
     <div
       ref={setNodeRef}
-      className={`flex items-center justify-center gap-1.5 border-t border-white/5 py-2 text-micro transition-colors ${isOver ? "bg-sky-500/10 text-sky-300 ring-1 ring-inset ring-sky-400" : "text-slate-500 hover:bg-white/5"}`}
+      className={`flex items-center justify-center gap-1.5 border-t border-white/5 py-2 text-micro transition-colors ${isOver ? "bg-[var(--module-accent-soft)] text-[var(--module-accent)] ring-1 ring-inset ring-[var(--module-accent-ring)]" : "text-slate-500 hover:bg-white/5"}`}
     >
       <FolderOpen className="h-3.5 w-3.5" />
       {t("folders.rootDropHint")}
@@ -270,7 +270,7 @@ export function ConnectionTree({ connections, folders, onMoveConnection, onMoveF
         <>
           {creating && (
             <div className="flex items-center gap-1 border-t border-white/5 px-3 py-1.5" style={{ paddingLeft: 12 }}>
-              <FolderPlus className="h-3.5 w-3.5 text-sky-400" />
+              <FolderPlus className="h-3.5 w-3.5 text-[var(--module-accent)]" />
               <input
                 autoFocus
                 value={newName}
@@ -281,7 +281,7 @@ export function ConnectionTree({ connections, folders, onMoveConnection, onMoveF
                   if (e.key === "Escape") { setCreating(false); setNewName(""); }
                 }}
                 placeholder={t("folders.namePlaceholder")}
-                className="min-w-0 flex-1 rounded bg-black/40 px-1.5 py-0.5 text-tiny text-slate-100 outline-none ring-1 ring-sky-400"
+                className="min-w-0 flex-1 rounded bg-black/40 px-1.5 py-0.5 text-tiny text-slate-100 outline-none ring-1 ring-[var(--module-accent-ring)]"
               />
             </div>
           )}
@@ -344,8 +344,8 @@ export function ConnectionTree({ connections, folders, onMoveConnection, onMoveF
       </div>
       <DragOverlay dropAnimation={null}>
         {activeDrag && (
-          <div className="flex max-w-64 items-center gap-2 rounded border border-sky-400/40 bg-slate-800 px-3 py-2 text-tiny text-slate-100 shadow-lg">
-            {activeDrag.data.type === "folder" ? <Folder className="h-3.5 w-3.5 text-amber-300" /> : <GripVertical className="h-3.5 w-3.5 text-slate-400" />}
+          <div className="flex max-w-64 items-center gap-2 rounded border border-[var(--module-accent-ring)] bg-slate-800 px-3 py-2 text-tiny text-slate-100 shadow-lg">
+            {activeDrag.data.type === "folder" ? <Folder className="h-3.5 w-3.5 text-[var(--module-accent)]" /> : <GripVertical className="h-3.5 w-3.5 text-slate-400" />}
             <span className="truncate">{activeDrag.label}</span>
           </div>
         )}

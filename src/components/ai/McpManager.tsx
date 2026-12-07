@@ -969,10 +969,10 @@ export default function McpManager() {
                     return next;
                   })}
                   className={`w-full flex items-center gap-2 rounded-ctl border px-2.5 py-1.5 cursor-pointer transition-all text-left ${
-                    on ? "bg-amber-500/10 border-amber-500/30" : "bg-slate-900/40 border-white/5 hover:border-white/15"
+                    on ? "bg-[var(--module-accent-soft)] border-[var(--module-accent-ring)]" : "bg-slate-900/40 border-white/5 hover:border-white/15"
                   }`}
                 >
-                  <span className={`w-3 h-3 rounded-sm flex-shrink-0 border ${on ? "bg-amber-400 border-amber-300" : "border-white/20"}`} />
+                  <span className={`w-3 h-3 rounded-sm flex-shrink-0 border ${on ? "bg-[var(--module-accent-strong)] border-[var(--module-accent-ring)]" : "border-white/20"}`} />
                   <span className="text-tiny font-bold text-slate-200 font-mono truncate">{d.name}</span>
                   <span className="text-micro text-slate-500 truncate flex-1 font-mono">
                     {d.url || `${d.command} ${d.args.join(" ")}`.trim()}

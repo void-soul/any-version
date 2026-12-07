@@ -193,7 +193,7 @@ function VirtualJsonTree({ value, searchMatches, collapsed, largeDocument, expan
         {slice.map((row, index) => {
           const absoluteIndex = start + index;
           const hit = searchMatches.directPaths.has(row.path);
-          const keyClass = hit ? "text-cyan-200 bg-cyan-400/15 rounded px-0.5" : "text-sky-300";
+          const keyClass = hit ? "text-[var(--module-accent)] bg-[var(--module-accent-soft)] rounded px-0.5" : "text-sky-300";
           const type = typeOf(row.value);
           return (
             <div
@@ -714,11 +714,11 @@ export default function JsonBrowser() {
         {showRight && (
           <section className={`${showLeft ? "w-1/2" : "w-full"} flex min-h-0 min-w-0 flex-col bg-slate-950/20`}>
             <div className="flex h-8 shrink-0 items-center gap-1 border-b border-white/10 px-2 text-tiny text-slate-500">
-              <button type="button" onClick={() => setViewMode("tree")} className={`flex h-6 items-center gap-1 rounded px-2 ${viewMode === "tree" ? "bg-cyan-500/15 text-cyan-300" : "hover:bg-white/[0.06]"}`}><ListTree className="h-3 w-3" />{t("jsonb.tree")}</button>
-              <button type="button" onClick={() => setViewMode("graph")} className={`flex h-6 items-center gap-1 rounded px-2 ${viewMode === "graph" ? "bg-cyan-500/15 text-cyan-300" : "hover:bg-white/[0.06]"}`}><MapIcon className="h-3 w-3" />{t("jsonb.graph")}</button>
+              <button type="button" onClick={() => setViewMode("tree")} className={`flex h-6 items-center gap-1 rounded px-2 ${viewMode === "tree" ? "bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : "hover:bg-white/[0.06]"}`}><ListTree className="h-3 w-3" />{t("jsonb.tree")}</button>
+              <button type="button" onClick={() => setViewMode("graph")} className={`flex h-6 items-center gap-1 rounded px-2 ${viewMode === "graph" ? "bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : "hover:bg-white/[0.06]"}`}><MapIcon className="h-3 w-3" />{t("jsonb.graph")}</button>
               <span className="ml-auto flex items-center gap-2">
                 {oversizedDocument ? <span className="text-amber-300">{t("jsonb.oversizedPaused")}</span> : (hasParsed || parsePending) && <span>{parsePending ? t("jsonb.parsing") : t("jsonb.itemsNodes", { top: topCount, nodes, plus: parsed.nodeCountCapped ? "+" : "" })}</span>}
-                <button type="button" onClick={() => setSyncScroll((value) => !value)} className={syncScroll ? "text-cyan-300" : "text-slate-600"} title={syncScroll ? t("jsonb.syncScrollOn") : t("jsonb.syncScrollOff")} aria-label={t("jsonb.syncScrollAria")}><Split className="h-3.5 w-3.5" /></button>
+                <button type="button" onClick={() => setSyncScroll((value) => !value)} className={syncScroll ? "text-[var(--module-accent)]" : "text-slate-600"} title={syncScroll ? t("jsonb.syncScrollOn") : t("jsonb.syncScrollOff")} aria-label={t("jsonb.syncScrollAria")}><Split className="h-3.5 w-3.5" /></button>
                 <button type="button" onClick={() => setShowLeft((value) => !value)} className="hover:text-slate-200" title={t("jsonb.toggleLeft")} aria-label={t("jsonb.toggleLeft")}><PanelLeft className="h-3.5 w-3.5" /></button>
               </span>
             </div>

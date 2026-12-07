@@ -35,11 +35,11 @@ export function ProviderModelParameters({ modelsText, modelParams, updateModelPa
                   className="shrink-0 w-6 h-6 flex items-center justify-center rounded bg-red-500/10 hover:bg-red-500/20 text-caption text-red-400">×</button>
               </div>
               <div className="flex gap-1.5 items-stretch">
-                <div className="flex items-center gap-1.5 shrink-0 rounded-md border border-cyan-500/20 bg-cyan-500/5 px-2 py-1">
+                <div className="flex items-center gap-1.5 shrink-0 rounded-md border border-[var(--module-accent-ring)] bg-[var(--module-accent-soft)] px-2 py-1">
                   <div className="flex items-center gap-1 mr-2">
                     {([["enum", t("modelcfg.paramEnum")],["text", t("modelcfg.paramText")],["bool", t("modelcfg.paramBool")]] as const).map(([v,l]) => (
                       <button key={v} type="button" onClick={() => updateModelParam(mid, ci, { paramType: v })}
-                        className={`px-2 py-0.5 rounded-full text-tiny border transition-colors ${cp.paramType === v ? "bg-cyan-500/20 border-cyan-500 text-cyan-200" : "bg-slate-900 border-white/10 text-slate-400 hover:border-white/20"}`}>
+                        className={`px-2 py-0.5 rounded-full text-tiny border transition-colors ${cp.paramType === v ? "bg-[var(--module-accent)] border-[var(--module-accent)] text-white" : "bg-slate-900 border-white/10 text-slate-400 hover:border-white/20"}`}>
                         {l}
                       </button>
                     ))}
@@ -53,11 +53,11 @@ export function ProviderModelParameters({ modelsText, modelParams, updateModelPa
                   placeholder={t("modelcfg.paramDefaultPh")} className="w-24 ui-input rounded px-2 py-1 text-tiny text-slate-200 focus:outline-none focus:border-[var(--module-accent)]" />
               </div>
               <div className="flex gap-1.5 items-stretch">
-                <div className="flex items-center gap-1.5 shrink-0 rounded-md border border-amber-500/20 bg-amber-500/5 px-2 py-1">
+                <div className="flex items-center gap-1.5 shrink-0 rounded-md border border-[var(--module-accent-ring)] bg-[var(--module-accent-soft)] px-2 py-1">
                   <div className="flex items-center gap-1">
                     {([["env", t("modelcfg.paramEnv")],["config", t("modelcfg.paramConfig")]] as const).map(([v,l]) => (
                       <button key={v} type="button" onClick={() => updateModelParam(mid, ci, { target: v })}
-                        className={`px-2 py-0.5 rounded-full text-tiny border transition-colors ${cp.target === v ? "bg-amber-500/20 border-amber-500 text-amber-200" : "bg-slate-900 border-white/10 text-slate-400 hover:border-white/20"}`}>
+                        className={`px-2 py-0.5 rounded-full text-tiny border transition-colors ${cp.target === v ? "bg-[var(--module-accent)] border-[var(--module-accent)] text-white" : "bg-slate-900 border-white/10 text-slate-400 hover:border-white/20"}`}>
                         {l}
                       </button>
                     ))}

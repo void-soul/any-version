@@ -301,7 +301,7 @@ export default function EnvBackupManager() {
                       setSelectedBackup(b);
                       setRestoreMessage(null);
                     }}
-                    className={`p-4 flex flex-col gap-2 hover:bg-white/2 cursor-pointer transition-all ${isSelected ? "bg-blue-600/5 border-l-2 border-blue-500" : ""
+                    className={`p-4 flex flex-col gap-2 hover:bg-white/2 cursor-pointer transition-all ${isSelected ? "bg-[var(--module-accent-soft)] border-l-2 border-[var(--module-accent-ring)]" : ""
                       }`}
                   >
                     <div className="flex items-center justify-between">

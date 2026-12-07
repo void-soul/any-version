@@ -39,7 +39,7 @@ export function ApplicationFontSelector({ appearance, handleSetGlobalFont, filte
       <button
         onClick={handleImportFont}
         disabled={importingFont}
-        className="px-2.5 py-1.5 rounded-ctl text-tiny font-medium bg-cyan-600/20 border border-cyan-500/40 text-cyan-300 hover:bg-cyan-600/30 transition cursor-pointer whitespace-nowrap flex items-center gap-1 disabled:opacity-50"
+        className="px-2.5 py-1.5 rounded-ctl text-tiny font-medium bg-[var(--module-accent-soft)] border border-[var(--module-accent-ring)] text-[var(--module-accent)] hover:bg-[var(--module-accent-ring)] transition cursor-pointer whitespace-nowrap flex items-center gap-1 disabled:opacity-50"
         title={t("settings.importFontTitle")}
       >
         {importingFont ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}

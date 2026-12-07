@@ -630,7 +630,7 @@ export default function ModelConfig() {
                     <Zap className={`w-3.5 h-3.5 ${testing === provider.id ? "animate-pulse text-yellow-400" : ""}`} />
                   </button>
                   <button onClick={(e) => { e.stopPropagation(); openEditModal(provider); }}
-                    className="p-1 rounded-md text-slate-600 hover:text-[var(--module-accent)] hover:bg-blue-500/10 cursor-pointer transition-all" title={t("modelcfg.edit")}>
+                    className="p-1 rounded-md text-slate-600 hover:text-[var(--module-accent)] hover:bg-[var(--module-accent-soft)] cursor-pointer transition-all" title={t("modelcfg.edit")}>
                     <Settings2 className="w-3.5 h-3.5" />
                   </button>
                   <button onClick={(e) => { e.stopPropagation(); setDeleteTarget(provider.id); }}
@@ -775,7 +775,7 @@ export default function ModelConfig() {
               <div>
                 <label className="text-tiny text-slate-500 font-semibold block mb-1">{t("modelcfg.website")}</label>
                 <input value={form.website} onChange={e => setForm({ ...form, website: e.target.value })} placeholder="https://..."
-                  className="w-full ui-input rounded-ctl px-2.5 py-1.5 text-body text-slate-200 font-mono focus:outline-none focus:border-blue-500" />
+                  className="w-full ui-input rounded-ctl px-2.5 py-1.5 text-body text-slate-200 font-mono focus:outline-none focus:border-[var(--module-accent)]" />
               </div>
 
               {/* API Key */}

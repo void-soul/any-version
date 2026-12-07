@@ -401,7 +401,7 @@ export function TaskEditorModal({
           })}
           {!ro && late && (
             <button type="button" disabled={busy} onClick={() => void carryToToday()}
-              className="ml-auto rounded-md border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-tiny text-amber-200 transition hover:bg-amber-400/20 disabled:opacity-50">
+              className="ml-auto rounded-md border border-[var(--module-accent-ring)] bg-[var(--module-accent-soft)] px-2 py-0.5 text-tiny text-[var(--module-accent)] transition hover:bg-[var(--module-accent-ring)] disabled:opacity-50">
               {t("taskPlan.carryToToday")}
             </button>
           )}

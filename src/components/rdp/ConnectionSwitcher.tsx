@@ -80,7 +80,7 @@ export function ConnectionSwitcher({ connections, active, onPick, onManage }: {
               <button
                 key={connection.id}
                 className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-tiny hover:bg-white/10 ${
-                  active?.id === connection.id ? "bg-sky-500/15 text-sky-200" : "text-slate-300"
+                  active?.id === connection.id ? "bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : "text-slate-300"
                 }`}
                 onClick={() => {
                   onPick(connection);

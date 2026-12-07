@@ -247,7 +247,7 @@ export function SftpPanel({ connectionId, title, onClose }: {
             {!busy && entries.length === 0 && <tr><td colSpan={3} className="px-3 py-8 text-center text-slate-500">{t("sftp.empty")}</td></tr>}
             {entries.map((e) => (
               <tr key={e.path}
-                className={`border-t border-white/5 hover:bg-white/5 cursor-pointer ${selected?.path === e.path ? "bg-sky-500/10" : ""}`}
+                className={`border-t border-white/5 hover:bg-white/5 cursor-pointer ${selected?.path === e.path ? "bg-[var(--module-accent-soft)]" : ""}`}
                 onDoubleClick={() => openEntry(e)} onClick={() => setSelected(e)}>
                 <td className="px-3 py-2">{e.isDir ? "📁 " : "📄 "}{e.name}{e.isSymlink ? " ↪" : ""}</td>
                 <td className="px-3 py-2 text-slate-400">{e.isDir ? "—" : formatSize(e.size)}</td>

@@ -724,7 +724,7 @@ export default function GlobalSettings() {
       <div className="glass-panel rounded-panel p-6 border border-white/5 space-y-5">
         <div className="flex items-center justify-between pb-3 border-b border-white/5">
           <div className="flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-cyan-400" />
+            <Sliders className="w-4 h-4 text-[var(--module-accent)]" />
             <div>
               <h3 className="text-body font-semibold text-white">{t("settings.appearance")}</h3>
               <p className="text-micro text-slate-500 mt-0.5">
@@ -752,7 +752,7 @@ export default function GlobalSettings() {
                 value={fontSearch}
                 onChange={(e) => setFontSearch(e.target.value)}
                 placeholder={t("settings.searchFontsPh", { count: systemFonts.length })}
-                className="w-full glass-input pl-7 pr-2.5 py-1.5 text-body bg-black/30 border border-white/10 rounded-ctl focus:outline-none focus:border-sky-400/50"
+                className="w-full glass-input pl-7 pr-2.5 py-1.5 text-body bg-black/30 border border-white/10 rounded-ctl focus:outline-none focus:border-[var(--module-accent-ring)]"
               />
             </div>
             <button

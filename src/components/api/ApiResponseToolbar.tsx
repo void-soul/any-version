@@ -33,7 +33,7 @@ export function ApiResponseToolbar({ response, setBodyMode, bodyMode, copyBody, 
               aria-pressed={bodyMode === m}
               key={m}
               onClick={() => setBodyMode(m)}
-              className={`px-1.5 py-0.5 rounded text-tiny cursor-pointer ${bodyMode === m ? "bg-white/10 text-cyan-300" : "text-slate-500 hover:text-slate-300"}`}
+              className={`px-1.5 py-0.5 rounded text-tiny cursor-pointer ${bodyMode === m ? "bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : "text-slate-500 hover:text-slate-300"}`}
             >
               {m === "pretty" ? t("api.pretty") : t("api.raw")}
             </button>

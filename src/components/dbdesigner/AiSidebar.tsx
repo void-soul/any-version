@@ -272,7 +272,7 @@ function Bubble(props: { msg: ChatMsg; onAnswer: (a: string) => void; busy: bool
         {/* 追问卡：问题 + 选项 + 自由输入，都在这个气泡里 */}
         {msg.clarify ? (
           <div className="mt-1.5 border-t border-white/10 pt-1.5">
-            <div className="flex items-start gap-1.5 font-semibold text-cyan-200">
+            <div className="flex items-start gap-1.5 font-semibold text-[var(--module-accent)]">
               <HelpCircle className="mt-px h-3.5 w-3.5 flex-shrink-0" />
               <span>{msg.clarify.question}</span>
             </div>
@@ -284,7 +284,7 @@ function Bubble(props: { msg: ChatMsg; onAnswer: (a: string) => void; busy: bool
                     type="button"
                     disabled={busy}
                     onClick={() => props.onAnswer(opt)}
-                    className="cursor-pointer rounded border border-cyan-400/30 bg-cyan-400/10 px-1.5 py-0.5 text-micro text-cyan-100 hover:bg-cyan-400/20"
+                    className="cursor-pointer rounded border border-[var(--module-accent-ring)] bg-[var(--module-accent-soft)] px-1.5 py-0.5 text-micro text-[var(--module-accent)] hover:bg-[var(--module-accent-strong)]"
                   >
                     {opt}
                   </button>

@@ -749,8 +749,8 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
 
       {/* 连线规则提示：拖线＝改上级（拖到节点卡片上松手同样改上级）；关系线模式下拖线＝加一条带文字的关系线 */}
       <div className="pointer-events-none absolute bottom-2 left-1/2 z-10 -translate-x-1/2">
-        <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-micro shadow backdrop-blur ${linkMode ? "border-cyan-400/40 bg-cyan-950/80 text-cyan-200" : "border-white/10 bg-slate-900/80 text-slate-400"}`}>
-          <Link2 className="h-2.5 w-2.5 text-cyan-300/80" />
+        <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-micro shadow backdrop-blur ${linkMode ? "border-[var(--module-accent-ring)] bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : "border-white/10 bg-slate-900/80 text-slate-400"}`}>
+          <Link2 className="h-2.5 w-2.5 text-[var(--module-accent)]" />
           {linkFrom
             ? t("mindmap.linkFromHint", { name: byId.get(linkFrom)?.name ?? linkFrom })
             : linkMode ? t("mindmap.linkModeOn") : t("mindmap.connectHint")}
@@ -759,7 +759,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
 
       {/* 画布轻提示：改上级 / 建关系线的即时反馈 */}
       {canvasNotice && (
-        <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full border border-cyan-400/30 bg-slate-900/95 px-3 py-1.5 text-tiny text-cyan-200 shadow-xl">
+        <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full border border-[var(--module-accent-ring)] bg-slate-900/95 px-3 py-1.5 text-tiny text-[var(--module-accent)] shadow-xl">
           {canvasNotice}
         </div>
       )}
@@ -829,7 +829,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
                     </button>
                     {/* 行尾悬浮操作：预览详细内容 / 打开编辑弹框（与日历定位行为一致） */}
                     <span className="hidden shrink-0 items-center gap-0.5 group-hover/row:flex">
-                      <button type="button" className="rounded p-0.5 text-slate-500 transition hover:bg-white/10 hover:text-cyan-300"
+                      <button type="button" className="rounded p-0.5 text-slate-500 transition hover:bg-white/10 hover:text-[var(--module-accent)]"
                         onMouseEnter={(e) => hp.show({ title: x.node.name, x: e.clientX, y: e.clientY, accent: effectiveNodeColor(x.node), content: <DocumentMarkdown content={x.node.detail || t("mindmap.missingView")} /> })}
                         onMouseMove={(e) => { if (!hp.preview || hp.preview.title !== x.node.name) hp.show({ title: x.node.name, x: e.clientX, y: e.clientY, accent: effectiveNodeColor(x.node), content: <DocumentMarkdown content={x.node.detail || t("mindmap.missingView")} /> }); }}
                         onMouseLeave={() => hp.scheduleHide()}
@@ -876,7 +876,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
                 ))}
               </div>
               {/* 关系线模式：拖线在任意两节点之间加「额外关系线」（不改父子关系） */}
-              <button type="button" className={`${button} w-full justify-start ${linkMode ? "border-cyan-400/40 bg-cyan-400/15 text-cyan-200" : ""}`}
+              <button type="button" className={`${button} w-full justify-start ${linkMode ? "border-[var(--module-accent-ring)] bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : ""}`}
                 onClick={() => setLinkMode(v => { if (v) setLinkFrom(null); return !v; })} title={t("mindmap.linkModeHint")}><Link2 className="h-3 w-3" />{t("mindmap.linkMode")}</button>
               <button type="button" disabled={!selectedId} className={`${button} w-full justify-start`} onClick={focusSelected} title={t("mindmap.focusSelected")}><LocateFixed className="h-3 w-3" />{t("mindmap.focusSelected")}</button>
               <button type="button" className={`${button} w-full justify-start`} onClick={() => addChildNode()} title={t("mindmap.addChild")}><Plus className="h-3 w-3" />{t("mindmap.childNode")}</button>
@@ -928,11 +928,11 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
         const fromName = byId.get(linkDraft.sourceId)?.name ?? linkDraft.sourceId;
         const toName = byId.get(linkDraft.targetId)?.name ?? linkDraft.targetId;
         return (
-          <div className="fixed z-[220] w-[248px] rounded-ctl border border-cyan-400/25 bg-surface-modal p-2 shadow-2xl"
+          <div className="fixed z-[220] w-[248px] rounded-ctl border border-[var(--module-accent-ring)] bg-surface-modal p-2 shadow-2xl"
             style={{ left: Math.max(8, Math.min(linkDraft.x, window.innerWidth - 256)), top: Math.max(8, Math.min(linkDraft.y, window.innerHeight - 132)) }}
             onClick={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()}>
             <div className="mb-1.5 flex items-center gap-1 text-tiny text-slate-400">
-              <Link2 className="h-3 w-3 shrink-0 text-cyan-300" />
+              <Link2 className="h-3 w-3 shrink-0 text-[var(--module-accent)]" />
               <span className="min-w-0 truncate" title={`${fromName} → ${toName}`}>{t("mindmap.linkTitle", { from: fromName, to: toName })}</span>
             </div>
             <input autoFocus value={linkDraft.label} placeholder={t("mindmap.linkLabelPh")}
@@ -941,7 +941,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
                 if (e.key === "Enter") { e.preventDefault(); saveLinkDraft(); }
                 else if (e.key === "Escape") { e.preventDefault(); setLinkDraft(null); }
               }}
-              className="w-full rounded border border-white/10 bg-slate-900/80 px-2 py-1 text-caption text-slate-200 outline-none focus:border-cyan-400/60" />
+              className="w-full rounded border border-white/10 bg-slate-900/80 px-2 py-1 text-caption text-slate-200 outline-none focus:border-[var(--module-accent-ring)]" />
             <div className="mt-2 flex items-center justify-between gap-1">
               <span className="text-[8px] text-slate-600">{t("mindmap.linkHint")}</span>
               <div className="flex shrink-0 items-center gap-1">
@@ -951,7 +951,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
                 )}
                 <button type="button" className="rounded border border-white/10 bg-white/[0.05] px-2 py-1 text-tiny text-slate-300 hover:bg-white/[0.1] hover:text-white"
                   onClick={() => setLinkDraft(null)}>{t("mindmap.cancel")}</button>
-                <button type="button" className="rounded bg-cyan-500 px-2 py-1 text-tiny font-semibold text-slate-950 hover:bg-cyan-400"
+                <button type="button" className="rounded bg-[var(--module-accent)] px-2 py-1 text-tiny font-semibold text-slate-950 hover:bg-[var(--module-accent-strong)]"
                   onClick={saveLinkDraft}>{t("mindmap.save")}</button>
               </div>
             </div>

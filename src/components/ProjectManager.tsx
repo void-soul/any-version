@@ -174,13 +174,13 @@ export default function ProjectManager({ selectedId, onSelectId }: ProjectManage
         {/* 拖拽分隔条 */}
         <div
           className={`w-2 h-full flex-shrink-0 cursor-col-resize group flex items-center justify-center ${
-            dragging ? "bg-blue-500/20" : ""
+            dragging ? "bg-[var(--module-accent-soft)]" : ""
           }`}
           onMouseDown={handleResizeStart}
         >
           <div
             className={`w-[3px] h-10 rounded-full transition-colors ${
-              dragging ? "bg-blue-400" : "bg-white/10 group-hover:bg-blue-400/60"
+              dragging ? "bg-[var(--module-accent)]" : "bg-white/10 group-hover:bg-[var(--module-accent-strong)]"
             }`}
           />
         </div>

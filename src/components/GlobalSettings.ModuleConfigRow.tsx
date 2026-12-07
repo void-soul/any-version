@@ -70,7 +70,7 @@ export function ModuleConfigRow({
           disabled={disabled}
           className={`px-1.5 py-0.5 rounded-md text-micro font-medium border transition cursor-pointer disabled:opacity-40 w-9 flex-shrink-0 ${
             inToolbar
-              ? "bg-cyan-500/15 border-cyan-500/40 text-cyan-300"
+              ? "bg-[var(--module-accent-soft)] border-[var(--module-accent-ring)] text-[var(--module-accent)]"
               : "bg-white/5 border-white/10 text-slate-400"
           }`}
           title={inToolbar ? t("settings.toolbarTipIn") : t("settings.toolbarTipOut")}
@@ -108,7 +108,7 @@ export function ModuleConfigRow({
           onClick={onRecordHotkey}
           className={`px-2 py-0.5 rounded-md text-micro font-mono border transition cursor-pointer ${
             isRecording
-              ? "bg-amber-500/20 border-amber-500/40 text-amber-300"
+              ? "bg-[var(--module-accent-soft)] border-[var(--module-accent-ring)] text-[var(--module-accent)]"
               : hotkey
                 ? "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10"
                 : "bg-white/[0.02] border-dashed border-white/15 text-slate-500 hover:text-slate-300"

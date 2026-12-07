@@ -46,7 +46,7 @@ export function SessionBar({
           }}
           onBlur={() => setRenaming(false)}
           placeholder={t("agent.sessionNamePh")}
-          className="min-w-0 flex-1 rounded border border-cyan-400/40 bg-slate-950 px-1.5 py-0.5 text-tiny text-slate-200 outline-none"
+          className="min-w-0 flex-1 rounded border border-[var(--module-accent-ring)] bg-slate-950 px-1.5 py-0.5 text-tiny text-slate-200 outline-none"
         />
       ) : (
         <select

@@ -183,7 +183,7 @@ export const FlowNode = memo(function FlowNode({ data }: NodeProps<Node<FlowNode
             {node.sources!.slice(0, 3).map((f) => (
               <button key={f} type="button"
                 onClick={(e) => { e.stopPropagation(); if (projectRoot) openSourceFile(projectRoot, f); }}
-                className={`nodrag nopan flex w-full items-center gap-1 rounded border border-cyan-400/20 bg-cyan-400/[0.06] px-1 py-px text-left text-[8px] font-mono text-cyan-200/90 ${projectRoot ? "cursor-pointer transition hover:border-cyan-400/60 hover:bg-cyan-400/15" : "opacity-60"}`}
+                className={`nodrag nopan flex w-full items-center gap-1 rounded border border-cyan-400/20 bg-cyan-400/[0.06] px-1 py-px text-left text-[8px] font-mono text-cyan-200/90 ${projectRoot ? "cursor-pointer transition hover:border-[var(--module-accent-ring)] hover:bg-[var(--module-accent-soft)]" : "opacity-60"}`}
                 title={projectRoot ? f : undefined}>
                 <File className="h-2.5 w-2.5 shrink-0" />
                 <span className="min-w-0 truncate">{f.split(/[\\/]/).pop()}</span>

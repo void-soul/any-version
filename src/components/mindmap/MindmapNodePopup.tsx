@@ -8,7 +8,6 @@ import { MarkdownFieldEditor } from "../shared/markdown/MarkdownFieldEditor";
 import { NodeFormFields } from "./NodeFormFields";
 import { usePopupSize } from "./usePopupSize";
 import VexGlowAvatar from "../VexGlowAvatar";
-import { VEX_CYBER_ACCENT, resolveThemeAccent } from "../../utils/brand";
 
 function normalizeHex(value: string): string | null {
   const raw = value?.trim() ?? "";
@@ -20,23 +19,6 @@ function normalizeHex(value: string): string | null {
  *  可编辑名称、描述、类型、颜色、详细内容（完整 Markdown 编辑器）。 */
 export default function MindmapNodePopup() {
   const { t } = useTranslation();
-  const [accent, setAccent] = useState(VEX_CYBER_ACCENT);
-  useEffect(() => {
-    (async () => {
-      try {
-        const ap = await invoke<{ moduleThemeColors?: Record<string, string> }>("get_appearance_config");
-        setAccent(resolveThemeAccent(ap.moduleThemeColors));
-      } catch { /* 加载失败用默认色即可 */ }
-    })();
-  }, []);
-
-  const themeVars = {
-    "--mm-accent": accent,
-    "--mm-accent-soft": `color-mix(in srgb, ${accent} 12%, transparent)`,
-    "--mm-accent-ring": `color-mix(in srgb, ${accent} 30%, transparent)`,
-    "--mm-accent-strong": `color-mix(in srgb, ${accent} 85%, white)`,
-  } as React.CSSProperties;
-
   const [docs, setDocs] = useState<MindmapDocument[] | null>(null);
   const [docId, setDocId] = useState<string>("");
   const [full, setFull] = useState<DocumentFull | null>(null);
@@ -205,11 +187,11 @@ export default function MindmapNodePopup() {
   useEffect(() => { inputRef.current?.focus(); }, [full, docId]);
 
   return (
-    <div ref={rootRef} className="h-screen w-screen overflow-hidden rounded-card border border-white/10 bg-surface-panel shadow-2xl flex flex-col text-slate-200 select-none" style={themeVars}>
+    <div ref={rootRef} className="h-screen w-screen overflow-hidden rounded-card border border-white/10 bg-surface-panel shadow-2xl flex flex-col text-slate-200 select-none">
       {/* 标题栏 */}
-      <div className="flex shrink-0 cursor-grab items-center gap-2 border-b border-white/10 px-3 py-2 active:cursor-grabbing" onMouseDown={onTitleMouseDown} style={{ backgroundColor: "var(--mm-accent-soft)" }}>
+      <div className="flex shrink-0 cursor-grab items-center gap-2 border-b border-white/10 px-3 py-2 active:cursor-grabbing" onMouseDown={onTitleMouseDown} style={{ backgroundColor: "var(--module-accent-soft)" }}>
         <VexGlowAvatar size={18} />
-        <Brain className="h-4 w-4" style={{ color: "var(--mm-accent)" }} />
+        <Brain className="h-4 w-4" style={{ color: "var(--module-accent)" }} />
         <span className="text-body font-semibold text-white">{t("mmdpop.nodeTitle")}</span>
         <div className="flex-1" />
         <button className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white" onClick={() => void hide()} title={t("mmdpop.close")}>
@@ -222,7 +204,7 @@ export default function MindmapNodePopup() {
         <div ref={pickRef} className="relative">
           <label className="mb-1 block text-micro uppercase font-semibold text-slate-500">{t("mmdpop.map")}</label>
           <button type="button" onClick={() => setPickOpen((v) => !v)}
-            className="flex h-7 w-full items-center justify-between gap-1 truncate rounded-md border border-white/10 bg-slate-950/70 px-2 text-caption text-slate-200 outline-none hover:border-[var(--mm-accent)] focus:border-[var(--mm-accent)]">
+            className="flex h-7 w-full items-center justify-between gap-1 truncate rounded-md border border-white/10 bg-slate-950/70 px-2 text-caption text-slate-200 outline-none hover:border-[var(--module-accent-ring)] focus:border-[var(--module-accent-ring)]">
             <span className="min-w-0 truncate">{currentMapLabel}{!creatingRoot && parentId ? ` · ${childTargets.find((c) => c.id === parentId)?.label?.trim() ?? ""}` : ""}</span>
             <ChevronDown className={`h-3 w-3 shrink-0 text-slate-500 transition-transform ${pickOpen ? "rotate-180" : ""}`} />
           </button>
@@ -230,7 +212,7 @@ export default function MindmapNodePopup() {
             <div className="absolute left-0 right-0 z-20 mt-1 max-h-56 overflow-y-auto rounded-md border border-white/10 bg-surface-modal shadow-2xl shadow-black/50">
               {/* 新增根节点：创建新文档，节点作为根 */}
               <button type="button" onClick={pickNewRoot}
-                className={`flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-caption hover:bg-white/[0.06] ${creatingRoot ? "text-[var(--mm-accent)]" : "text-slate-300"}`}>
+                className={`flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-caption hover:bg-white/[0.06] ${creatingRoot ? "text-[var(--module-accent)]" : "text-slate-300"}`}>
                 <Plus className="h-3 w-3 shrink-0 text-emerald-400" />
                 {t("mmdpop.newFile")}
               </button>
@@ -238,7 +220,7 @@ export default function MindmapNodePopup() {
                 return (
                   <div key={d.id}>
                     <button type="button" onClick={() => pickDoc(d.id)}
-                      className={`flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-caption hover:bg-white/[0.06] ${docId === d.id && !creatingRoot ? "text-[var(--mm-accent)]" : "text-slate-200"}`}>
+                      className={`flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-caption hover:bg-white/[0.06] ${docId === d.id && !creatingRoot ? "text-[var(--module-accent)]" : "text-slate-200"}`}>
                       <ListTree className="h-3 w-3 shrink-0 text-slate-500" />
                       <span className="min-w-0 flex-1 truncate">{d.name}</span>
                     </button>
@@ -251,9 +233,9 @@ export default function MindmapNodePopup() {
                           const isCurrent = parentId === ct.id && !creatingRoot;
                           return (
                             <button key={ct.id} type="button" onClick={() => pickNode(ct.id)}
-                              className={`flex w-full items-center gap-1 py-1 pr-2 text-left text-tiny hover:bg-white/[0.06] ${isCurrent ? "text-[var(--mm-accent)]" : "text-slate-400"}`}
+                              className={`flex w-full items-center gap-1 py-1 pr-2 text-left text-tiny hover:bg-white/[0.06] ${isCurrent ? "text-[var(--module-accent)]" : "text-slate-400"}`}
                               style={{ paddingLeft: 10 + indent * 12 }}>
-                              <span className="h-1 w-1 shrink-0 rounded-full" style={{ background: isCurrent ? "var(--mm-accent)" : "#64748b" }} />
+                              <span className="h-1 w-1 shrink-0 rounded-full" style={{ background: isCurrent ? "var(--module-accent)" : "#64748b" }} />
                               <span className="min-w-0 flex-1 truncate">{ct.label.trim()}</span>
                             </button>
                           );
@@ -268,7 +250,7 @@ export default function MindmapNodePopup() {
           {/* 新文件命名（选择「新文件」时显示） */}
           {creatingRoot && (
             <input value={newDocName} onChange={(e) => setNewDocName(e.target.value)} placeholder={t("mmdpop.newDocPh2")}
-              className="mt-1 h-7 w-full rounded-md border border-white/10 bg-slate-950/70 px-2 text-caption text-slate-200 outline-none focus:border-[var(--mm-accent)]" />
+              className="mt-1 h-7 w-full rounded-md border border-white/10 bg-slate-950/70 px-2 text-caption text-slate-200 outline-none focus:border-[var(--module-accent-ring)]" />
           )}
         </div>
         {/* 上级节点（只读展示当前选择；节点选择在上方树形菜单完成） */}
@@ -286,7 +268,7 @@ export default function MindmapNodePopup() {
             <textarea ref={inputRef} value={name} onChange={(e) => setName(e.target.value)} rows={2}
               onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit(); } }}
               placeholder={t("mmdpop.contentPh")}
-              className="min-h-[56px] resize-none rounded-md border border-white/10 bg-slate-950/70 px-2.5 py-1.5 text-body text-slate-200 outline-none focus:border-[var(--mm-accent)]" />
+              className="min-h-[56px] resize-none rounded-md border border-white/10 bg-slate-950/70 px-2.5 py-1.5 text-body text-slate-200 outline-none focus:border-[var(--module-accent-ring)]" />
           </div>
         </div>
 
@@ -309,7 +291,7 @@ export default function MindmapNodePopup() {
 
         <button onClick={() => void submit()} disabled={busy || !name.trim()}
           className="shrink-0 rounded-ctl py-1.5 text-body font-semibold text-white disabled:opacity-40"
-          style={{ backgroundColor: "var(--mm-accent)" }}>
+          style={{ backgroundColor: "var(--module-accent)" }}>
           {busy ? t("mmdpop.recording") : t("mmdpop.recordNode")}
         </button>
       </div>
@@ -318,7 +300,7 @@ export default function MindmapNodePopup() {
       <div {...gripHandlers}
         className="flex h-2.5 shrink-0 cursor-ns-resize touch-none select-none items-center justify-center"
         title={manualH ? t("mmdpop.resizeTipManual") : t("mmdpop.resizeTipAuto")}>
-        <div className="h-0.5 w-10 rounded-full bg-white/20 transition hover:bg-[var(--mm-accent)]" />
+        <div className="h-0.5 w-10 rounded-full bg-white/20 transition hover:bg-[var(--module-accent-strong)]" />
       </div>
     </div>
   );

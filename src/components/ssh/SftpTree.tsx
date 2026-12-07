@@ -62,7 +62,7 @@ export function SftpTree({ sessionId, cwd, onSelect }: {
       <div key={path}>
         <div
           className={`flex items-center gap-1 rounded px-1 py-0.5 text-tiny cursor-pointer ${
-            active ? "bg-sky-500/20 text-sky-200" : "text-slate-300 hover:bg-white/5"
+            active ? "bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : "text-slate-300 hover:bg-white/5"
           }`}
           style={{ paddingLeft: 4 + depth * 12 }}
           onClick={() => onSelect(path)}

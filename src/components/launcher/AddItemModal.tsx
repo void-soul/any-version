@@ -501,7 +501,7 @@ export default function AddItemModal({
                     type="button"
                     onClick={handleDownloadNetIcon}
                     disabled={netIconLoading || !netIconUrl.trim()}
-                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-body rounded-card transition cursor-pointer flex items-center gap-1.5"
+                    className="px-3 py-1.5 bg-[var(--module-accent)] hover:bg-[var(--module-accent-strong)] disabled:opacity-50 text-white text-body rounded-card transition cursor-pointer flex items-center gap-1.5"
                   >
                     <Download className={`w-3.5 h-3.5 ${netIconLoading ? "animate-pulse" : ""}`} />
                     {netIconLoading ? t("additem.downloading") : t("additem.download")}

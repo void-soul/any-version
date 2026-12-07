@@ -85,7 +85,7 @@ export function TaskSearchPanel({
               {task.title || t("taskPlan.untitled")}
             </span>
             {task.archived && (
-              <span className="shrink-0 rounded-ctl border border-amber-400/30 bg-amber-400/10 px-1.5 text-micro text-amber-200">
+              <span className="shrink-0 rounded-ctl border border-[var(--module-accent-ring)] bg-[var(--module-accent-soft)] px-1.5 text-micro text-[var(--module-accent)]">
                 {t("taskPlan.archivedBadge")}
               </span>
             )}

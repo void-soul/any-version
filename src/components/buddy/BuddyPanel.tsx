@@ -441,7 +441,7 @@ export default function BuddyPanel() {
 
       {/* 切换进度（关闭 → 合并 → 写入 → 启动） */}
       {switchProgress && (
-        <div className="flex items-center gap-2 px-4 py-2 text-caption border-b bg-sky-500/10 text-sky-300 border-sky-500/20">
+        <div className="flex items-center gap-2 px-4 py-2 text-caption border-b bg-[var(--module-accent-soft)] text-[var(--module-accent)] border-[var(--module-accent-ring)]">
           <Loader2 className="w-3 h-3 flex-shrink-0 animate-spin" />
           <span className="break-all">
             {t(`buddy.switchStage.${switchProgress.stage}`, {
@@ -746,7 +746,7 @@ export default function BuddyPanel() {
                         isCurrent
                           ? "bg-emerald-500/[0.06] ring-1 ring-inset ring-emerald-400/50"
                           : isSelected
-                            ? "bg-sky-500/[0.06]"
+                            ? "bg-[var(--module-accent-soft)]"
                             : "hover:bg-white/[0.03]"
                       }`}
                     >
