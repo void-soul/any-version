@@ -3,6 +3,34 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import type { Dispatch, SetStateAction } from "react";
 import type { BuddyAccount } from "./BuddyPanel.model";
+import { buddyCheckinMessageKey, checkinCredit, type BuddyCheckinResponse, type BuddyCheckinTarget } from "./checkinRefresh";
+
+type ManualCheckinTranslate = (key: string, options?: { credit?: number }) => string;
+
+/** 只算提示文案，不涉及 React 状态，便于单测所有响应分支。 */
+export function notifyBuddyCheckin(
+  response: BuddyCheckinResponse,
+  showMsg: (ok: boolean, text: string) => void,
+  t: ManualCheckinTranslate,
+) {
+  const key = buddyCheckinMessageKey(response);
+  const failed = key === "failed" || key === "inactive";
+  showMsg(
+    !failed,
+    failed
+      ? response.message || t(`buddy.manualCheckin.${key}`)
+      : t(`buddy.manualCheckin.${key}`, { credit: checkinCredit(response) }),
+  );
+}
+
+/** 把请求参数与响应合并后交给刷新回调，避免回调端再猜平台/账号。 */
+export function buddyCheckinTargetResult(
+  response: BuddyCheckinResponse,
+  accountId: string,
+  platform: string,
+): BuddyCheckinResponse & BuddyCheckinTarget {
+  return { ...response, accountId, platform };
+}
 
 /**
  * 手动签到 / 连续档位领取的动作与忙碌态。
@@ -57,27 +85,17 @@ export function useBuddyManualActions({
   const runManualCheckin = async (
     accountId: string,
     accountPlatform: string,
-    after: () => Promise<void>,
+    after: (result: BuddyCheckinResponse & BuddyCheckinTarget) => Promise<void>,
   ) => {
     setManualCheckinId(accountId);
     setMessage(null);
     try {
-      const res = await invoke<{
-        success?: boolean;
-        already?: boolean;
-        inactive?: boolean;
-        message?: string;
-      }>("buddy_checkin", { platform: accountPlatform, accountId });
-      if (res?.inactive) {
-        showMsg(false, res.message || t("buddy.manualCheckin.inactive"));
-      } else if (res?.already) {
-        showMsg(true, t("buddy.manualCheckin.already"));
-      } else if (res?.success) {
-        showMsg(true, t("buddy.manualCheckin.success"));
-      } else {
-        showMsg(false, res?.message || t("buddy.manualCheckin.failed"));
-      }
-      await after();
+      const response = await invoke<BuddyCheckinResponse>("buddy_checkin", {
+        platform: accountPlatform,
+        accountId,
+      }) ?? {};
+      notifyBuddyCheckin(response, showMsg, t);
+      await after(buddyCheckinTargetResult(response, accountId, accountPlatform));
     } catch (e) {
       showMsg(false, String(e));
     } finally {

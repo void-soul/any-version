@@ -6529,7 +6529,9 @@
       "button": "手动签到",
       "running": "签到中…",
       "success": "签到成功",
+      "successWithCredit": "签到成功，积分 +{{credit}}",
       "already": "今日已完成签到",
+      "alreadyWithCredit": "今日已完成签到，积分 +{{credit}}",
       "inactive": "签到活动未开启",
       "failed": "签到失败",
       "cnTitle": "CodeBuddy CN 账号（仅手动签到）"

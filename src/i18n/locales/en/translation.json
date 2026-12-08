@@ -6601,7 +6601,9 @@
       "button": "Check in",
       "running": "Checking in…",
       "success": "Check-in succeeded",
+      "successWithCredit": "Check-in succeeded, +{{credit}} credits",
       "already": "Already checked in today",
+      "alreadyWithCredit": "Already checked in today, +{{credit}} credits",
       "inactive": "Check-in activity is not available",
       "failed": "Check-in failed",
       "cnTitle": "CodeBuddy CN accounts (manual check-in only)"

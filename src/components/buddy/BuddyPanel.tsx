@@ -26,9 +26,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import TwoApiPanel from "./TwoApiPanel";
-import { Plug } from "lucide-react";
 import { formatQuotaNumber } from "./quota";
-import { RefreshCw, Download, Upload, Trash2, Check, Loader2, Users, AlertTriangle, CircleAlert, CircleCheck, Plus, MessageSquareText, CalendarCheck, X, Settings, Star } from "lucide-react";
+import { Plug, RefreshCw, Download, Upload, Trash2, Check, Loader2, Users, AlertTriangle, CircleAlert, CircleCheck, Plus, MessageSquareText, CalendarCheck, X, Settings, Star } from "lucide-react";
+import { mergeBuddyAccounts, normalizeBuddyPlatform } from "./checkinRefresh";
 import { COL_ACTIONS, COL_CREDITS_MIN, COL_INFO, COL_W, LABEL_TONE, PLATFORMS, TOOL_BTN, TOOL_BTN_DANGER, TOOL_BTN_PRIMARY, describeLabel, getDosageText, getPlanBadge, parseQuotaItems, summarizeQuota, type BuddyAccount, type BuddyActionLogEntry, type BuddyAutoCheckinConfig, type BuddyAutoTravelConfig, type BuddyCheckinTasksView, type BuddyConflictProgress, type BuddyPaths, type BuddySwitchProgress, type BuddyTravelTasksView, type Tab } from "./BuddyPanel.model";
 import { BuddyCreditCell, UsageStaleHint } from "./UsageFreshnessHints";
 import { QuotaBar } from "./BuddyPanel.QuotaBar";
@@ -203,7 +203,7 @@ export default function BuddyPanel() {
     setMessage,
     tab,
     showMsg: (ok, text) => showMsg(ok, text),
-    load: () => load(),
+    onAccountsSynced: synced => setAccounts(prev => mergeBuddyAccounts(prev, synced.filter(a => normalizeBuddyPlatform(a.platform) === normalizeBuddyPlatform(platform)))),
     platform,
   });
 

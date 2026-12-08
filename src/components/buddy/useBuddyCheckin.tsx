@@ -5,14 +5,16 @@ import { RefreshCw, Loader2, Gauge, CalendarCheck, Eraser, ChevronDown, ChevronR
 import { GROWTH_CAT_STATE_KEY, addMinutes, buildMonthCells, dayProgress, localDateStr, localMonthStr, monthBounds, shiftMonthStr, type BuddyAccount, type BuddyActionLogEntry, type BuddyAutoCheckinConfig, type BuddyAutoTravelConfig, type BuddyCheckinTasksView, type BuddyDailyRecords, type BuddyGrowthOverview, type BuddyTravelTasksView, type Tab } from "./BuddyPanel.model";
 import { BuddyManualCheckinButton, BuddyManualCheckinSection, BuddyStreakTiers } from "./BuddyManualCheckinParts";
 import { useBuddyManualActions } from "./useBuddyManualActions";
+import { useBuddyCheckinRefresh } from "./useBuddyCheckinRefresh";
+import type { BuddyCheckinResponse, BuddyCheckinTarget } from "./checkinRefresh";
 import type { Dispatch, SetStateAction } from "react";
 
 /** Owns the BuddyCheckin feature, independently of page rendering. */
-export function useBuddyCheckin({ setMessage, tab, showMsg, load, platform }: {
+export function useBuddyCheckin({ setMessage, tab, showMsg, onAccountsSynced, platform }: {
   setMessage: Dispatch<SetStateAction<{ ok: boolean; text: string; } | null>>;
   tab: Tab;
   showMsg: (ok: boolean, text: string) => void;
-  load: () => Promise<void>;
+  onAccountsSynced: (accounts: BuddyAccount[]) => void;
   platform: string;
 }) {
   const { t } = useTranslation();
@@ -94,7 +96,7 @@ export function useBuddyCheckin({ setMessage, tab, showMsg, load, platform }: {
   );
 
   // 自动签到配置/行为日志/今日任务列表/旅行配置加载（签到与派出仅限 WorkBuddy）
-  const loadAutoCheckin = useCallback(async () => {
+  const loadAutoCheckin = useCallback(async (): Promise<BuddyCheckinTasksView | null> => {
     try {
       const [config, logs, tasks, travel, travelTaskView, wb, cn] = await Promise.all([
         invoke<BuddyAutoCheckinConfig>("buddy_auto_checkin_get_config"),
@@ -102,9 +104,7 @@ export function useBuddyCheckin({ setMessage, tab, showMsg, load, platform }: {
         invoke<BuddyCheckinTasksView>("buddy_auto_checkin_tasks"),
         invoke<BuddyAutoTravelConfig>("buddy_auto_travel_get_config"),
         invoke<BuddyTravelTasksView>("buddy_auto_travel_tasks"),
-        // 状态卡固定用 WorkBuddy 账号：与签到/派出的数据源保持一致
         invoke<BuddyAccount[]>("buddy_list_accounts", { platform: "workbuddy" }),
-        // 手动签到入口需要 CN 账号（自动任务不覆盖 CN）
         invoke<BuddyAccount[]>("buddy_list_accounts", { platform: "codebuddy_cn" }),
       ]);
       setAutoConfig(config);
@@ -114,12 +114,13 @@ export function useBuddyCheckin({ setMessage, tab, showMsg, load, platform }: {
       setTravelTasks(travelTaskView);
       setWbAccounts(wb ?? []);
       setManualAccounts([...(wb ?? []), ...(cn ?? [])]);
-      // 成长计划取第一个 WorkBuddy 账号（与签到/派出的数据源一致）
       const growthTarget = (wb ?? [])[0] ?? null;
       setGrowthTargetId(growthTarget?.id ?? null);
       void loadGrowth(growthTarget?.id ?? null);
+      return tasks;
     } catch (e) {
       setMessage({ ok: false, text: String(e) });
+      return null;
     }
   }, [loadGrowth]);
 
@@ -155,15 +156,16 @@ export function useBuddyCheckin({ setMessage, tab, showMsg, load, platform }: {
     }
   };
 
+  const { refreshSuccessAccounts } = useBuddyCheckinRefresh({ setWbAccounts, setManualAccounts, onAccountsSynced, loadGrowth, growthTargetId });
   const runAutoCheckin = async (force: boolean) => {
     setAutoBusy(true);
     setMessage(null);
     try {
       const result = await invoke<string>("buddy_auto_checkin_run", { force });
       showMsg(true, t(`buddy.autoRun.${result}`, { defaultValue: result }));
-      await loadAutoCheckin();
+      const tasks = await loadAutoCheckin();
       await loadCalendar(calendarMonth);
-      await load();
+      await refreshSuccessAccounts((tasks?.tasks ?? []).filter(t => t.status === "success").map(t => ({ accountId: t.accountId, platform: "workbuddy" })));
     } catch (e) {
       showMsg(false, String(e));
     } finally {
@@ -212,15 +214,13 @@ export function useBuddyCheckin({ setMessage, tab, showMsg, load, platform }: {
 
   // 档位领取 + 单账号手动签到：动作在独立 hook 里，这里只给「成功后刷新什么」的回调。
   const { claimingTier, manualCheckinId, claimStreakTier, runManualCheckin } = useBuddyManualActions({ setMessage, showMsg });
-  const refreshAfterManual = async (forceGrowthId?: string) => {
+  const refreshAfterManual = async (result?: BuddyCheckinResponse & BuddyCheckinTarget, forceGrowthId?: string) => {
     if (forceGrowthId) await loadGrowth(forceGrowthId, true);
-    await loadAutoCheckin();
-    await loadCalendar(calendarMonth);
-    await load();
+    await loadAutoCheckin(); await loadCalendar(calendarMonth);
+    if (result && (result.success || result.already) && !result.inactive) await refreshSuccessAccounts([{ accountId: result.accountId, platform: result.platform }]);
   };
-  const claimTier = (tier: string) =>
-    void claimStreakTier(growthTarget ?? wbAccounts[0], tier, (target) => refreshAfterManual(target.id));
-  const runManual = (id: string, platform: string) => void runManualCheckin(id, platform, () => refreshAfterManual());
+  const claimTier = (tier: string) => void claimStreakTier(growthTarget ?? wbAccounts[0], tier, target => refreshAfterManual(undefined, target.id));
+  const runManual = (id: string, platform: string) => void runManualCheckin(id, platform, result => refreshAfterManual(result));
 
 const renderCheckinWorkspace = () => (<div className="flex-1 overflow-y-auto p-4">
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
