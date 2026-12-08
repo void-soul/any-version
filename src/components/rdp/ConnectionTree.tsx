@@ -30,9 +30,20 @@ function readDragData(data: unknown): TreeDragData | null {
   return null;
 }
 
+const FOLDER_DROP_PREFIX = "folder-drop:";
+
+/** 父目录现在会包住子目录；多个命中时取路径最深的一层，避免拖到子目录却落到父目录。 */
+export function pickDeepestFolderCollision<T extends { id: string | number }>(collisions: T[]): T | null {
+  const folders = collisions.filter((collision) => String(collision.id).startsWith(FOLDER_DROP_PREFIX));
+  if (folders.length === 0) return null;
+  const depth = (collision: T) =>
+    String(collision.id).slice(FOLDER_DROP_PREFIX.length).split("/").filter(Boolean).length;
+  return folders.reduce((best, current) => (depth(current) > depth(best) ? current : best));
+}
+
 function treeCollisionDetection(args: Parameters<CollisionDetection>[0]) {
   const pointerCollisions = pointerWithin(args);
-  const folderCollision = pointerCollisions.find((collision) => String(collision.id).startsWith("folder-drop:"));
+  const folderCollision = pickDeepestFolderCollision(pointerCollisions);
   if (folderCollision) return [folderCollision];
   if (pointerCollisions.length > 0) return pointerCollisions;
   return closestCorners(args);
@@ -81,7 +92,7 @@ function DraggableConnectionRow({ conn, depth, renderActions, onActivateConnecti
   );
 }
 
-function DroppableFolderHeader({ node, depth, editing, draft, isCollapsed, onToggle, onDraftChange, onCommitRename, onCancelRename, onStartRename, onDeleteFolder }: {
+function FolderHeader({ node, depth, editing, draft, isCollapsed, onToggle, onDraftChange, onCommitRename, onCancelRename, onStartRename, onDeleteFolder }: {
   node: FolderNode<TreeConn>;
   depth: number;
   editing: boolean;
@@ -100,17 +111,13 @@ function DroppableFolderHeader({ node, depth, editing, draft, isCollapsed, onTog
     data: { type: "folder", path: node.path } satisfies TreeDragData,
     disabled: editing,
   });
-  const { setNodeRef: setDropRef, isOver } = useDroppable({
-    id: `folder-drop:${node.path}`,
-    data: { type: "folder", path: node.path } satisfies TreeDragData,
-  });
   return (
     <div
-      ref={(element) => { setNodeRef(element); setDropRef(element); }}
+      ref={setNodeRef}
       {...attributes}
       {...listeners}
       aria-label={node.name}
-      className={`group flex touch-none items-center gap-1 border-t border-white/5 py-1.5 pr-2 hover:bg-white/5 ${isOver ? "bg-[var(--module-accent-soft)] ring-1 ring-inset ring-[var(--module-accent-ring)]" : ""} ${isDragging ? "opacity-40" : ""}`}
+      className={`group flex touch-none items-center gap-1 border-t border-white/5 py-1.5 pr-2 hover:bg-white/5 ${isDragging ? "opacity-40" : ""}`}
       style={{ paddingLeft: 8 + depth * 14 }}
     >
       <button className="p-0.5 text-slate-500 hover:text-slate-200" onPointerDown={(e) => e.stopPropagation()} onClick={onToggle}>
@@ -149,6 +156,22 @@ function DroppableFolderHeader({ node, depth, editing, draft, isCollapsed, onTog
           <Trash2 className="h-3 w-3" />
         </button>
       </span>
+    </div>
+  );
+}
+
+/** 文件夹整组放置区：高亮覆盖标题行和组内的子目录/连接，与任务计划一致。 */
+function DroppableFolderGroup({ path, children }: { path: string; children: ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: `${FOLDER_DROP_PREFIX}${path}`,
+    data: { type: "folder", path } satisfies TreeDragData,
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      className={`rounded-md border transition-colors ${isOver ? "border-[var(--module-accent)] bg-[var(--module-accent-soft)]" : "border-transparent"}`}
+    >
+      {children}
     </div>
   );
 }
@@ -221,8 +244,8 @@ export function ConnectionTree({ connections, folders, onMoveConnection, onMoveF
     if (!data || !event.over) return;
     const target = event.over.id === "tree-root"
       ? ""
-      : String(event.over.id).startsWith("folder-drop:")
-        ? String(event.over.id).slice("folder-drop:".length)
+      : String(event.over.id).startsWith(FOLDER_DROP_PREFIX)
+        ? String(event.over.id).slice(FOLDER_DROP_PREFIX.length)
         : null;
     if (target === null) return;
     if (data.type === "connection") {
@@ -297,8 +320,8 @@ export function ConnectionTree({ connections, folders, onMoveConnection, onMoveF
 
     const isCollapsed = collapsed[node.path] ?? false;
     return (
-      <div key={node.path}>
-        <DroppableFolderHeader
+      <DroppableFolderGroup key={node.path} path={node.path}>
+        <FolderHeader
           node={node}
           depth={depth}
           editing={editing === node.path}
@@ -317,7 +340,7 @@ export function ConnectionTree({ connections, folders, onMoveConnection, onMoveF
             {node.items.map((conn) => renderConn(conn, depth + 1))}
           </>
         )}
-      </div>
+      </DroppableFolderGroup>
     );
   };
 
