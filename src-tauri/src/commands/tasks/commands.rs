@@ -10,7 +10,7 @@ use super::models::*;
 // ─── 内部工具 ───
 
 /// 从查询行构造 TaskItem（列顺序必须与 TASK_COLUMNS 一致）。
-const TASK_COLUMNS: &str = "id, title, description, detail, scheduled_date, parent_id, color, position_x, position_y, priority, status, progress, \
+const TASK_COLUMNS: &str = "id, title, description, detail, scheduled_date, parent_id, folder_id, color, position_x, position_y, priority, status, progress, \
      sort_order, estimate_minutes, tags, archived, created_at, updated_at, completed_at";
 
 /// 活动列表默认排除已删除 / 已废弃；保留 archived 条件兼容旧库。
@@ -18,7 +18,7 @@ const ACTIVE_TASK_COND: &str = " AND archived = 0 AND status NOT IN ('deleted','
 const VISIBLE_TASK_COND: &str = " AND status NOT IN ('deleted','abandoned')";
 
 fn row_to_task(row: &rusqlite::Row) -> rusqlite::Result<TaskItem> {
-    let status: String = row.get(10)?;
+    let status: String = row.get(11)?;
     Ok(TaskItem {
         id: row.get(0)?,
         title: row.get(1)?,
@@ -26,19 +26,20 @@ fn row_to_task(row: &rusqlite::Row) -> rusqlite::Result<TaskItem> {
         detail: row.get(3)?,
         scheduled_date: row.get(4)?,
         parent_id: row.get(5)?,
-        color: row.get(6)?,
-        position_x: row.get(7)?,
-        position_y: row.get(8)?,
-        priority: row.get(9)?,
+        folder_id: row.get(6)?,
+        color: row.get(7)?,
+        position_x: row.get(8)?,
+        position_y: row.get(9)?,
+        priority: row.get(10)?,
         status: TaskStatus::from_str(&status),
-        progress: row.get(11)?,
-        sort_order: row.get(12)?,
-        estimate_minutes: row.get(13)?,
-        tags: row.get(14)?,
-        archived: row.get::<_, i64>(15)? != 0,
-        created_at: row.get(16)?,
-        updated_at: row.get(17)?,
-        completed_at: row.get(18)?,
+        progress: row.get(12)?,
+        sort_order: row.get(13)?,
+        estimate_minutes: row.get(14)?,
+        tags: row.get(15)?,
+        archived: row.get::<_, i64>(16)? != 0,
+        created_at: row.get(17)?,
+        updated_at: row.get(18)?,
+        completed_at: row.get(19)?,
     })
 }
 
@@ -653,6 +654,173 @@ pub fn tasks_delete(id: String) -> Result<(), String> {
         conn.execute("DELETE FROM tasks WHERE id = ?1", params![id])
             .map_err(|e| format!("删除任务失败: {}", e))?;
         Ok(())
+    })
+}
+
+// ─── 文件夹（单层分组） ───
+
+const FOLDER_COLUMNS: &str = "id, name, sort_order, created_at, updated_at";
+
+fn fetch_folder(conn: &rusqlite::Connection, id: &str) -> Result<TaskFolder, String> {
+    conn.query_row(
+        &format!("SELECT {FOLDER_COLUMNS} FROM task_folders WHERE id = ?1"),
+        params![id],
+        |row| {
+            Ok(TaskFolder {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                sort_order: row.get(2)?,
+                created_at: row.get(3)?,
+                updated_at: row.get(4)?,
+            })
+        },
+    )
+    .map_err(|e| format!("读取文件夹失败: {}", e))
+}
+
+#[tauri::command]
+pub fn tasks_list_folders() -> Result<Vec<TaskFolder>, String> {
+    with_conn(|conn| {
+        let mut stmt = conn
+            .prepare(&format!(
+                "SELECT {FOLDER_COLUMNS} FROM task_folders ORDER BY sort_order ASC, created_at ASC"
+            ))
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(TaskFolder {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    sort_order: row.get(2)?,
+                    created_at: row.get(3)?,
+                    updated_at: row.get(4)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|e| format!("读取文件夹失败: {}", e))
+    })
+}
+
+#[tauri::command]
+pub fn tasks_create_folder(input: CreateFolderInput) -> Result<TaskFolder, String> {
+    let name = input.name.trim().to_string();
+    if name.is_empty() {
+        return Err("文件夹名称不能为空".into());
+    }
+    with_conn(move |conn| {
+        let id = new_id("folder");
+        let ts = now_ts();
+        let sort_order: i64 = conn
+            .query_row(
+                "SELECT COALESCE(MAX(sort_order), 0) + 10 FROM task_folders",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap_or(10);
+        conn.execute(
+            "INSERT INTO task_folders (id, name, sort_order, created_at, updated_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, name, sort_order, ts, ts],
+        )
+        .map_err(|e| format!("创建文件夹失败: {}", e))?;
+        fetch_folder(conn, &id)
+    })
+}
+
+#[tauri::command]
+pub fn tasks_update_folder(id: String, input: UpdateFolderInput) -> Result<TaskFolder, String> {
+    let name = input.name.trim().to_string();
+    if name.is_empty() {
+        return Err("文件夹名称不能为空".into());
+    }
+    with_conn(move |conn| {
+        conn.execute(
+            "UPDATE task_folders SET name = ?1, updated_at = ?2 WHERE id = ?3",
+            params![name, now_ts(), id],
+        )
+        .map_err(|e| format!("重命名文件夹失败: {}", e))?;
+        fetch_folder(conn, &id)
+    })
+}
+
+#[tauri::command]
+pub fn tasks_delete_folder(id: String) -> Result<(), String> {
+    with_transaction(move |conn| {
+        // 删除文件夹不删除任务：里面的任务回到「未分组」。
+        conn.execute(
+            "UPDATE tasks SET folder_id = NULL, updated_at = ?1 WHERE folder_id = ?2",
+            params![now_ts(), id],
+        )
+        .map_err(|e| format!("移出文件夹失败: {}", e))?;
+        conn.execute("DELETE FROM task_folders WHERE id = ?1", params![id])
+            .map_err(|e| format!("删除文件夹失败: {}", e))?;
+        Ok(())
+    })
+}
+
+/// 把任务连同其子任务一起移入文件夹；folder_id 为 null 时移回未分组。
+#[tauri::command]
+pub fn tasks_move_to_folder(id: String, input: MoveToFolderInput) -> Result<TaskItem, String> {
+    with_transaction(move |conn| {
+        if let Some(folder) = input.folder_id.as_deref() {
+            let exists: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM task_folders WHERE id = ?1",
+                    params![folder],
+                    |row| row.get(0),
+                )
+                .map_err(|e| format!("校验文件夹失败: {}", e))?;
+            if exists == 0 {
+                return Err("文件夹不存在".into());
+            }
+        }
+
+        let mut stmt = conn
+            .prepare("SELECT id, parent_id FROM tasks")
+            .map_err(|e| e.to_string())?;
+        let pairs = stmt
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|e| e.to_string())?;
+        drop(stmt);
+
+        let mut ids = vec![id.clone()];
+        let mut seen: HashSet<String> = HashSet::from([id.clone()]);
+        loop {
+            let children: Vec<String> = pairs
+                .iter()
+                .filter_map(|(child, parent)| {
+                    parent.as_ref().and_then(|p| {
+                        if seen.contains(p) && !seen.contains(child) {
+                            Some(child.clone())
+                        } else {
+                            None
+                        }
+                    })
+                })
+                .collect();
+            if children.is_empty() {
+                break;
+            }
+            for child in &children {
+                seen.insert(child.clone());
+            }
+            ids.extend(children);
+        }
+
+        let mut stmt = conn
+            .prepare("UPDATE tasks SET folder_id = ?1, updated_at = ?2 WHERE id = ?3")
+            .map_err(|e| e.to_string())?;
+        for target in ids {
+            stmt.execute(params![input.folder_id.as_deref(), now_ts(), target])
+                .map_err(|e| format!("移动任务到文件夹失败: {}", e))?;
+        }
+        drop(stmt);
+        fetch_task(conn, &id)
     })
 }
 

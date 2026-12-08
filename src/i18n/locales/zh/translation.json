@@ -962,6 +962,7 @@
     "editCategory": "编辑分类",
     "addSubCategory": "添加子分组",
     "addItemToCategory": "添加项目到此分类",
+    "batchAddItems": "批量添加项目…",
     "moveSubCategories": "移动所有子分类到...",
     "moveSubCategoriesTitle": "将此分类下的所有直接子分类（连同各自下级与项目，保留层级）整体移动到另一个分类下",
     "deleteCategory": "删除分类",
@@ -1797,7 +1798,16 @@
     "archive": "归档",
     "unarchive": "取消归档",
     "archivedBadge": "已归档",
-    "archiveHint": "归档后从日历消失；搜索勾选「含已归档」可找回"
+    "archiveHint": "归档后从日历消失；搜索勾选「含已归档」可找回",
+    "newFolder": "新建文件夹",
+    "newFolderPlaceholder": "输入文件夹名称，回车创建",
+    "ungrouped": "未分组",
+    "renameFolder": "重命名文件夹",
+    "deleteFolder": "删除文件夹",
+    "deleteFolderTitle": "删除文件夹？",
+    "deleteFolderDesc": "删除「{{name}}」不会删除其中的任务，它们会回到「未分组」。",
+    "dragToFolder": "拖动到其他文件夹或未分组",
+    "toggleFolder": "展开或折叠文件夹"
   },
   "tasks": {
     "title": "任务画布",

@@ -8,6 +8,14 @@ pub fn process_dropped_paths(
     use crate::commands::launcher::db;
     use crate::commands::launcher::models::{Item, ItemData};
 
+    if paths.len() > db::MAX_BATCH_ITEMS {
+        return Err(format!(
+            "一次最多添加 {} 个启动项，请分批添加（本次 {} 个）",
+            db::MAX_BATCH_ITEMS,
+            paths.len()
+        ));
+    }
+
     let mut created_items = Vec::new();
 
     for path_str in paths {

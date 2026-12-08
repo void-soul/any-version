@@ -31,6 +31,7 @@ import { Search, Plus, Check, ChevronRight, BarChart3, RefreshCw, Download, Uplo
 import { DndContext, DragOverlay } from "@dnd-kit/core";
 import { SortableContext, horizontalListSortingStrategy } from "@dnd-kit/sortable";
 import { useTranslation } from "react-i18next";
+import { invoke } from "@tauri-apps/api/core";
 import { Classification, Item, LauncherSetting } from "./types";
 import { sortLauncherItemsByUsage } from "./usageStats";
 import CategoryModal from "./CategoryModal";
@@ -307,6 +308,18 @@ export default function LauncherPanel({ searchOnly = false, searchFocus = 0, onS
     classificationMap,
     loadData,
   });
+
+  // 分类右键菜单「批量添加项目」：选中的文件/快捷方式直接走拖放那套解析入库，
+  // 这样 .lnk 的目标、参数、起始目录、自定义图标与文件夹目标都能保持一致。
+  const handleBatchAddItems = async (cat: Classification) => {
+    try {
+      const paths = await invoke<string[]>("launcher_pick_files");
+      if (paths.length === 0) return;
+      await processDroppedPaths(paths, cat.id);
+    } catch (err: any) {
+      showToast(t("launcher.addFail", { err: String(err) }));
+    }
+  };
 
   /** 分类（含祖先）是否在「全局快速搜索」中被排除。 */
   const {
@@ -922,6 +935,7 @@ export default function LauncherPanel({ searchOnly = false, searchFocus = 0, onS
           setEditingItem={setEditingItem}
           setTargetClassificationId={setTargetClassificationId}
           setItemModalOpen={setItemModalOpen}
+          onBatchAdd={handleBatchAddItems}
           openMoveItemsModal={openMoveItemsModal}
           handleDeleteCategory={handleDeleteCategory}
         />

@@ -16,6 +16,8 @@ export interface TaskItem {
   scheduledDate: string | null;
   /** 父任务 ID，null 表示顶层任务 */
   parentId: string | null;
+  /** 所属文件夹 ID，null 表示未分组 */
+  folderId: string | null;
   /** 节点主题色和画布坐标 */
   color: string;
   positionX: number;
@@ -33,6 +35,15 @@ export interface TaskItem {
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
+}
+
+/** 任务文件夹（单层分组） */
+export interface TaskFolder {
+  id: string;
+  name: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface TaskLogReference {
@@ -293,6 +304,12 @@ export const tasksApi = {
   reorder: (ids: string[]) => invoke<void>("tasks_reorder", { input: { ids } }),
   setArchived: (id: string, archived: boolean) => invoke<void>("tasks_set_archived", { id, archived }),
   remove: (id: string) => invoke<void>("tasks_delete", { id }),
+  listFolders: () => invoke<TaskFolder[]>("tasks_list_folders"),
+  createFolder: (name: string) => invoke<TaskFolder>("tasks_create_folder", { input: { name } }),
+  updateFolder: (id: string, name: string) => invoke<TaskFolder>("tasks_update_folder", { id, input: { name } }),
+  deleteFolder: (id: string) => invoke<void>("tasks_delete_folder", { id }),
+  moveToFolder: (id: string, folderId: string | null) =>
+    invoke<TaskItem>("tasks_move_to_folder", { id, input: { folderId } }),
   addLog: (taskId: string, logDate: string, content: string, minutesSpent = 0, references: TaskLogReferenceInput[] = []) =>
     invoke<TaskLog>("tasks_add_log", { input: { taskId, logDate, content, minutesSpent, references } }),
   listLogs: (taskId: string) => invoke<TaskLog[]>("tasks_list_logs", { taskId }),

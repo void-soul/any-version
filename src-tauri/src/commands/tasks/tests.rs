@@ -238,3 +238,49 @@ fn status_backfill_is_idempotent_on_reopen() {
         tasks_delete(id).unwrap();
     }
 }
+
+#[test]
+fn folders_group_tasks_and_delete_returns_them_to_ungrouped() {
+    let _guard = db_guard();
+    assert!(tasks_create_folder(input(json!({"name":"  "}))).is_err());
+
+    let folder = tasks_create_folder(input(json!({"name":"  Work  "}))).unwrap();
+    assert_eq!(folder.name, "Work");
+    let folder = tasks_update_folder(folder.id.clone(), input(json!({"name":"Projects"}))).unwrap();
+    assert_eq!(folder.name, "Projects");
+
+    let parent = tasks_create(input(json!({"title":"folder fixture parent"}))).unwrap();
+    let child = tasks_create(input(json!({
+        "title":"folder fixture child", "parentId":parent.id
+    }))).unwrap();
+    assert!(parent.folder_id.is_none());
+
+    let moved = tasks_move_to_folder(
+        parent.id.clone(),
+        input(json!({"folderId":folder.id})),
+    ).unwrap();
+    assert_eq!(moved.folder_id.as_deref(), Some(folder.id.as_str()));
+    let all = tasks_list_all().unwrap();
+    assert_eq!(
+        all.iter().find(|t| t.id == child.id).unwrap().folder_id.as_deref(),
+        Some(folder.id.as_str()),
+        "children should follow the dragged parent"
+    );
+
+    let moved_child = tasks_move_to_folder(child.id.clone(), input(json!({"folderId":null}))).unwrap();
+    assert!(moved_child.folder_id.is_none());
+    let all = tasks_list_all().unwrap();
+    assert_eq!(
+        all.iter().find(|t| t.id == parent.id).unwrap().folder_id.as_deref(),
+        Some(folder.id.as_str())
+    );
+    assert!(tasks_move_to_folder(parent.id.clone(), input(json!({"folderId":"missing"}))).is_err());
+
+    tasks_delete_folder(folder.id.clone()).unwrap();
+    let all = tasks_list_all().unwrap();
+    assert!(all.iter().find(|t| t.id == parent.id).unwrap().folder_id.is_none());
+    assert!(tasks_list_folders().unwrap().iter().all(|f| f.id != folder.id));
+
+    tasks_delete(parent.id).unwrap();
+    tasks_delete(child.id).unwrap();
+}

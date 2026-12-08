@@ -45,6 +45,14 @@ fn build_connection() -> Result<rusqlite::Connection, String> {
         CREATE INDEX IF NOT EXISTS idx_tasks_archived ON tasks(archived);
         CREATE INDEX IF NOT EXISTS idx_tasks_progress ON tasks(progress);
 
+        CREATE TABLE IF NOT EXISTS task_folders (
+            id            TEXT    PRIMARY KEY,
+            name          TEXT    NOT NULL,
+            sort_order    INTEGER NOT NULL DEFAULT 0,
+            created_at    TEXT    NOT NULL,
+            updated_at    TEXT    NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS task_logs (
             id              TEXT    PRIMARY KEY,
             task_id         TEXT    NOT NULL,
@@ -104,6 +112,11 @@ fn build_connection() -> Result<rusqlite::Connection, String> {
         .prepare("PRAGMA table_info(tasks)")
         .and_then(|mut stmt| stmt.query_map([], |row| row.get::<_, String>(1))?.collect::<rusqlite::Result<Vec<_>>>())
         .unwrap_or_default();
+    // 文件夹归属：老库的全部任务保持未分组，不需要回填。
+    if !task_columns.iter().any(|column| column == "folder_id") {
+        conn.execute("ALTER TABLE tasks ADD COLUMN folder_id TEXT", [])
+            .map_err(|e| format!("迁移任务文件夹字段失败: {}", e))?;
+    }
     if !task_columns.iter().any(|column| column == "color") {
         conn.execute("ALTER TABLE tasks ADD COLUMN color TEXT NOT NULL DEFAULT '#f59e0b'", [])
             .map_err(|e| format!("迁移任务颜色字段失败: {}", e))?;
@@ -137,6 +150,8 @@ fn build_connection() -> Result<rusqlite::Connection, String> {
     .map_err(|e| format!("回填任务状态失败: {}", e))?;
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tasks_parent ON tasks(parent_id)", [])
         .map_err(|e| format!("创建父任务索引失败: {}", e))?;
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tasks_folder ON tasks(folder_id)", [])
+        .map_err(|e| format!("创建文件夹索引失败: {}", e))?;
 
     // 贴纸表（白板便签，按系列隔离）
     conn.execute_batch(

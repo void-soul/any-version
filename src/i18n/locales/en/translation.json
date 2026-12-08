@@ -956,6 +956,7 @@
     "editCategory": "Edit Category",
     "addSubCategory": "Add Subgroup",
     "addItemToCategory": "Add Item to This Category",
+    "batchAddItems": "Add Multiple Items…",
     "moveSubCategories": "Move All Subcategories...",
     "moveSubCategoriesTitle": "Move all direct subcategories (with their children and items, preserving hierarchy) under another category",
     "deleteCategory": "Delete Category",
@@ -1791,7 +1792,16 @@
     "archive": "Archive",
     "unarchive": "Unarchive",
     "archivedBadge": "Archived",
-    "archiveHint": "Archived tasks leave the calendar; find them via search with 'Include archived'"
+    "archiveHint": "Archived tasks leave the calendar; find them via search with 'Include archived'",
+    "newFolder": "New Folder",
+    "newFolderPlaceholder": "Folder name, press Enter to create",
+    "ungrouped": "Ungrouped",
+    "renameFolder": "Rename folder",
+    "deleteFolder": "Delete folder",
+    "deleteFolderTitle": "Delete folder?",
+    "deleteFolderDesc": "Deleting \"{{name}}\" will not delete its tasks; they will move back to \"Ungrouped\".",
+    "dragToFolder": "Drag to another folder or to Ungrouped",
+    "toggleFolder": "Expand or collapse folder"
   },
   "tasks": {
     "title": "Task Canvas",

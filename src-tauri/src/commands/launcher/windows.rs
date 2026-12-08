@@ -54,24 +54,37 @@ pub fn from_wide_ptr(ptr: *const u16) -> String {
 /// 相比 tauri-plugin-dialog 的 open（Windows 下会跟随 .lnk 返回其目标，如 wscript.exe），
 /// 此命令能拿到 .lnk 原始路径，供 resolve_shortcut 正确解析快捷方式的目标/参数/图标。
 /// 通过 `powershell -STA` 的 OpenFileDialog 实现（STA 线程必需，且不解析快捷方式）。
-pub fn pick_file() -> Option<String> {
-    let ps = r#"
+/// multiple=true 时允许一次选择多个文件，返回全部原始路径。
+///
+/// 默认筛选器必须把 .lnk 放在第一页：桌面上的文件夹快捷方式 / 带参数快捷方式都是 .lnk，
+/// 若第一页只有 *.exe，这些快捷方式在选择时根本看不到。
+pub fn pick_files(multiple: bool) -> Vec<String> {
+    let ps = format!(
+        r#"
 Add-Type -AssemblyName System.Windows.Forms
 $d = New-Object System.Windows.Forms.OpenFileDialog
-$d.Filter = '应用程序 (*.exe)|*.exe|快捷方式 (*.lnk)|*.lnk|所有文件 (*.*)|*.*'
-$d.Multiselect = $false
-if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.FileName }
-"#;
-    let out = crate::commands::hidden_cmd::hidden_cmd("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-STA", "-Command", ps])
+$d.Filter = '所有支持的文件 (*.exe;*.lnk;*.url;*.bat;*.cmd;*.ps1;*.vbs;*.js)|*.exe;*.lnk;*.url;*.bat;*.cmd;*.ps1;*.vbs;*.js|应用程序 (*.exe)|*.exe|快捷方式 (*.lnk)|*.lnk|所有文件 (*.*)|*.*'
+$d.Multiselect = {}
+if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ $d.FileNames | ForEach-Object {{ Write-Output $_ }} }}
+"#,
+        if multiple { "$true" } else { "$false" }
+    );
+    let out = match crate::commands::hidden_cmd::hidden_cmd("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-STA", "-Command", &ps])
         .output()
-        .ok()?;
-    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if s.is_empty() {
-        None
-    } else {
-        Some(s)
-    }
+    {
+        Ok(out) => out,
+        Err(_) => return Vec::new(),
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|line| line.trim().to_string())
+        .filter(|line| !line.is_empty())
+        .collect()
+}
+
+pub fn pick_file() -> Option<String> {
+    pick_files(false).into_iter().next()
 }
 
 /// 前端当前激活的顶级模块 id（由前端在切换页面时通过 "launcher-active-page" 事件上报）。

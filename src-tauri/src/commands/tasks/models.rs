@@ -99,6 +99,9 @@ pub struct TaskItem {
     /// 父任务 ID。null 表示顶层任务。
     #[serde(default)]
     pub parent_id: Option<String>,
+    /// 所属文件夹 ID。null 表示未分组。
+    #[serde(default)]
+    pub folder_id: Option<String>,
     #[serde(default = "default_task_color")]
     pub color: String,
     #[serde(default)]
@@ -126,6 +129,17 @@ pub struct TaskItem {
     pub updated_at: String,
     #[serde(default)]
     pub completed_at: Option<String>,
+}
+
+/// 任务文件夹（单层分组，用于把任务拖入归类）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskFolder {
+    pub id: String,
+    pub name: String,
+    pub sort_order: i64,
+    pub created_at: String,
+    pub updated_at: String,
 }
 
 /// 任务的每日复盘日志。
@@ -351,6 +365,27 @@ pub struct AddLogInput {
 #[serde(rename_all = "camelCase")]
 pub struct ReorderInput {
     pub ids: Vec<String>,
+}
+
+/// 新建文件夹入参。
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateFolderInput {
+    pub name: String,
+}
+
+/// 重命名文件夹入参。
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateFolderInput {
+    pub name: String,
+}
+
+/// 把任务（含其子任务）移入文件夹。null 表示移回未分组。
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveToFolderInput {
+    pub folder_id: Option<String>,
 }
 
 /// progress 对应的活动状态（用于缺省推导与旧转移记录）。

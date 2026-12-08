@@ -1,4 +1,4 @@
-import { Plus, FolderPlus, Trash2, Edit2, ArrowRightLeft } from "lucide-react";
+import { Plus, FolderPlus, Trash2, Edit2, ArrowRightLeft, Files } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Classification, Item } from "./types";
 import type { Dispatch, SetStateAction } from "react";
@@ -12,13 +12,14 @@ interface LauncherCategoryMenuProps {
   setEditingItem: Dispatch<SetStateAction<Item | null>>;
   setTargetClassificationId: Dispatch<SetStateAction<number>>;
   setItemModalOpen: Dispatch<SetStateAction<boolean>>;
+  onBatchAdd: (cat: Classification) => void;
   openMoveItemsModal: (cat: Classification) => void;
   handleDeleteCategory: (cat: Classification) => void;
 }
 
 
 /** Pure LauncherCategoryMenu view; its owning panel retains side effects and state. */
-export function LauncherCategoryMenu({ categoryContextMenu, setEditingCategory, setCategoryParentId, setCategoryModalOpen, setCategoryContextMenu, setEditingItem, setTargetClassificationId, setItemModalOpen, openMoveItemsModal, handleDeleteCategory }: LauncherCategoryMenuProps) {
+export function LauncherCategoryMenu({ categoryContextMenu, setEditingCategory, setCategoryParentId, setCategoryModalOpen, setCategoryContextMenu, setEditingItem, setTargetClassificationId, setItemModalOpen, onBatchAdd, openMoveItemsModal, handleDeleteCategory }: LauncherCategoryMenuProps) {
   const { t } = useTranslation();
   return (
 <div
@@ -66,6 +67,16 @@ export function LauncherCategoryMenu({ categoryContextMenu, setEditingCategory, 
           >
             <Plus className="w-3.5 h-3.5" />
             <span>{t("launcher.addItemToCategory")}</span>
+          </button>
+          <button
+            onClick={() => {
+              setCategoryContextMenu(null);
+              onBatchAdd(categoryContextMenu.category);
+            }}
+            className="w-full px-3 py-1.5 rounded-ctl text-left text-slate-300 hover:bg-white/10 flex items-center gap-2 cursor-pointer"
+          >
+            <Files className="w-3.5 h-3.5" />
+            <span>{t("launcher.batchAddItems")}</span>
           </button>
           <button
             onClick={() => openMoveItemsModal(categoryContextMenu.category)}

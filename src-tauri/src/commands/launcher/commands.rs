@@ -127,9 +127,21 @@ pub(crate) fn execute_item_inner(
             shell_execute(op, &target, &params, start_loc)?;
         }
         1 => {
-            // 文件夹
+            // 文件夹：指向文件夹且带参数的快捷方式需要把参数交给 explorer.exe，
+            // 否则 explore 动词会直接丢弃 params（如 /select、打开后定位等）。
             let target = item.data.target.clone().unwrap_or_default();
-            shell_execute("explore", &target, "", None)?;
+            let params = item.data.params.clone().unwrap_or_default();
+            if params.trim().is_empty() {
+                shell_execute("explore", &target, "", None)?;
+            } else {
+                let folder_arg = format!("\"{}\"", target);
+                shell_execute(
+                    "open",
+                    "explorer.exe",
+                    &format!("{} {}", folder_arg, params),
+                    None,
+                )?;
+            }
         }
         2 => {
             // 网址
@@ -482,6 +494,12 @@ pub async fn launcher_load_image_as_icon(path: String) -> Result<String, String>
 #[tauri::command]
 pub async fn launcher_pick_file() -> Result<Option<String>, String> {
     Ok(super::windows::pick_file())
+}
+
+/// 一次选择多个文件/快捷方式（用于分类右键菜单的批量添加）。
+#[tauri::command]
+pub async fn launcher_pick_files() -> Result<Vec<String>, String> {
+    Ok(super::windows::pick_files(true))
 }
 
 #[tauri::command]
