@@ -1,5 +1,7 @@
 #[path = "rtsp_server_lifecycle.rs"]
 mod lifecycle;
+#[path = "rtsp_server_args.rs"]
+mod args;
 use lifecycle::{OwnedChild, OutputReaders};
 use parking_lot::Mutex;
 use std::process::{Command, Stdio, Child};
@@ -9,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::io::{BufRead, BufReader};
 use std::net::UdpSocket;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::collections::HashMap;
 use tauri::State;
 use serde::{Serialize, Deserialize};
@@ -492,173 +494,13 @@ pub fn start_rtsp_server(
         return Err(err);
     }
 
-    let mut args: Vec<String> = Vec::new();
-    // 测试画幅的音频滤镜（由所选音源类型决定），供第 4 节音频编码使用
-    let mut testsrc_audio_af: Option<String> = None;
-
-    // 1. 输入源定义与选项
-    if config.source_type == "testsrc" {
-        let res = config.resolution.as_deref().unwrap_or("");
-        let size = if !res.is_empty() && res != "default" { res.to_string() } else { "1280x720".to_string() };
-        let rate = config.fps.unwrap_or(30).max(1);
-        args.extend(vec![
-            "-re".to_string(),
-            "-f".to_string(), "lavfi".to_string(),
-            "-i".to_string(), format!("testsrc=size={}:rate={}", size, rate),
-        ]);
-        // 测试画幅没有音频输入设备，用 lavfi 合成测试音作为第二个输入，
-        // 便于在没有麦克风的情况下验证音频链路（开启「包含音频」时生效）。
-        // 音源类型可选，多实例时各选不同类型即可凭听感区分。
-        if config.include_audio {
-            let kind = config.test_audio_type.as_deref().unwrap_or("tone1000");
-            let (audio_input, af) = testsrc_audio_source(kind);
-            args.extend(audio_input);
-            testsrc_audio_af = af;
-        }
-    } else if config.source_type == "camera" {
-        let cam = config.camera_name.as_deref().unwrap_or("");
-        if cam.is_empty() {
-            let err = "请选择或输入摄像头设备名称".to_string();
+    let args = match args::build_ffmpeg_args(&config, mediamtx_child.is_some(), &path_clean) {
+        Ok(args) => args,
+        Err(err) => {
             state.last_errors.lock().insert(instance_id.clone(), Some(err.clone()));
             return Err(err);
         }
-
-        args.extend(vec![
-            "-f".to_string(), "dshow".to_string(),
-            "-rtbufsize".to_string(), "100M".to_string(),
-            "-i".to_string(), format!("video={}", cam),
-        ]);
-        
-        let use_audio = config.include_audio && config.audio_device.as_ref().map_or(false, |a| !a.trim().is_empty());
-
-        if use_audio {
-            let aud = config.audio_device.as_ref().unwrap().trim();
-            args.extend(vec![
-                "-f".to_string(), "dshow".to_string(),
-                "-i".to_string(), format!("audio={}", aud),
-            ]);
-        }
-    } else {
-        // 文件源
-        let file = config.file_path.as_deref().unwrap_or("");
-        if file.is_empty() || !Path::new(file).exists() {
-            let err = "视频文件不存在，请检查路径".to_string();
-            state.last_errors.lock().insert(instance_id.clone(), Some(err.clone()));
-            return Err(err);
-        }
-
-        args.push("-re".to_string());
-
-        if config.loop_file {
-            args.extend(vec!["-stream_loop".to_string(), "-1".to_string()]);
-        }
-
-        args.extend(vec!["-i".to_string(), file.to_string()]);
-    }
-
-    // 2. 滤镜与帧率输出参数
-    // 注意：流复制（gpu=copy）模式下 -vf 与 -c:v copy 冲突（ffmpeg 直接报错
-    // "Filtering and streamcopy cannot be used together"），因此 copy 模式跳过缩放，
-    // 分辨率由源流本身决定；其余模式（CPU/硬件编码）正常应用 scale。
-    let gpu = config.gpu_accel.as_deref().unwrap_or("cpu");
-    if gpu != "copy" {
-        if let Some(ref res) = config.resolution {
-            if !res.is_empty() && res != "default" {
-                args.extend(vec!["-vf".to_string(), format!("scale={}", res.replace('x', ":"))]);
-            }
-        }
-    }
-
-    if let Some(fps) = config.fps {
-        if fps > 0 {
-            args.extend(vec!["-r".to_string(), fps.to_string()]);
-        }
-    }
-
-    // 3. 视频编码器与显卡/硬件加速
-    let codec = config.video_codec.as_deref().unwrap_or("h264");
-    let gop = config.gop.unwrap_or(15).max(1).to_string();
-
-    if gpu == "copy" {
-        args.extend(vec!["-c:v".to_string(), "copy".to_string()]);
-    } else if gpu == "nvenc" {
-        let v_encoder = if codec == "h265" { "hevc_nvenc" } else { "h264_nvenc" };
-        args.extend(vec![
-            "-c:v".to_string(), v_encoder.to_string(),
-            "-preset".to_string(), "p1".to_string(),
-            "-tune".to_string(), "ll".to_string(),
-            "-g".to_string(), gop.clone(),
-            "-pix_fmt".to_string(), "yuv420p".to_string(),
-        ]);
-    } else if gpu == "qsv" {
-        let v_encoder = if codec == "h265" { "hevc_qsv" } else { "h264_qsv" };
-        args.extend(vec![
-            "-c:v".to_string(), v_encoder.to_string(),
-            "-g".to_string(), gop.clone(),
-            "-pix_fmt".to_string(), "nv12".to_string(),
-        ]);
-    } else if gpu == "amf" {
-        let v_encoder = if codec == "h265" { "hevc_amf" } else { "h264_amf" };
-        args.extend(vec![
-            "-c:v".to_string(), v_encoder.to_string(),
-            "-g".to_string(), gop.clone(),
-            "-pix_fmt".to_string(), "yuv420p".to_string(),
-        ]);
-    } else {
-        let v_encoder = if codec == "h265" { "libx265" } else { "libx264" };
-        args.extend(vec![
-            "-c:v".to_string(), v_encoder.to_string(),
-            "-preset".to_string(), "ultrafast".to_string(),
-            "-tune".to_string(), "zerolatency".to_string(),
-            "-g".to_string(), gop.clone(),
-            "-keyint_min".to_string(), gop.clone(),
-            "-bf".to_string(), "0".to_string(),
-            "-flags".to_string(), "+global_header".to_string(),
-            "-pix_fmt".to_string(), "yuv420p".to_string(),
-        ]);
-    }
-
-    // 码率控制（所有编码器通用，stream copy 除外）
-    if gpu != "copy" {
-        if let Some(mbps) = config.bitrate_mbps {
-            if mbps > 0.0 {
-                let kbps = (mbps * 1000.0) as u32;
-                args.extend(vec!["-b:v".to_string(), format!("{}k", kbps)]);
-            }
-        }
-    }
-
-    // 4. 音频编码
-    if config.include_audio {
-        args.extend(vec!["-c:a".to_string(), "aac".to_string(), "-ar".to_string(), "44100".to_string()]);
-        // 测试画幅：按所选音源类型应用音量衰减 / 滴声门控滤镜
-        if let Some(af) = testsrc_audio_af {
-            args.extend(vec!["-af".to_string(), af]);
-        }
-    } else {
-        args.push("-an".to_string());
-    }
-
-    // 5. RTSP 目标推流地址
-    let transport = config.transport.as_deref().unwrap_or("tcp");
-
-    if mediamtx_child.is_some() {
-        let rtsp_target = format!("rtsp://127.0.0.1:{}/{}", config.port, path_clean);
-        args.extend(vec![
-            "-f".to_string(), "rtsp".to_string(),
-            "-rtsp_transport".to_string(), transport.to_string(),
-            rtsp_target,
-        ]);
-    } else {
-        let bind_host = if config.allow_lan { "0.0.0.0" } else { "127.0.0.1" };
-        let rtsp_target = format!("rtsp://{}:{}/{}", bind_host, config.port, path_clean);
-        args.extend(vec![
-            "-f".to_string(), "rtsp".to_string(),
-            "-rtsp_transport".to_string(), transport.to_string(),
-            "-rtsp_flags".to_string(), "listen".to_string(),
-            rtsp_target,
-        ]);
-    }
+    };
 
     let full_cmd_line = format!(
         "\"{}\" {}",

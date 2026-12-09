@@ -4,7 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import { alertError } from "../shared/ThemedAlert";
 import type { ConfirmRequest } from "../shared/ConfirmDialog";
-import { nextRtspPort, parseRtspInstances, serializeRtspInstances } from "./RtspServer.state";
+import { applyConfigUpdates, nextRtspPort, parseRtspInstances, serializeRtspInstances } from "./RtspServer.state";
 import { DEFAULT_CONFIG, STORAGE_KEY, type CameraDevices, type RtspConfig, type RtspInstanceItem, type RtspServerStatus } from "./RtspServer.model";
 
 export function useRtspServer() {
@@ -284,16 +284,16 @@ export function useRtspServer() {
   };
 
   // 单个实例参数修改
-  const updateInstanceConfig = (id: string, updates: Partial<RtspConfig> | { title?: string }) => {
+  const updateInstanceConfig = (id: string, updates: Partial<RtspConfig> | { title: string }) => {
     setInstances((prev) =>
       prev.map((inst) => {
         if (inst.id !== id || inst.actionLoading) return inst;
-        if ("title" in updates && updates.title !== undefined) {
+        if ("title" in updates) {
           return { ...inst, title: updates.title };
         }
         return {
           ...inst,
-          config: { ...inst.config, ...updates },
+          config: applyConfigUpdates(inst.config, updates),
         };
       })
     );

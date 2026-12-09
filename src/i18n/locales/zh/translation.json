@@ -5586,6 +5586,7 @@
     "selectMic": "选择麦克风设备",
     "noMicFound": "未找到麦克风设备（将使用默认）",
     "audioHint": "音频将以 AAC 44100Hz 编码与视频同步推流",
+    "fileAudioHint": "文件源使用视频自带音轨；多声道（如 5.1）会自动降混为立体声后推流",
     "testsrcAudioHint": "纯软件合成的测试音，用于验证接收端音频链路；多实例可选不同类型以便凭听感区分",
     "testAudioLabel": "测试音源",
     "testAudioTone1000": "1kHz 纯音（默认）",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextRtspPort, parseRtspInstances, serializeRtspInstances } from "./RtspServer.state";
+import { applyConfigUpdates, nextRtspPort, parseRtspInstances, serializeRtspInstances } from "./RtspServer.state";
 import { DEFAULT_CONFIG, type RtspInstanceItem } from "./RtspServer.model";
 const instance = (port: number): RtspInstanceItem => ({ id: "a", title: "A", config: { ...DEFAULT_CONFIG, port }, status: { id: "a", running: false, logs: [], uptimeSeconds: 0 }, showLogs: false, collapsed: false, actionLoading: false, error: null });
 describe("RTSP persisted configuration", () => {
@@ -18,5 +18,17 @@ describe("RTSP persisted configuration", () => {
   it("reuses a free port after deleting an instance instead of colliding by list length", () => {
     expect(nextRtspPort([instance(8554), instance(8556)])).toBe(8555);
     expect(nextRtspPort([])).toBe(8554);
+  });
+  it("resets the audio switch when the input source changes", () => {
+    const camera = { ...DEFAULT_CONFIG, sourceType: "camera" as const, includeAudio: true };
+    const switched = applyConfigUpdates(camera, { sourceType: "file" });
+    expect(switched.sourceType).toBe("file");
+    expect(switched.includeAudio).toBe(false);
+  });
+  it("keeps the audio switch untouched for same-source and non-source updates", () => {
+    const file = { ...DEFAULT_CONFIG, sourceType: "file" as const, includeAudio: true };
+    expect(applyConfigUpdates(file, { sourceType: "file" }).includeAudio).toBe(true);
+    expect(applyConfigUpdates(file, { port: 8555 }).includeAudio).toBe(true);
+    expect(applyConfigUpdates(file, { includeAudio: false }).includeAudio).toBe(false);
   });
 });

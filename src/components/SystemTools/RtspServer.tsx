@@ -1,8 +1,9 @@
 import { RtspEncodingOptions } from "./RtspEncodingOptions";
+import { RtspErrorAlert } from "./RtspErrorAlert";
 import { useRtspServer } from "./useRtspServer";
 import { btnPrimary, btnDanger, btnSecondary } from "../shared/Button";
 import { ConfirmDialogHost } from "../shared/ConfirmDialog";
-import { Video, Play, Square, RefreshCw, FolderOpen, Copy, CheckCircle, AlertCircle, Terminal, ChevronDown, ChevronUp, ChevronRight, Plus, Trash2, Radio, Sliders, Network, Mic, MicOff } from "lucide-react";
+import { Video, Play, Square, RefreshCw, FolderOpen, Copy, CheckCircle, Terminal, ChevronDown, ChevronUp, ChevronRight, Plus, Trash2, Radio, Sliders, Network, Mic, MicOff } from "lucide-react";
 
 export default function RtspServer() {
   const { panelError, batchBusy, confirmRequest, setConfirmRequest, t, devices, loadingDevices, copiedUrl, allIps, loadAllIps, instances, setInstances, fetchDevices, handleAddInstance, handleDeleteInstance, handleStopAll, handleStartAll, toggleCollapse, updateInstanceConfig, handleCopyConfigToAll, handleStartInstance, handleStopInstance, handleSelectFile, handleCopy, formatUptime } = useRtspServer();
@@ -276,13 +277,8 @@ export default function RtspServer() {
                     </div>
                   )}
 
-                  {/* 异常报错提示 */}
-                  {inst.error && (
-                    <div role="alert" className="p-3.5 rounded-card bg-rose-500/10 border border-rose-500/20 text-body text-rose-300 flex items-start gap-2.5">
-                      <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                      <div className="min-w-0 whitespace-pre-wrap font-mono text-caption leading-relaxed">{inst.error}</div>
-                    </div>
-                  )}
+                  {/* 异常报错提示：前端错误优先，其次是后端 RTSP 状态里的 lastError */}
+                  <RtspErrorAlert message={inst.error || inst.status.lastError} />
 
                   {/* 3 卡片配置区 */}
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
@@ -379,7 +375,7 @@ export default function RtspServer() {
                         )}
 
                         {/* 音频设置：摄像头模式可选麦克风；测试画幅模式推送 1kHz 合成测试音 */}
-                        {(inst.config.sourceType === "camera" || inst.config.sourceType === "testsrc") && (
+                        {(inst.config.sourceType === "camera" || inst.config.sourceType === "testsrc" || inst.config.sourceType === "file") && (
                           <div className="rounded-card border border-white/10 bg-white/[0.02] p-3 space-y-2">
                             <label className="flex items-center justify-between cursor-pointer">
                               <span className="text-caption text-slate-300 flex items-center gap-1.5">
@@ -456,6 +452,8 @@ export default function RtspServer() {
                                 </p>
                               </div>
                             )}
+
+                            {inst.config.sourceType === "file" && <p className="text-tiny text-slate-500 mt-1 leading-relaxed">{t("rtsp.fileAudioHint")}</p>}
                           </div>
                         )}
 

@@ -5,7 +5,7 @@ import { type RtspConfig, type RtspInstanceItem } from "./RtspServer.model";
 interface RtspEncodingOptionsProps {
   isLocked: boolean;
   inst: RtspInstanceItem;
-  updateInstanceConfig: (id: string, updates: Partial<RtspConfig> | { title?: string | undefined; }) => void;
+  updateInstanceConfig: (id: string, updates: Partial<RtspConfig> | { title: string }) => void;
 }
 
 

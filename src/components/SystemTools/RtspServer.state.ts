@@ -1,4 +1,19 @@
-import type { RtspInstanceItem } from "./RtspServer.model";
+import type { RtspConfig, RtspInstanceItem } from "./RtspServer.model";
+
+/**
+ * 应用配置修改。
+ *
+ * 切换输入源时重置音频开关：音频与输入源强相关（麦克风 / 合成测试音 / 文件自带音轨）。
+ * 旧版本文件源下不显示音频开关，用户无从察觉上一个源残留的 `includeAudio=true`，
+ * 后端仍会加音频编码参数，导致多声道文件（如 5.1）推流直接失败。
+ */
+export function applyConfigUpdates(config: RtspConfig, updates: Partial<RtspConfig>): RtspConfig {
+  const next = { ...config, ...updates };
+  if (updates.sourceType && updates.sourceType !== config.sourceType) {
+    next.includeAudio = false;
+  }
+  return next;
+}
 
 /** Reject damaged snapshots before the caller enables automatic persistence. */
 export function parseRtspInstances(saved: string): Array<Pick<RtspInstanceItem, "id" | "title" | "config" | "collapsed">> {
