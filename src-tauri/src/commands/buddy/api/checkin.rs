@@ -257,79 +257,11 @@ pub(super) fn parse_checkin_status_data(data: &Value) -> Result<CheckinStatusRes
     })
 }
 
-/// 签到接口统一走 CodeBuddy CN 域名（与参考实现一致）
-pub(super) async fn fetch_checkin_status_from(
-    path: &str,
-    access_token: &str,
-    uid: Option<&str>,
-    enterprise_id: Option<&str>,
-    domain: Option<&str>,
-) -> Result<CheckinStatusResponse, String> {
-    let client = build_client()?;
-    let url = format!("{}{}", CODEBUDDY_CN_API_ENDPOINT, path);
-
-    let mut req = client
-        .post(&url)
-        .header("User-Agent", billing_user_agent())
-        .header("Authorization", format!("Bearer {}", access_token))
-        .header("Accept", "application/json")
-        .header("Content-Type", "application/json")
-        .json(&json!({}));
-
-    if let Some(u) = uid {
-        req = req.header("X-User-Id", u);
-    }
-    if let Some(eid) = enterprise_id {
-        req = req.header("X-Enterprise-Id", eid);
-        req = req.header("X-Tenant-Id", eid);
-    }
-    if let Some(d) = domain {
-        req = req.header("X-Domain", d);
-    }
-
-    let resp = req
-        .send()
-        .await
-        .map_err(|error| checkin_transport_error(path, &error.to_string()))?;
-    let status = resp.status().as_u16();
-    let text = resp.text().await.map_err(|error| {
-        checkin_transport_error(&format!("{} (http={})", path, status), &error.to_string())
-    })?;
-    decode_checkin_status_response(status, &text)
-}
-
-pub async fn get_checkin_status(
-    access_token: &str,
-    uid: Option<&str>,
-    enterprise_id: Option<&str>,
-    domain: Option<&str>,
-) -> Result<CheckinStatusResponse, String> {
-    match fetch_checkin_status_from(
-        "/v2/billing/meter/checkin-activity-status",
-        access_token,
-        uid,
-        enterprise_id,
-        domain,
-    )
-    .await
-    {
-        Ok(status) => Ok(status),
-        Err(activity_err) => {
-            match fetch_checkin_status_from(
-                "/v2/billing/meter/checkin-status",
-                access_token,
-                uid,
-                enterprise_id,
-                domain,
-            )
-            .await
-            {
-                Ok(status) => Ok(status),
-                Err(legacy_err) => Err(combine_checkin_status_errors(&activity_err, &legacy_err)),
-            }
-        }
-    }
-}
+/// 签到状态查询已迁到 `checkin_status_paths`（主路径优先 + 回退 + 回退空活动载荷判定）。
+///
+/// 本文件在 `scripts/large-file-baseline.json` 的存量白名单里（只许收缩，AUDIT-049），
+/// 状态接口的回退逻辑不能继续堆在这里；这里只保留对外名字 `get_checkin_status`。
+pub use super::checkin_status_paths::fetch_checkin_status as get_checkin_status;
 
 pub use super::checkin_paths::perform_checkin;
 

@@ -404,6 +404,7 @@ pub use travel::*;
 
 mod checkin;
 mod checkin_paths;
+mod checkin_status_paths;
 pub use checkin::*;
 
 mod checkin_execution;
