@@ -1,9 +1,8 @@
 //! WorkBuddy 平台：本地导入 + 切换账号。
 //!
 //! 移植自 cockpit-tools `workbuddy_account.rs`（src-tauri 版）：
-//! - 本地登录态存于 `%LOCALAPPDATA%/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info`
-//!   （macOS: `~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/`；
-//!    Linux: `~/.local/share/CodeBuddyExtension/Data/Public/auth/`）
+//! - 本地登录态路径由 `auth_paths` 解析（5.13+ 已迁到 `~/.workbuddy/auth/`，
+//!   legacy 目录迁移后永不回读；判定见该模块）
 //! - 切换 = 用目标账号重建该 JSON（account/auth/accounts/allAccounts），原子写回，
 //!   带「官方加密字段保护」与「登出标记清理」。
 
@@ -20,52 +19,12 @@ use super::store;
 const SECRET_EXTENSION_ID: &str = "tencent-cloud.coding-copilot";
 const SECRET_KEY: &str = "planning-genie.new.accessTokencn";
 
-/// 默认 auth 文件路径（三个平台）
+/// 客户端当前实际读取的登录文件。
+///
+/// 5.13+ 把登录文件迁到 `~/.workbuddy/auth/` 后 legacy 永不回读，
+/// 切号写回 / 写后校验 / 登出标记判定 / 本地导入都必须走这里（见 `auth_paths`）。
 pub fn default_auth_file_path(platform: BuddyPlatform) -> Option<PathBuf> {
-    // 两个 WorkBuddy 版本共用同一个 CodeBuddyExtension 目录，只靠文件名区分
-    let file_name = platform.auth_file_name();
-    if file_name.is_empty() {
-        return None;
-    }
-    let home = dirs::home_dir()?;
-    #[cfg(target_os = "windows")]
-    {
-        return Some(
-            home.join("AppData")
-                .join("Local")
-                .join("CodeBuddyExtension")
-                .join("Data")
-                .join("Public")
-                .join("auth")
-                .join(file_name),
-        );
-    }
-    #[cfg(target_os = "macos")]
-    {
-        return Some(
-            home.join("Library")
-                .join("Application Support")
-                .join("CodeBuddyExtension")
-                .join("Data")
-                .join("Public")
-                .join("auth")
-                .join(file_name),
-        );
-    }
-    #[cfg(target_os = "linux")]
-    {
-        return Some(
-            home.join(".local")
-                .join("share")
-                .join("CodeBuddyExtension")
-                .join("Data")
-                .join("Public")
-                .join("auth")
-                .join(file_name),
-        );
-    }
-    #[allow(unreachable_code)]
-    None
+    auth_paths::effective_auth_file_path(platform)
 }
 
 /// WorkBuddy 数据根目录（state.vscdb 所在目录的上一级）。
@@ -576,6 +535,8 @@ pub(crate) fn sync_twoapi_after_switch(platform: BuddyPlatform) {
         });
     }
 }
+
+pub(crate) mod auth_paths;
 
 mod prepared_switch;
 pub(crate) use prepared_switch::PreparedSwitch;

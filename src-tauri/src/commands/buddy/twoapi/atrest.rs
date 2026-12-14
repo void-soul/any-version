@@ -880,15 +880,11 @@ mod tests {
     }
 
     fn real_auth_file() -> Option<std::path::PathBuf> {
-        let mut dirs: Vec<std::path::PathBuf> = Vec::new();
-        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-            dirs.push(std::path::PathBuf::from(local).join("CodeBuddyExtension/Data/Public/auth"));
-        }
-        if let Some(home) = std::env::var_os("HOME") {
-            dirs.push(std::path::PathBuf::from(home).join("Library/Application Support/CodeBuddyExtension/Data/Public/auth"));
-        }
-        dirs.into_iter()
-            .map(|d| d.join("workbuddy-desktop.info"))
-            .find(|p| p.is_file())
+        // 必须取客户端实际读取的那份：5.13+ 迁移后 legacy 不再被读，
+        // 拿 legacy 验"与客户端兼容"会验到一份客户端根本不看的文件。
+        crate::commands::buddy::workbuddy::auth_paths::effective_auth_file_path(
+            crate::commands::buddy::models::BuddyPlatform::Workbuddy,
+        )
+        .filter(|p| p.is_file())
     }
 }

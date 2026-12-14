@@ -13,45 +13,16 @@ use std::time::SystemTime;
 /// 覆盖登录态文件所在目录的环境变量（与 Python 版同名，便于迁移）
 pub const AUTH_DIR_ENV: &str = "CODEBUDDY_AUTH_DIR";
 
-/// 定位登录态文件：`%LOCALAPPDATA%/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info`
-/// （macOS: `~/Library/Application Support/…`；Linux: `~/.local/share/…`）。
-/// 优先"无时间戳后缀的当前文件"，否则按 mtime 取最新 —— 与 Python 版 `find_auth_file` 一致。
+/// 定位登录态文件。
+///
+/// 5.13+ 客户端把登录文件迁到 `~/.workbuddy/auth/`（legacy 永不回读），
+/// 切号只写生效路径，所以这里必须与面板走同一个解析（`workbuddy::auth_paths`），
+/// 否则 2API 会继续用 legacy 里的旧账号凭据发请求。
+/// 显式 `CODEBUDDY_AUTH_DIR` 仍然最优先（本机测试与便携场景靠它）。
 pub fn find_auth_file() -> Option<PathBuf> {
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    if let Some(dir) = std::env::var_os(AUTH_DIR_ENV) {
-        dirs.push(PathBuf::from(dir));
-    }
-    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        dirs.push(PathBuf::from(local).join("CodeBuddyExtension/Data/Public/auth"));
-    }
-    if let Some(home) = std::env::var_os("HOME") {
-        let home = PathBuf::from(home);
-        dirs.push(
-            home.join("Library/Application Support/CodeBuddyExtension/Data/Public/auth"),
-        );
-        dirs.push(home.join(".local/share/CodeBuddyExtension/Data/Public/auth"));
-    }
-    for dir in dirs {
-        if !dir.is_dir() {
-            continue;
-        }
-        let current = dir.join("workbuddy-desktop.info");
-        if current.is_file() {
-            return Some(current);
-        }
-        if let Ok(entries) = std::fs::read_dir(&dir) {
-            if let Some(newest) = entries
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| p.extension().map(|x| x == "info").unwrap_or(false))
-                .filter(|p| p.is_file())
-                .max_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
-            {
-                return Some(newest);
-            }
-        }
-    }
-    None
+    super::super::workbuddy::auth_paths::find_auth_file_with_override(
+        std::env::var_os(AUTH_DIR_ENV).map(PathBuf::from),
+    )
 }
 
 /// 解密后的当前账号（可直接用于注入上游鉴权头）
