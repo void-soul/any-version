@@ -203,6 +203,19 @@ pub struct LauncherSetting {
     /// 音乐播放器「下一首」热键
     #[serde(default)]
     pub music_next_hotkey: String,
+    /// 独立「截图」热键：冻结屏幕并进入区域框选/标注。默认 Ctrl+F1。
+    #[serde(default = "default_screenshot_hotkey")]
+    pub screenshot_hotkey: String,
+    /// 截图保存目录；空串 = `<data_dir>/Screenshots`。
+    #[serde(default)]
+    pub screenshot_save_dir: String,
+    /// 截图 OCR 引擎：空串或 "offline" = 优先离线 PP-OCRv6（失败回退系统 OCR），
+    /// "system" = 仅使用 Windows.Media.Ocr。
+    #[serde(default)]
+    pub screenshot_ocr_engine: String,
+    /// 截图模块内快捷键覆盖：动作 id -> 热键字符串（缺省 = 使用内置默认键位）。
+    #[serde(default)]
+    pub screenshot_shortcuts: HashMap<String, String>,
     // ---- 视图设置（全局，应用到所有分类）----
     /// 项目图标大小（px），默认 32
     #[serde(default = "default_item_icon_size")]
@@ -266,6 +279,9 @@ pub fn default_mindmap_sticker_hotkey() -> String {
 pub fn default_file_search_hotkey() -> String {
     "Ctrl+Alt+Space".to_string()
 }
+pub fn default_screenshot_hotkey() -> String {
+    "Ctrl+F1".to_string()
+}
 fn default_item_icon_size() -> i32 {
     32
 }
@@ -303,6 +319,10 @@ impl Default for LauncherSetting {
             music_play_pause_hotkey: String::new(),
             music_prev_hotkey: String::new(),
             music_next_hotkey: String::new(),
+            screenshot_hotkey: default_screenshot_hotkey(),
+            screenshot_save_dir: String::new(),
+            screenshot_ocr_engine: String::new(),
+            screenshot_shortcuts: HashMap::new(),
             item_icon_size: default_item_icon_size(),
             item_column_number: 0,
             card_density: default_card_density(),

@@ -19,7 +19,7 @@ mod db;
 mod formats;
 mod images;
 mod monitor;
-mod paste;
+pub(crate) mod paste;
 
 pub use commands::*;
 

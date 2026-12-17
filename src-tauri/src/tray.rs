@@ -10,15 +10,8 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// 允许从低权限进程（如 Explorer）拖放文件到以管理员身份运行的本程序窗口。
-/// Windows UIPI 默认阻止低权限进程向高权限窗口发送 WM_DROPFILES / WM_COPYDATA 消息，
-/// 导致管理员模式下无法从外部拖放文件到启动模块的分类。
+/// UIPI 放行：允许低权限进程（Explorer）向本程序窗口发送拖放 / OLE 所需消息。
 #[cfg(target_os = "windows")]
-/// UIPI 放行：让低权限进程（explorer.exe）能向本进程窗口发送拖放/OLE 相关消息。
-/// 覆盖 OLE 拖放（wry 的 IDropTarget）与 DragAcceptFiles 两条路径所需的消息：
-/// WM_DROPFILES / WM_COPYDATA / WM_COPYGLOBALDATA / WM_GETOBJECT / WM_QUERYDRAGICON。
-/// 同时用进程级 ChangeWindowMessageFilter 与窗口级 ChangeWindowMessageFilterEx
-/// 双保险（对每个窗口含 WebView2 子窗口），不依赖窗口标题查找。
 fn allow_uipi_drop() {
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -26,9 +19,6 @@ fn allow_uipi_drop() {
         GetWindowThreadProcessId, MSGFLT_ADD, MSGFLT_ALLOW, WM_COPYDATA, WM_DROPFILES,
         WM_GETOBJECT, WM_QUERYDRAGICON,
     };
-    // OLE 拖放（wry 的 IDropTarget）与 DragAcceptFiles 两条路径所需的消息：
-    // WM_DROPFILES(0x0233) / WM_COPYDATA(0x004A) / WM_COPYGLOBALDATA(0x0049) /
-    // WM_GETOBJECT(0x003D) / WM_QUERYDRAGICON(0x0037)
     const MESSAGES: [u32; 5] = [WM_DROPFILES, WM_COPYDATA, 0x0049, WM_GETOBJECT, WM_QUERYDRAGICON];
 
     unsafe extern "system" fn allow_on(hwnd: HWND) {
@@ -152,6 +142,7 @@ fn current_tray_quote() -> String {
 }
 
 const ID_SHOW: &str = "show";
+const ID_SCREENSHOT: &str = "screenshot";
 const ID_QUIT: &str = "quit";
 const ID_VEX_GREETING: &str = "vex-greeting";
 const ID_EMPTY: &str = "__empty";
@@ -281,6 +272,14 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             let id = event.id.as_ref();
             match id {
                 ID_SHOW => show_main_window(app),
+                ID_SCREENSHOT => {
+                    let app = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(err) = crate::commands::screenshot::start_capture(app).await {
+                            crate::exit_log::exit_log(&format!("[tray] 截图触发失败: {}", err));
+                        }
+                    });
+                }
                 ID_QUIT => {
                     crate::exit_log::exit_log("tray 退出菜单点击: 开始退出流程");
                     crate::USER_QUIT_REQUESTED.store(true, Ordering::SeqCst);
@@ -510,7 +509,6 @@ pub(crate) fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     focus_main_window(&window);
 }
 
-
 /// 显示并聚焦主窗口，且显式聚焦 WebView2 内容。
 /// 仅调用 window.set_focus() 只聚焦顶层窗口 HWND，键盘事件仍可能不进入 WebView2，
 /// 表现为「输入框光标闪烁但敲不进字」。必须在窗口显示后额外调用 webview.set_focus()。
@@ -566,7 +564,8 @@ fn vex_greeting() -> String {
 
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let show_item = MenuItemBuilder::with_id(ID_SHOW, tr("显示主窗口", "Show Main Window")).build(app)?;
-    let mut builder = MenuBuilder::new(app).item(&show_item).separator();
+    let screenshot_item = MenuItemBuilder::with_id(ID_SCREENSHOT, tr("截图", "Screenshot")).build(app)?;
+    let mut builder = MenuBuilder::new(app).item(&show_item).item(&screenshot_item).separator();
     // vex 的问候：置灰失活项，展示角色存在感
     let vex_item = MenuItemBuilder::with_id(ID_VEX_GREETING, vex_greeting())
         .enabled(false)

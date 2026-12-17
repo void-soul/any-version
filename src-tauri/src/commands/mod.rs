@@ -11,6 +11,7 @@ pub mod service;
 pub mod project;
 pub mod hidden_cmd;
 pub mod utils;
+pub mod bin_assets;
 pub mod conflict;
 pub mod http_server;
 pub mod img_base64;
@@ -51,4 +52,5 @@ pub mod favorites;
 pub mod suno;
 pub mod rdp;
 pub mod ssh;
+pub mod screenshot;
 

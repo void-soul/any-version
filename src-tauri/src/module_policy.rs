@@ -14,6 +14,7 @@ pub const MODULE_IDS: &[&str] = &[
     "mihomo",
     "cert",
     "clipboard",
+    "screenshot",
     "otp",
     "translate",
     "picky",
@@ -82,6 +83,7 @@ fn owner(path: &str) -> Option<&'static str> {
         "music" => Some("music"),
         "buddy" => Some("buddy"),
         "clipboard" => Some("clipboard"),
+        "screenshot" => Some("screenshot"),
         "api" => Some("api"),
         "mihomo" => Some("mihomo"),
         "picky" => Some("picky"),
@@ -132,6 +134,20 @@ fn check_with(command: &str, enabled: impl Fn(&str) -> bool) -> Result<(), Strin
         Some(module) if !enabled(module) => Err("该模块已禁用，请先在设置中启用".into()),
         None => Ok(()),
         _ => Ok(()),
+    }
+}
+
+/// 包一层命令分发：模块被禁用时在入口拒绝，否则交给生成的 handler。
+/// 独立成函数是为了让 `app_commands.rs` 只保留命令清单，控制该文件行数。
+pub(crate) fn gate(
+    dispatch: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool,
+) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+    move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
+        if let Err(error) = check_command(invoke.message.command()) {
+            invoke.resolver.reject(error);
+            return true;
+        }
+        dispatch(invoke)
     }
 }
 

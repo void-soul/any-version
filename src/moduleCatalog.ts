@@ -30,6 +30,7 @@ import {
   CalendarDays,
   Database,
   Monitor,
+  Scissors,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import i18n from "./i18n/index";
@@ -113,6 +114,13 @@ export const MODULE_CATALOG: ModuleMeta[] = [
     id: "clipboard",
     label: "剪贴板",
     icon: Clipboard,
+    color: "#0ea5e9",
+    defaultToolbar: true,
+  },
+  {
+    id: "screenshot",
+    label: "截图",
+    icon: Scissors,
     color: "#0ea5e9",
     defaultToolbar: true,
   },

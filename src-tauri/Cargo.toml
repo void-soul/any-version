@@ -103,6 +103,8 @@ windows-sys = { version = "0.59", features = [
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Shell",
   "Win32_Graphics_Gdi",
+  # 截图：窗口可吸附矩形的扩展边框（DwmGetWindowAttribute）
+  "Win32_Graphics_Dwm",
   "Win32_System_Com",
   "Win32_Storage_FileSystem",
   "Win32_UI_Input_KeyboardAndMouse",
@@ -117,6 +119,9 @@ windows-sys = { version = "0.59", features = [
 ] }
 # 定位用户主目录/系统数据目录（Buddy 账号模块读取本地 IDE 认证存储）
 dirs = "5"
+# 离线 OCR：运行时动态加载 bin/ocr/onnxruntime.dll（不静态链接、不随包下载二进制），
+# 版本锁在支持 Rust 1.88 的 2.0.0-rc.13，API 23 对应 ONNX Runtime 1.23。
+ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "load-dynamic", "api-23"] }
 # VS Code safe storage 解密（macOS/Linux：AES-128-CBC + PBKDF2）
 aes = "0.8"
 cbc = { version = "0.1", features = ["alloc"] }
@@ -137,4 +142,53 @@ lofty = "0.22"
 # 显式钳制传递依赖版本，保证新机器重新解析依赖时不会拉到不兼容版本。
 [target.'cfg(windows)'.dependencies]
 pageant = "=0.2.2"
+# 截图增强：WGC 抓屏（Graphics_Capture）、系统 OCR（Media_Ocr）、
+# 录制编码（Media Foundation）。与 tauri 依赖的 windows 0.61.x 对齐，避免多版本共存。
+windows = { version = "0.61", features = [
+  "Foundation",
+  "Foundation_Collections",
+  "Globalization",
+  "Graphics_Capture",
+  "Graphics_DirectX_Direct3D11",
+  "Graphics_Imaging",
+  "Media_Ocr",
+  "Security_Cryptography",
+  "Storage_Streams",
+  "Win32_Foundation",
+  "Win32_Graphics_Direct3D",
+  "Win32_Graphics_Direct3D11",
+  "Win32_Graphics_Dxgi",
+  "Win32_Graphics_Dxgi_Common",
+  "Win32_Graphics_Gdi",
+  "Win32_Media_MediaFoundation",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant",
+  "Win32_System_WinRT",
+  "Win32_System_WinRT_Direct3D11",
+  "Win32_System_WinRT_Graphics_Capture",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+# 开发构建（tauri dev / cargo run）下截图抓屏的 PNG 编码与像素拷贝是热点，
+# 之前 4K 帧 PNG 编码单步就要 2 秒以上。只优化本包与 PNG 相关依赖，
+# release 配置不受影响。
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3
+
+[profile.dev.package.flate2]
+opt-level = 3
+
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+
+[profile.dev.package.fdeflate]
+opt-level = 3
 

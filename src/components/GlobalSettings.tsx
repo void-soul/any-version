@@ -301,21 +301,21 @@ export default function GlobalSettings() {
         // 无法识别的按键，忽略（如纯修饰键已在上游拦截）
         return;
       }
-
       const formattedKey = key.length === 1 ? key.toUpperCase() : key;
       if (!parts.includes(formattedKey)) {
         parts.push(formattedKey);
       }
       const hotkeyStr = parts.join("+");
-
       // 统一写入对应模块的快捷键（所有模块平等，含「启动」= "launcher"）；
-      // 「划词翻译」/「思维导图速记」热键是独立字段，与模块热键分离。
+      // 「划词翻译」/「思维导图速记」/「截图」热键是独立字段，与模块热键分离。
       if (target === "selection-translate") {
         handleSaveLauncherConfig({ selectionTranslateHotkey: hotkeyStr });
       } else if (target === "mindmap-quick") {
         handleSaveLauncherConfig({ mindmapQuickHotkey: hotkeyStr });
       } else if (target === "mindmap-sticker") {
         handleSaveLauncherConfig({ mindmapStickerHotkey: hotkeyStr });
+      } else if (target === "screenshot") {
+        handleSaveLauncherConfig({ screenshotHotkey: hotkeyStr });
       } else {
         handleSaveLauncherConfig({ moduleHotkeys: { [target]: hotkeyStr } });
       }
@@ -883,7 +883,7 @@ export default function GlobalSettings() {
                   const disabled = appearance.disabledModules.includes(id);
                   const inToolbar = isModuleInToolbar(id);
                   const pinned = !!m.pinned;
-                  const hotkey = launcherCfg.moduleHotkeys?.[id] || "";
+                  const hotkey = (id === "screenshot" ? launcherCfg.screenshotHotkey : launcherCfg.moduleHotkeys?.[id]) || "";
                   const isRecording = recordingField === id;
                   return (
                     <ModuleConfigRow
@@ -901,7 +901,7 @@ export default function GlobalSettings() {
                       onToggleEnabled={() => toggleModuleEnabled(id)}
                       onRecordHotkey={() => setRecordingField(isRecording ? null : id)}
                       onClearHotkey={() => {
-                        handleSaveLauncherConfig({ moduleHotkeys: { [id]: null } });
+                        handleSaveLauncherConfig(id === "screenshot" ? { screenshotHotkey: "" } : { moduleHotkeys: { [id]: null } });
                       }}
                     />
                   );

@@ -30,6 +30,7 @@ const PAGE_LOADERS: Record<string, ComponentType<any>> = {
   mihomo: lazyLoad(() => import("./components/SystemTools/Mihomo")),
   cert: lazyLoad(() => import("./components/SystemTools/CertManager")),
   clipboard: lazyLoad(() => import("./components/ClipboardPanel")),
+  screenshot: lazyLoad(() => import("./components/screenshot/ScreenshotPanel")),
   otp: lazyLoad(() => import("./components/OtpPanel")),
   translate: lazyLoad(() => import("./components/TranslatePanel")),
   picky: lazyLoad(() => import("./components/PickyPanel")),

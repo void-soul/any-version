@@ -200,60 +200,38 @@ pub(crate) fn execute_item_inner(
 /// 快捷键的操作（保存设置、增删/修改启动项与分类、导入备份）都必须走这里，
 /// 否则会出现「刚录的快捷键不生效」或「删掉的快捷键还在响应」。
 pub(crate) fn refresh_global_hotkeys(app: AppHandle) {
-    let setting = match db::get_settings() {
-        Ok(s) => s,
-        Err(_) => return,
-    };
+    let Ok(setting) = db::get_settings() else { return; };
     let mut hotkeys = setting.module_hotkeys.clone();
-    if !setting.selection_translate_hotkey.trim().is_empty() {
-        hotkeys.insert(
-            "selection-translate".to_string(),
-            setting.selection_translate_hotkey.clone(),
-        );
-    }
-    if !setting.mindmap_quick_hotkey.trim().is_empty() {
-        hotkeys.insert(
-            "mindmap-quick".to_string(),
-            setting.mindmap_quick_hotkey.clone(),
-        );
-    }
-    if !setting.mindmap_sticker_hotkey.trim().is_empty() {
-        hotkeys.insert(
-            "mindmap-sticker".to_string(),
-            setting.mindmap_sticker_hotkey.clone(),
-        );
-    }
-    if !setting.file_search_hotkey.trim().is_empty() {
-        hotkeys.insert(
-            "file-search".to_string(),
-            setting.file_search_hotkey.clone(),
-        );
-    }
     for (id, value) in [
+        ("selection-translate", &setting.selection_translate_hotkey),
+        ("mindmap-quick", &setting.mindmap_quick_hotkey),
+        ("mindmap-sticker", &setting.mindmap_sticker_hotkey),
+        ("file-search", &setting.file_search_hotkey),
+        ("screenshot", &setting.screenshot_hotkey),
         ("music-play-pause", &setting.music_play_pause_hotkey),
         ("music-prev", &setting.music_prev_hotkey),
         ("music-next", &setting.music_next_hotkey),
     ] {
-        if !value.trim().is_empty() {
-            hotkeys.insert(id.to_string(), value.clone());
-        }
+        if !value.trim().is_empty() { hotkeys.insert(id.to_string(), value.clone()); }
     }
     if let Ok(items) = db::list_items_with_global_hotkey() {
-        for (id, hk) in items {
-            hotkeys.insert(format!("launcher-item:{}", id), hk);
-        }
+        for (id, hk) in items { hotkeys.insert(format!("launcher-item:{}", id), hk); }
     }
     if let Ok(cats) = db::list_classifications_with_global_hotkey() {
-        for (id, hk) in cats {
-            hotkeys.insert(format!("launcher-cat:{}", id), hk);
-        }
+        for (id, hk) in cats { hotkeys.insert(format!("launcher-cat:{}", id), hk); }
     }
-    hotkeys.retain(|id,_| crate::runtime_tasks::is_enabled(match id.as_str() {
-        "selection-translate"=>"translate", "mindmap-quick"|"mindmap-sticker"=>"mindmap",
-        "file-search"=>"launcher", "music-play-pause"|"music-prev"|"music-next"=>"music",
-        id if id.starts_with("launcher-item:")||id.starts_with("launcher-cat:")=>"launcher", id=>id,
+    hotkeys.retain(|id, _| crate::runtime_tasks::is_enabled(match id.as_str() {
+        "selection-translate" => "translate",
+        "mindmap-quick" | "mindmap-sticker" => "mindmap",
+        "file-search" => "launcher",
+        "screenshot" => "screenshot",
+        "music-play-pause" | "music-prev" | "music-next" => "music",
+        id if id.starts_with("launcher-item:") || id.starts_with("launcher-cat:") => "launcher",
+        id => id,
     }));
-    if let Err(error)=super::windows::register_global_hotkeys(app, &hotkeys) {tracing::warn!("注册全局快捷键失败: {error}");}
+    if let Err(error) = super::windows::register_global_hotkeys(app, &hotkeys) {
+        tracing::warn!("注册全局快捷键失败: {error}");
+    }
 }
 
 #[tauri::command]

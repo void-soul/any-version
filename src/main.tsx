@@ -3,29 +3,36 @@ import ReactDOM from "react-dom/client";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { preapplyThemeAccent } from "./utils/brand";
+import "./App.css";
 
 // 首帧前同步预置主题色：外观配置要走 invoke 异步取，等它回来之前页面会先用默认色画一帧，
 // 用户会看到主色「跳变」。这里用本地缓存先把 --module-accent 系列写到 documentElement，
 // 后端配置到达后由 App 覆盖。抄自 EchoBird b1b868b3（restore saved palette before first paint）。
 preapplyThemeAccent();
 
-// 划词翻译悬浮窗：独立无边框窗口，以 `index.html?popup=translate` 打开，
-// 此时只渲染轻量的 TranslatePopup，而不挂载整个 App。
-// 关键：monacoSetup（Monaco 全量 bundle，数 MB）与 App 只在该分支动态加载，
-// 避免每次打开划词悬浮窗都要等待整包加载（否则首开要 5~6 秒才弹出）。
+// 划词翻译等悬浮窗：独立无边框窗口，以 `index.html?popup=...` 打开，
+// 此时只渲染对应的轻量组件，而不挂载整个 App。
+// 关键：Monaco 全量 bundle 与 App 只在该分支动态加载，
+// 避免每次打开悬浮窗都要等待整包加载（否则首开要 5~6 秒才弹出）。
+// 截图浮层使用独立入口 screenshot.html（见 src/screenshot-main.tsx），不经过这里。
+// 样式：Tailwind 指令在 App.css 中，入口顶部已统一引入，悬浮窗无需再加载 App.tsx。
 const POPUP_KIND = new URLSearchParams(window.location.search).get("popup");
 
-if (POPUP_KIND === "translate" || POPUP_KIND === "mindmap-node" || POPUP_KIND === "mindmap-sticker" || POPUP_KIND === "mindmap" || POPUP_KIND === "file-search") {
-  // 划词翻译悬浮窗只渲染轻量组件，不加载 App 与全局快捷键逻辑。
-  // 样式：Tailwind 指令在 App.css 中，App 分支由 App.tsx 引入；
-  // 悬浮窗分支必须在此一并加载，否则所有工具类样式失效。
-  import("./App");
+if (POPUP_KIND === "translate" || POPUP_KIND === "mindmap-node" || POPUP_KIND === "mindmap-sticker" || POPUP_KIND === "mindmap" || POPUP_KIND === "file-search" || POPUP_KIND === "screenshot-pin" || POPUP_KIND === "screenshot-pin-edit" || POPUP_KIND === "screenshot-recording" || POPUP_KIND === "screenshot-record-frame") {
   const mod = POPUP_KIND === "translate"
     ? import("./components/TranslatePopup")
     : POPUP_KIND === "mindmap-sticker"
     ? import("./components/mindmap/MindmapStickerPopup")
     : POPUP_KIND === "file-search"
     ? import("./components/FileSearchPopup")
+    : POPUP_KIND === "screenshot-pin"
+    ? import("./components/screenshot/ScreenshotPin")
+    : POPUP_KIND === "screenshot-pin-edit"
+    ? import("./components/screenshot/PinEditWindow")
+    : POPUP_KIND === "screenshot-recording"
+    ? import("./components/screenshot/RecordingBar")
+    : POPUP_KIND === "screenshot-record-frame"
+    ? import("./components/screenshot/RecordFrame")
     : import("./components/mindmap/MindmapNodePopup");
   // 悬浮窗同样需要 i18n：与主应用一致，先读后端语言偏好初始化，
   // 否则 useTranslation 只会返回原始 key。

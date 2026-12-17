@@ -168,7 +168,11 @@ pub(super) fn spawn_hotkey_worker(
                             current_ids.push(*id);
                             actions.insert(*id, mod_id.clone());
                         } else {
-                            tracing::warn!("注册全局热键 id={:#x} 失败 (可能被占用)", *id);
+                            crate::exit_log!(
+                                "[热键] 注册失败 id={:#x} module={} (可能被其他程序占用)",
+                                *id,
+                                mod_id.as_deref().unwrap_or("?")
+                            );
                         }
                     }
                 }
@@ -339,6 +343,17 @@ pub(super) fn handle_hotkey_action(app: &AppHandle, module: &str) {
         tauri::async_runtime::spawn(async move {
             let res = crate::commands::launcher::file_search::open_search_popup(app);
             crate::exit_log!("[文件搜索] open_search_popup 结果: {:?}", res);
+        });
+        return;
+    }
+    // 独立「截图」热键：抓屏并弹出各显示器浮层，不做四态窗口切换。
+    if module == "screenshot" {
+        crate::exit_log::exit_log("[截图] 热键触发");
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(err) = crate::commands::screenshot::start_capture(app).await {
+                crate::exit_log!("[截图] 热键触发失败: {}", err);
+            }
         });
         return;
     }

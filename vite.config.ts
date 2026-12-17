@@ -10,6 +10,15 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(async () => ({
   plugins: [react(), tailwindcss()],
 
+  build: {
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL("./index.html", import.meta.url)),
+        screenshot: fileURLToPath(new URL("./screenshot.html", import.meta.url)),
+      },
+    },
+  },
+
   resolve: {
     alias: {
       // 把所有 `import { invoke } from "@tauri-apps/api/core"` 路由到本地包装

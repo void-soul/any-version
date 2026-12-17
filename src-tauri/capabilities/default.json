@@ -7,7 +7,13 @@
     "translate-popup",
     "mindmap-quick-popup",
     "mindmap-sticker-popup",
-    "file-search-popup"
+    "file-search-popup",
+    "screenshot-overlay-*",
+    "screenshot-pin-*",
+    "screenshot-pin-edit-*",
+    "screenshot-record-bar",
+    "screenshot-longshot-bar",
+    "screenshot-record-frame"
   ],
   "permissions": [
     "core:default",
@@ -28,6 +34,7 @@
     "core:window:allow-start-dragging",
     "core:window:allow-set-size",
     "core:window:allow-set-position",
+    "core:window:allow-outer-position",
     "autostart:default"
   ]
 }

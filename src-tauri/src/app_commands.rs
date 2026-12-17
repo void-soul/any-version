@@ -1,11 +1,7 @@
-//! IPC registration at the application composition root.
 use crate::{commands, tray};
-
 pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     let dispatch: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
-        // 启动期项目配置健康状态（AUDIT-042）：SDK 页据此显示可操作提示。
         commands::project::registry::project_registry_status,
-        // ---- 开发者工具模块（串口/网络/数据库） ----
         commands::serialtool::serial_list_ports,
         commands::serialtool::serial_open,
         commands::serialtool::serial_close,
@@ -106,7 +102,6 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::project::commands::project_repair_env_vars,
         commands::project::commands::project_get_github_token,
         commands::project::commands::project_set_github_token,
-        // 音乐播放器
         commands::music::music_get_library,
         commands::music::music_add_folder,
         commands::music::music_remove_folder,
@@ -129,7 +124,6 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::music::music_list_presets,
         commands::music::music_parse_eq_curve,
         commands::music::music_list_builtin_curves,
-        // 音乐插件（MusicFree 音源）：管理与在线搜索
         commands::music::music_plugin_list,
         commands::music::music_plugin_install_deps,
         commands::music::music_plugin_import,
@@ -140,11 +134,9 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::music::music_plugin_refresh_meta,
         commands::music::music_plugin_open_dir,
         commands::music::music_plugin_search,
-        // 音乐插件：取流 / 播放 / 下载
         commands::music::music_plugin_media_source,
         commands::music::music_plugin_play,
         commands::music::music_plugin_download,
-        // 下载正在播放的那首在线曲目（播放器记着它的来源，不必回搜索页再点一次）
         commands::music::music_plugin_download_current,
         commands::music::music_plugin_clear_cache,
         commands::music::music_plugin_set_download_dir,
@@ -188,7 +180,6 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::favorites::fav_get_credential,
         commands::favorites::fav_get_github_token,
         commands::favorites::fav_set_github_token,
-        // ---- Suno 音频下载（解析主页 → 下载 mp4 → ffmpeg 转 mp3）----
         commands::suno::suno_parse_profile,
         commands::suno::suno_download_songs,
         commands::suno::suno_list_profiles,
@@ -276,18 +267,14 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::ai::mcp::get_mcp_presets,
         commands::ai::mcp::save_mcp_server,
         commands::ai::mcp::delete_mcp_server,
-        // 托管安装：GitHub Release → 下载 → 解压 → command 指向可执行文件
         commands::ai::mcp::mcp_managed_status,
         commands::ai::mcp::mcp_list_managed_versions,
         commands::ai::mcp::mcp_install_managed,
         commands::ai::mcp::mcp_uninstall_managed,
-        // 项目级安装：写<项目>/.mcp.json，不再全局部署
         commands::ai::mcp::list_project_mcps,
         commands::ai::mcp::install_mcp_to_project,
         commands::ai::mcp::remove_mcp_from_project,
-        // 从来源（npx / owner-repo / 本地路径 / URL）解析启动草稿
         commands::ai::mcp::resolve_mcp_source,
-        // 一次性迁移：把全局配置里的条目收进仓库并从全局文件删除
         commands::ai::mcp::list_global_mcp,
         commands::ai::mcp::migrate_global_mcp,
         commands::ai::provider::test_model_connection,
@@ -364,7 +351,6 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::tool_version::check_all_tool_versions,
         commands::tool_version::check_tool_version,
         commands::tool_version::upgrade_tool,
-        // 证书管理（Q-005）
         commands::cert::cert_list,
         commands::cert::cert_create,
         commands::cert::cert_update,
@@ -397,7 +383,6 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::cert::notify_channel_upsert,
         commands::cert::notify_channel_delete,
         commands::cert::notify_channel_test,
-        // 内嵌证书接收端（原 cert-receiver 小工具）
         commands::cert_receiver::cert_receiver_bootstrap,
         commands::cert_receiver::cert_receiver_status,
         commands::cert_receiver::cert_receiver_start,
@@ -407,7 +392,6 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::cert_receiver::cert_receiver_clear_logs,
         commands::cert_receiver::cert_receiver_stored_certs,
         commands::cert_receiver::cert_receiver_pull_example,
-        // RTSP 服务器
         commands::rtsp_server::get_rtsp_camera_devices,
         commands::rtsp_server::start_rtsp_server,
         commands::rtsp_server::stop_rtsp_server,
@@ -426,9 +410,8 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::file_io::set_markdown_assoc,
         commands::file_io::read_local_image,
         commands::file_io::take_pending_markdown_files,
-        commands::utils::check_bin_assets,
-        commands::utils::download_bin_assets,
-        // Mihomo 代理
+        commands::bin_assets::check_bin_assets,
+        commands::bin_assets::download_bin_assets,
         commands::mihomo::mihomo_get_state,
         commands::mihomo::mihomo_clear_warnings,
         commands::mihomo::mihomo_controller_info,
@@ -521,7 +504,6 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::mihomo::mihomo_convert_mrs_ruleset,
         commands::mihomo::mihomo_detach_core,
         commands::mihomo::github::mihomo_core_variants, // 内核版本管理
-        // ---- 托盘菜单配置 ----
         commands::config::get_tray_menu_config,
         commands::config::set_tray_menu_config,
         commands::mihomo::github::mihomo_download_ui,
@@ -622,7 +604,6 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::tasks::tasks_create_sticker,
         commands::tasks::tasks_update_sticker,
         commands::tasks::tasks_delete_sticker,
-        // ---- 思维导图模块（统一画布：需求 + 任务 + AI） ----
         commands::mindmap::settings::mm_get_explorer_settings,
         commands::mindmap::settings::mm_save_explorer_settings,
         commands::mindmap::mm_init,
@@ -668,7 +649,6 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::mindmap::mm_agent_fork_session,
         commands::mindmap::mm_bind_document_dir,
         commands::mindmap::mm_list_project_files,
-        // ---- 数据库设计器（纯文件：.dbdesign.json） ----
         commands::db_designer::commands::dbd_new_document,
         commands::db_designer::commands::dbd_open_file,
         commands::db_designer::commands::dbd_save_file,
@@ -712,7 +692,6 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::node_manager::get_node_projects_dir,
         commands::node_manager::update_node_projects_dir,
         commands::node_manager::npm_check_update,
-        // 服务模块的 Docker 运行方式（环境检测 + 端口/密码配置）
         commands::node_manager::docker_env_check,
         commands::node_manager::docker_service_config,
         commands::node_manager::docker_save_service_config,
@@ -793,7 +772,6 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::otp::otp_list_brands,
         commands::otp::otp_match_brand,
         commands::otp::otp_scan_qr,
-        // ---- Buddy 账号管理（WorkBuddy / CodeBuddy CN：切换/用量/签到/会话） ----
         commands::buddy::buddy_list_accounts,
         commands::buddy::buddy_set_account_remark,
         commands::buddy::buddy_delete_account,
@@ -821,7 +799,6 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::buddy::buddy_cli_switch_account,
         commands::buddy::buddy_cli_available,
         commands::buddy::buddy_cli_launch,
-        // 2API（内嵌的 WorkBuddy → OpenAI/Anthropic 兼容 API）
         crate::commands::buddy::twoapi::buddy2api_status,
         crate::commands::buddy::twoapi::buddy2api_preflight,
         crate::commands::buddy::twoapi::buddy2api_start,
@@ -880,12 +857,10 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::picky::picky_get_sync_config,
         commands::picky::picky_save_sync_config,
         commands::picky::picky_sync_now,
-        // ---- any-version 统一数据快照备份与 S3 同步（独立于 Picky） ----
         commands::state_sync::state_sync_get_config,
         commands::state_sync::state_sync_save_config,
         commands::state_sync::state_sync_export,
         commands::state_sync::state_sync_import,
-        // ---- Windows 远程桌面连接（FinalShell 密码密文透传，不解密） ----
         commands::rdp::rdp_list,
         commands::rdp::rdp_save,
         commands::rdp::rdp_groups_list,
@@ -900,12 +875,10 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::rdp::rdp_launch,
         commands::rdp::rdp_reveal_password,
         commands::rdp::rdp_set_finalshell_password,
-        // ---- 内建 SSH 终端（阶段 1） ----
         commands::ssh::ssh_connect,
         commands::ssh::ssh_write,
         commands::ssh::ssh_resize,
         commands::ssh::ssh_disconnect,
-        // ---- SFTP 文件管理（阶段 2） ----
         commands::ssh::sftp_open,
         commands::ssh::sftp_list,
         commands::ssh::sftp_mkdir,
@@ -916,7 +889,6 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::ssh::sftp_download_dir,
         commands::ssh::sftp_upload,
         commands::ssh::sftp_disconnect,
-        // ---- SSH 阶段 3：主机信任 + 端口转发 ----
         commands::ssh::ssh_parse_host_key_prompt,
         commands::ssh::ssh_trust_host,
         commands::ssh::ssh_forward_start,
@@ -934,12 +906,34 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::ssh::ssh_monitor_kill,
         commands::ssh::ssh_snippets_load,
         commands::ssh::ssh_snippets_save,
+        commands::screenshot::screenshot_start,
+        commands::screenshot::screenshot_session_info,
+        commands::screenshot::screenshot_frame,
+        commands::screenshot::screenshot_copy,
+        commands::screenshot::screenshot_save,
+        commands::screenshot::pin_commands::screenshot_pin,
+        commands::screenshot::screenshot_cancel,
+        commands::screenshot::pin_commands::screenshot_pin_frame,
+        commands::screenshot::pin_commands::screenshot_close_pin,
+        commands::screenshot::screenshot_history_list,
+        commands::screenshot::screenshot_history_image,
+        commands::screenshot::screenshot_history_copy,
+        commands::screenshot::pin_commands::screenshot_history_pin,
+        commands::screenshot::screenshot_history_reveal,
+        commands::screenshot::screenshot_history_delete,
+        commands::screenshot::screenshot_history_clear,
+        commands::screenshot::screenshot_ocr,
+        commands::screenshot::longshot::screenshot_longshot_start,
+        commands::screenshot::longshot::screenshot_longshot_finish,
+        commands::screenshot::longshot::screenshot_longshot_status,
+        commands::screenshot::longshot::screenshot_longshot_result,
+        commands::screenshot::record::screenshot_record_start,
+        commands::screenshot::record::screenshot_record_finish,
+        commands::screenshot::record::screenshot_record_status,
+        commands::screenshot::screenshot_overlay_ready,
+        commands::screenshot::pin_commands::screenshot_pin_menu,
+        commands::screenshot::pin_commands::screenshot_pin_edit,
+        commands::screenshot::pin_commands::screenshot_pin_update,
     ];
-    move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
-        if let Err(error) = crate::module_policy::check_command(invoke.message.command()) {
-            invoke.resolver.reject(error);
-            return true;
-        }
-        dispatch(invoke)
-    }
+    crate::module_policy::gate(dispatch)
 }
