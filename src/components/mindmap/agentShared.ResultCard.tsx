@@ -1,8 +1,9 @@
+import type { TFunction } from "i18next";
 import { Check } from "lucide-react";
 import type { AiImportResult } from "./types";
 import { fmtNum, viewLabel } from "./agentShared.state";
 /** 运行完成的结果卡：视图清单 + 节点/证据/用量统计 + 校验报告入口 */
-export function ResultCard({ result, t, onShowReport }: { result: AiImportResult; t: (k: string, o?: any) => string; onShowReport: () => void }) {
+export function ResultCard({ result, t, onShowReport }: { result: AiImportResult; t: TFunction; onShowReport: () => void }) {
   const usage = result.usage;
   const totalNodes = result.documents.reduce((s, d) => s + d.nodes.length, 0);
   return (

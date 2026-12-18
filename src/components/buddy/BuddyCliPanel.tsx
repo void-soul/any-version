@@ -10,6 +10,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { CheckCheck, FolderOpen, LogIn, Pencil, Play, Plus, Terminal, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { SharedModal } from "../shared/Modal";
 import { SharedButton, inputCls, labelCls } from "../shared/Button";
 import { ACC_BTN, TOOL_BTN, TOOL_BTN_DANGER } from "./BuddyPanel.model";
@@ -30,7 +31,7 @@ interface IdeAccountItem {
   remark?: string | null;
 }
 
-function formatExpiry(value: number | null, t: (key: string, options?: Record<string, unknown>) => string) {
+function formatExpiry(value: number | null, t: TFunction) {
   if (!value || value <= 0) return t("buddy.cli.noExpiry");
   return new Date(value).toLocaleString();
 }

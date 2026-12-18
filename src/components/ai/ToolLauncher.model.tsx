@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import type { AiProvider, DetectedAiTool } from "../../contracts/ai";
 /**
  * 插件列表的统一行结构。
@@ -36,7 +37,7 @@ export function getOutboundProtocol(tool: DetectedAiTool | null, provider: AiPro
 }
 
 /// 格式化相对时间（如 "3小时前", "昨天", "2天前"）
-export function formatRelativeTime(isoString: string, t: (k: string, o?: any) => string): string {
+export function formatRelativeTime(isoString: string, t: TFunction): string {
   try {
     const date = new Date(isoString);
     const now = new Date();

@@ -6,7 +6,7 @@ import { LAYOUT_MODE_KEY } from "./DbDesignerPanel.model";
 import type { GraphHighlightPrefs } from "../../utils/graphHighlight";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { MarkerType, type Connection, type Edge, type Node, type NodeChange } from "@xyflow/react";
+import { MarkerType, type Connection, type Edge, type Node, type NodeChangeset } from "@xyflow/react";
 import { relatedEdgeIds, relatedTableHops, relatedTableIds } from "./series";
 import { type DesignNodeData } from "./DesignNodeCard";
 import { EDGE_FLOW_CLASS, edgeGlow } from "../../utils/graphHighlight";
@@ -320,7 +320,7 @@ export function useDbCanvasGraph({ doc, tagFilter, highlightId, highlightDepth, 
   // 拖层级滑块时表卡变了、连线核心数组一点不重算 —— 「表亮线不活」。
   }, [doc, edgeStyle, visibleNodes, highlightId, relatedEdges, relatedHops, lookPrefs]);
 
-  const onNodesChange = useCallback((changes: NodeChange[]) => {
+  const onNodesChange = useCallback((changes: NodeChangeset<Node>) => {
     // 位置：一次性写本地覆盖（思维导图同款，避免每帧重建文档）
     setPositions((prev) => {
       let next: Record<string, { x: number; y: number }> | null = null;

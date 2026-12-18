@@ -23,7 +23,8 @@ export interface PaletteItem {
   run: () => void;
 }
 
-type Translate = (key: string, options?: Record<string, unknown>) => string;
+import type { TFunction } from "i18next";
+type Translate = TFunction;
 
 /** 模块导航条目。onGo 由 App 注入（切换页面并懒挂载）。 */
 export function modulePaletteItems(

@@ -2,6 +2,7 @@
 // （进程图标/应用名依赖 Electron 原生 API，Tauri 侧省略）
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { Pause, Play, X, Trash2, Search, ArrowUp, ArrowDown, Table2, List } from "lucide-react";
 import { mihomoApi } from "../mihomoApi";
 import { IMihomoConnection, openMihomoWs, closeConnection as apiClose, closeAllConnections, WsHandle } from "./ctrl";
@@ -34,7 +35,7 @@ const TABLE_COLUMNS: { key: string; t: string }[] = [
   { key: "start", t: "connColStart" },
 ];
 
-function timeAgo(iso: string, t: (k: string, o?: any) => string): string {
+function timeAgo(iso: string, t: TFunction): string {
   const s = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
   if (s < 60) return t("mihomo.timeAgoS", { n: s });
   if (s < 3600) return t("mihomo.timeAgoM", { n: Math.floor(s / 60) });

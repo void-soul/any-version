@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { MessageCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import type { AgentSessionRow } from "./types";
@@ -9,7 +10,7 @@ export function SessionBar({
   sessions: AgentSessionRow[];
   sessionId: string;
   loading: boolean;
-  t: (k: string, o?: any) => string;
+  t: TFunction;
   onSelect: (id: string) => void;
   onNew: () => void;
   onRename: (id: string, title: string) => void;

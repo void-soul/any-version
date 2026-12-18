@@ -1,7 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  applyNodeChanges,
   Background,
   Controls,
   Handle,
@@ -14,7 +13,7 @@ import {
   type Edge,
   type EdgeProps,
   type Node,
-  type NodeChange,
+  type NodeChangeset,
   type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -233,22 +232,19 @@ function JsonFlowInner({ value, selectedPath, searchMatches, onSelectPath, onCop
   const [measuredSizes, setMeasuredSizes] = useState<Map<string, { width: number; height: number }>>(
     () => new Map(),
   );
-  const handleNodesChange = useCallback((changes: NodeChange<Node<JsonFlowNodeData>>[]) => {
-    setNodes((current) => applyNodeChanges(changes, current));
-    const dims = changes.filter((change) => change.type === "dimensions");
-    if (dims.length === 0) return;
+  const handleNodesChange = useCallback((changes: NodeChangeset<Node<JsonFlowNodeData>>) => {
+    setNodes((current) => changes.applyTo(current));
     setMeasuredSizes((prev) => {
-      const next = new Map(prev);
-      let changed = false;
-      for (const change of dims) {
+      let next: Map<string, { width: number; height: number }> | null = null;
+      for (const change of changes) {
         if (change.type !== "dimensions" || !change.dimensions) continue;
-        const old = next.get(change.id);
+        const old = (next ?? prev).get(change.id);
         if (!old || old.width !== change.dimensions.width || old.height !== change.dimensions.height) {
+          next = next ?? new Map(prev);
           next.set(change.id, { width: change.dimensions.width, height: change.dimensions.height });
-          changed = true;
         }
       }
-      return changed ? next : prev;
+      return next ?? prev;
     });
   }, []);
   // 连线样式（曲线 / 直角折线 / 直线）：与 ER 设计、思维导图共用一份偏好

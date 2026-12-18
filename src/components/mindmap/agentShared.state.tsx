@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { AlertTriangle, Ban, Brain, Coins, File, LayoutGrid, MessageCircle, RotateCcw, Search, Sparkles, Terminal, Wrench } from "lucide-react";
@@ -130,11 +131,11 @@ export const VIEW_LABEL_KEYS: Record<string, string> = {
 };
 
 
-export const viewLabel = (t: (k: string, o?: any) => string, v: string) => t(VIEW_LABEL_KEYS[v] ?? v);
+export const viewLabel = (t: TFunction, v: string) => t(VIEW_LABEL_KEYS[v] ?? v);
 
 
 /** 把结构化进度事件转为一行可读文本（i18n） */
-export function progressText(e: AiProgressEntry, t: (k: string, o?: any) => string): string {
+export function progressText(e: AiProgressEntry, t: TFunction): string {
   switch (e.step) {
     case "scan":
       return e.done ? t("mindmap.aiStepScanDone") : t("mindmap.aiStepScan");
@@ -205,7 +206,7 @@ export const AGENT_TOOL_LABELS: Record<string, string> = {
 };
 
 
-export const toolLabel = (t: (k: string, o?: any) => string, tool: string) =>
+export const toolLabel = (t: TFunction, tool: string) =>
   t(AGENT_TOOL_LABELS[tool] ? `mindmap.agentTool_${tool}` : "", { defaultValue: tool });
 
 

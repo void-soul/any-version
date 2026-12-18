@@ -1,10 +1,11 @@
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { Send, Sparkles } from "lucide-react";
 import { type AskField } from "./agentShared.state";
 export function AskForm({ ask, onSubmit, t }: {
   ask: { at: number; question: string; fields: AskField[]; round: number; max: number };
   onSubmit: (answer: Record<string, unknown> | string) => void;
-  t: (k: string, o?: any) => string;
+  t: TFunction;
 }) {
   const [values, setValues] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};

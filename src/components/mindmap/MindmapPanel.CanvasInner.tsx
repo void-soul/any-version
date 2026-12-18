@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Controls, MarkerType, MiniMap, ReactFlow, useReactFlow, type Connection, type Edge, type Node, type NodeChange, type Viewport } from "@xyflow/react";
+import { Controls, MarkerType, MiniMap, ReactFlow, useReactFlow, type Connection, type Edge, type Node, type NodeChangeset, type Viewport } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { CONNECTION_LINE_BY_STYLE, useEdgeStyle } from "../../utils/graphEdgeStyle";
 import EdgeStyleSelect from "../shared/EdgeStyleSelect";
@@ -488,7 +488,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
   // adoptUserNodes 只认 userNode.measured，节点对象没有 measured 时 RF 会判定
   // 未测量并重新测量，导致拖动中节点尺寸逐帧塌陷/恢复 → 闪烁（JSON 画布用
   // applyNodeChanges 写回 measured 所以不闪）。
-  const onNodesChange = useCallback((changes: NodeChange[]) => {
+  const onNodesChange = useCallback((changes: NodeChangeset<Node<FlowNodeData | StickerNodeData>>) => {
     setPosOverrides(prev => {
       let next: Record<string, PosOverride> | null = null;
       for (const ch of changes) {

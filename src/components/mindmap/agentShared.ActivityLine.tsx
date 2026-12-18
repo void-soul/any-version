@@ -1,8 +1,9 @@
+import type { TFunction } from "i18next";
 import { File, Terminal } from "lucide-react";
 import { ThinkingBlock } from "../shared/ThinkingBlock";
 import { STEP_ICONS, fmtClock, openSourceFile, progressText, type AiProgressEntry } from "./agentShared.state";
 /** 单条工具调用/进度行：图标 + 文案 + 可选文件 chips（可点击打开） */
-export function ActivityLine({ e, projectRoot, t }: { e: AiProgressEntry; projectRoot?: string | null; t: (k: string, o?: any) => string }) {
+export function ActivityLine({ e, projectRoot, t }: { e: AiProgressEntry; projectRoot?: string | null; t: TFunction }) {
   const files = e.step === "read" || e.step === "explore" ? e.files ?? [] : [];
   return (
     <div className="flex items-start gap-1.5">

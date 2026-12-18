@@ -5,6 +5,7 @@ import { reportInvokeError } from "../../../utils/invokeOrReport";
 import { useEffect, useRef, useState } from "react";
 import { alertError } from "../../shared/ThemedAlert";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import MonacoEditor from "../../shared/MonacoEditor";
 import { RefreshCw, MoreVertical, Plus, ClipboardPaste, ArrowUp, ArrowDown } from "lucide-react";
 import { mihomoApi } from "../mihomoApi";
@@ -13,7 +14,7 @@ import { cardCls, Modal, btnSec, btnPrimary, inputCls, labelCls, tagCls, Toggle 
 const DEFAULT_YAML = "# https://clashparty.org/docs/guide/override/yaml\n";
 const DEFAULT_JS = "// https://clashparty.org/docs/guide/override/javascript\nfunction main(config) {\n  return config\n}";
 
-function fromNow(ts: number | undefined, t: (k: string, o?: any) => string): string {
+function fromNow(ts: number | undefined, t: TFunction): string {
   if (!ts) return "";
   const s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
   if (s < 60) return t("overrides.secsAgo", { n: s });

@@ -61,7 +61,7 @@ const OVERSCAN = 8;
 // 缩略图 data-url 缓存（虚拟滚动频繁进出视口时避免重复请求）
 const imageCache = new ClipboardImageCache();
 
-function fmtTime(ts: number, t: (key: string, opts?: Record<string, unknown>) => string): string {
+function fmtTime(ts: number, t: import("i18next").TFunction): string {
   const d = new Date(ts * 1000);
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");

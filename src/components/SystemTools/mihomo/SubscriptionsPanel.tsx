@@ -37,7 +37,7 @@ type ProfileItem = {
   [k: string]: any;
 };
 
-const fmtTime = (sec: number | null | undefined, t: (k: string, o?: any) => string) => {
+const fmtTime = (sec: number | null | undefined, t: import("i18next").TFunction) => {
   if (!sec) return t("subs.neverUpdated");
   const d = new Date(sec * 1000);
   const diff = Date.now() / 1000 - sec;
@@ -47,7 +47,7 @@ const fmtTime = (sec: number | null | undefined, t: (k: string, o?: any) => stri
   return d.toLocaleString("zh-CN", { hour12: false });
 };
 
-const fmtExpire = (sec: number | undefined, t: (k: string, o?: any) => string) => {
+const fmtExpire = (sec: number | undefined, t: import("i18next").TFunction) => {
   if (!sec) return t("subs.longValid");
   return new Date(sec * 1000).toLocaleDateString("zh-CN");
 };

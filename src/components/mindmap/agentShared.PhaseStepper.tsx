@@ -1,8 +1,9 @@
+import type { TFunction } from "i18next";
 import { useMemo } from "react";
 import { AlertTriangle, Ban, Check, Loader2 } from "lucide-react";
 import { PHASE_KEYS_PROJECT, PHASE_KEYS_TEXT, PHASE_STEPS_PROJECT, PHASE_STEPS_TEXT, type AgentWorkbenchMode, type AiProgressEntry } from "./agentShared.state";
 /** 阶段步进器：按事件流推导各阶段状态（待办/进行/完成/失败） */
-export function PhaseStepper({ mode, entries, loading, t }: { mode: AgentWorkbenchMode; entries: readonly AiProgressEntry[]; loading: boolean; t: (k: string, o?: any) => string }) {
+export function PhaseStepper({ mode, entries, loading, t }: { mode: AgentWorkbenchMode; entries: readonly AiProgressEntry[]; loading: boolean; t: TFunction }) {
   // 对话模式没有「阶段计划」：工具循环的事件走时间线即可
   if (mode === "chat") return null;
   const phaseMap = mode === "project" ? PHASE_STEPS_PROJECT : PHASE_STEPS_TEXT;

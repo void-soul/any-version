@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import type { Dispatch, SetStateAction } from "react";
 import type { BuddyAccount } from "./BuddyPanel.model";
 import { buddyCheckinMessageKey, checkinCredit, type BuddyCheckinResponse, type BuddyCheckinTarget } from "./checkinRefresh";
 
-type ManualCheckinTranslate = (key: string, options?: { credit?: number }) => string;
+type ManualCheckinTranslate = TFunction;
 
 /** 只算提示文案，不涉及 React 状态，便于单测所有响应分支。 */
 export function notifyBuddyCheckin(

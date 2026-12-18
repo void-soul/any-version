@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { describe, expect, it, vi } from "vitest";
 import type { BuddyAccount } from "../BuddyPanel.model";
 import {
@@ -19,8 +20,8 @@ const account = (id: string, platform: string, email = id): BuddyAccount => ({
   lastUsed: 2,
 });
 
-const translate = (key: string, options?: { credit?: number }) =>
-  options?.credit === undefined ? key : `${key}:${options.credit}`;
+const translate = ((key: string, options?: { credit?: number }) =>
+  options?.credit === undefined ? key : `${key}:${options.credit}`) as unknown as TFunction;
 
 describe("check-in response feedback", () => {
   it("normalizes CN platform aliases before matching accounts", () => {

@@ -37,7 +37,8 @@ export async function findPortOwner(port: number | string): Promise<PortOwnerInf
   }
 }
 
-type Translate = (key: string, options?: Record<string, unknown>) => string;
+import type { TFunction } from "i18next";
+type Translate = TFunction;
 
 /**
  * 启动类操作失败后调用：若该端口确实被别的进程占着，弹一条可操作 toast。
