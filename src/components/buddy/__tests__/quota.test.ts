@@ -4,6 +4,7 @@ import {
   CREDIT_HUE_SAFE,
   blockLayout,
   formatQuotaPlain,
+  isCreditPackage,
   mergeCreditSegments,
   nearestExpiringSegment,
   parseCreditTimestamp,
@@ -37,6 +38,29 @@ const segment = (over: Partial<CreditSegment> = {}): CreditSegment => ({
   source: "体验包",
   packageCode: "",
   ...over,
+});
+
+describe("isCreditPackage", () => {
+  it("keeps credit packages and skips resource point packages", () => {
+    expect(isCreditPackage({ CapacityUnit: "credits" })).toBe(true);
+    expect(isCreditPackage({ CapacityUnit: "point", OriginUnit: "point" })).toBe(false);
+    // CapacityUnit 优先于 OriginUnit：容量单位是 point 就不算积分，不回退看 OriginUnit
+    expect(isCreditPackage({ CapacityUnit: "point", OriginUnit: "credits" })).toBe(false);
+  });
+
+  it("accepts singular credit and is case/whitespace insensitive", () => {
+    expect(isCreditPackage({ CapacityUnit: "credit" })).toBe(true);
+    expect(isCreditPackage({ CapacityUnit: " Credits " })).toBe(true);
+    expect(isCreditPackage({ CapacityUnit: "POINT" })).toBe(false);
+  });
+
+  it("falls back to OriginUnit and treats missing units as credits for old responses", () => {
+    expect(isCreditPackage({ CapacityUnit: "", OriginUnit: "credits" })).toBe(true);
+    expect(isCreditPackage({ CapacityUnit: "  ", OriginUnit: "credit" })).toBe(true);
+    expect(isCreditPackage({ OriginUnit: "point" })).toBe(false);
+    expect(isCreditPackage({})).toBe(true);
+    expect(isCreditPackage({ CapacityUnit: 123, OriginUnit: null })).toBe(true);
+  });
 });
 
 describe("segmentsFromQuotaItems", () => {

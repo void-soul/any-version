@@ -1,5 +1,5 @@
 import { btnSecondary, btnPrimary, btnDanger } from "../shared/Button";
-import { LABEL_FIELDS, REMAINING_FIELDS, TOTAL_FIELDS, USED_FIELDS, mergeCreditSegments, pickNumber, pickText, segmentsFromQuotaItems, summarizeCreditSegments } from "./quota";
+import { LABEL_FIELDS, REMAINING_FIELDS, TOTAL_FIELDS, USED_FIELDS, isCreditPackage, mergeCreditSegments, pickNumber, pickText, segmentsFromQuotaItems, summarizeCreditSegments } from "./quota";
 import { formatCountdown } from "./timeLabel";
 export interface BuddyAccount {
   id: string;
@@ -538,7 +538,7 @@ export function parseQuotaItems(quotaRaw: unknown): QuotaItem[] {
     | Record<string, unknown>
     | null)?.Accounts;
   if (!Array.isArray(arr)) return [];
-  return arr
+  return arr.filter((a) => isCreditPackage(a as Record<string, unknown>))
     .map((a) => {
       const r = a as Record<string, unknown>;
       return {
@@ -581,9 +581,9 @@ export function getPlanBadge(account: BuddyAccount): string {
   const resp = (data as Record<string, unknown> | null)?.Response as Record<string, unknown> | null;
   const inner = (resp as Record<string, unknown> | null)?.Data as Record<string, unknown> | null;
   const accounts = inner?.Accounts;
-  if (Array.isArray(accounts) && accounts.length > 0) {
-    const first = accounts[0] as Record<string, unknown>;
-    const code = String(first.PackageCode ?? "");
+  const credit = Array.isArray(accounts) ? accounts.filter((a) => isCreditPackage(a as Record<string, unknown>)) : [];
+  if (credit.length > 0) {
+    const code = String((credit[0] as Record<string, unknown>).PackageCode ?? "");
     if (code.includes("enterprise")) return "ENTERPRISE";
     if (code.includes("003") || code.includes("002") || code.includes("005")) return "PRO";
     if (code.includes("039") || code.includes("040")) return "TRIAL";

@@ -115,6 +115,21 @@ export function pickText(
   return "";
 }
 
+/**
+ * 套餐是否为「对话积分」：对齐参考 D 0078/0079 的 `isCreditPackage`（issue #534/#534 补充）。
+ *
+ * - 先看 `CapacityUnit`，为空回退 `OriginUnit`，两者都缺失/为空按 credits 兼容旧响应；
+ * - 只有 `credits` 或单数 `credit`（国际版 Bonus Pack）计入，`point` 等资源点包不计入；
+ * - 大小写不敏感，首尾空白忽略。
+ */
+export function isCreditPackage(source: Record<string, unknown>): boolean {
+  const unit =
+    pickText(source, ["CapacityUnit"]) || pickText(source, ["OriginUnit"]);
+  if (!unit) return true;
+  const lower = unit.toLowerCase();
+  return lower === "credits" || lower === "credit";
+}
+
 /** 按别名表取第一个可用时间戳（秒/毫秒/字符串归一为毫秒）。 */
 export function pickTimestamp(
   source: Record<string, unknown> | null | undefined,
