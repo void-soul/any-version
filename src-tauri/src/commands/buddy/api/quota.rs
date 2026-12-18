@@ -24,7 +24,7 @@ pub async fn fetch_dosage_notify(
         .header("Content-Type", "application/json");
 
     if let Some(u) = uid {
-        req = req.header("X-User-Id", u);
+        req = super::super::device_headers::attach(req.header("X-User-Id", u), u);
     }
     if let Some(eid) = enterprise_id {
         req = req.header("X-Enterprise-Id", eid);
@@ -67,7 +67,7 @@ pub async fn fetch_payment_type(
         .header("Content-Type", "application/json");
 
     if let Some(u) = uid {
-        req = req.header("X-User-Id", u);
+        req = super::super::device_headers::attach(req.header("X-User-Id", u), u);
     }
     if let Some(eid) = enterprise_id {
         req = req.header("X-Enterprise-Id", eid);
@@ -113,7 +113,7 @@ pub(super) async fn post_user_resource(
         .header("Content-Type", "application/json");
 
     if let Some(u) = uid {
-        req = req.header("X-User-Id", u);
+        req = super::super::device_headers::attach(req.header("X-User-Id", u), u);
     }
     if let Some(eid) = enterprise_id {
         req = req.header("X-Enterprise-Id", eid);
@@ -205,7 +205,7 @@ pub async fn fetch_enterprise_user_usage(
         .header("X-Enterprise-Id", enterprise_id)
         .header("X-Tenant-Id", enterprise_id);
     if let Some(uid) = uid {
-        req = req.header("X-User-Id", uid);
+        req = super::super::device_headers::attach(req.header("X-User-Id", uid), uid);
     }
     if let Some(domain) = domain {
         req = req.header("X-Domain", domain);

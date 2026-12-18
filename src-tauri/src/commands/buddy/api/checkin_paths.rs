@@ -47,7 +47,7 @@ pub async fn perform_checkin(
             .json(&json!({}));
 
         if let Some(u) = uid {
-            req = req.header("X-User-Id", u);
+            req = super::super::device_headers::attach(req.header("X-User-Id", u), u);
         }
         if let Some(eid) = enterprise_id {
             req = req.header("X-Enterprise-Id", eid);

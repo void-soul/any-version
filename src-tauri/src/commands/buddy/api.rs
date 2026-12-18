@@ -308,6 +308,7 @@ pub async fn refresh_token(
     access_token: &str,
     refresh_token: &str,
     domain: Option<&str>,
+    uid: Option<&str>,
 ) -> Result<Value, String> {
     let client = build_client()?;
     let url = format!(
@@ -321,8 +322,15 @@ pub async fn refresh_token(
         .header("User-Agent", chat_user_agent(domain.unwrap_or("")))
         .header("Authorization", format!("Bearer {}", access_token))
         .header("X-Refresh-Token", refresh_token)
-        .header("X-Auth-Refresh-Source", "ide-main");
+        .header("X-Auth-Refresh-Source", "ide-main")
+        .header(
+            "X-IDE-Version",
+            super::twoapi::outbound_ua::client_version(),
+        );
 
+    if let Some(u) = uid {
+        req = super::device_headers::attach(req, u);
+    }
     if let Some(d) = domain {
         req = req.header("X-Domain", d);
     }

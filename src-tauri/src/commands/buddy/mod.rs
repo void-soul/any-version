@@ -19,6 +19,7 @@ mod codebuddy_cli;
 mod codebuddy_cn;
 mod crypto;
 mod daily_history;
+mod device_headers;
 mod expiry;
 pub(crate) mod growth;
 pub(crate) mod growth_streak_claim;

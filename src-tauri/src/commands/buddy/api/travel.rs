@@ -163,7 +163,7 @@ pub(super) async fn travel_request_once(
     .header("Authorization", format!("Bearer {}", access_token))
     .header("Content-Type", "application/json");
     if let Some(u) = uid {
-        req = req.header("X-User-Id", u);
+        req = super::super::device_headers::attach(req.header("X-User-Id", u), u);
     }
     if let Some(eid) = enterprise_id {
         req = req.header("X-Enterprise-Id", eid);
@@ -273,7 +273,7 @@ async fn travel_request_once_raw(
     .header("Authorization", format!("Bearer {}", access_token))
     .header("Content-Type", "application/json");
     if let Some(u) = uid {
-        req = req.header("X-User-Id", u);
+        req = super::super::device_headers::attach(req.header("X-User-Id", u), u);
     }
     if let Some(eid) = enterprise_id {
         req = req.header("X-Enterprise-Id", eid);

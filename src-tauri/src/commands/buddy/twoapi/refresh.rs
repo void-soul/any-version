@@ -66,17 +66,21 @@ pub(super) async fn fetch(account: Account) -> Result<Tokens, Failure> {
         return Err(Failure {message:"缺少刷新凭据".into(), terminal:true, wait:None});
     }
     let url = format!("{}/v2/plugin/auth/token/refresh", super::upstream::BACKEND_BASE);
-    // 出站 UA 对齐（D21）：参考 0063 写明「全部出站请求生效：chat/refresh/checkin/...」，
-    // reqwest 不配 UA 时默认不发该头 —— 刷新路径此前就是这种形态。
-    let response = reqwest::Client::new().post(url)
-        .bearer_auth(&account.access_token)
-        .header("User-Agent", super::outbound_ua::desktop_ua_for(&account.domain))
-        .header("X-User-Id", &account.uid).header("X-Enterprise-Id", &account.enterprise_id)
-        .header("X-Tenant-Id", &account.enterprise_id).header("X-Domain", &account.domain)
-        .header("X-Refresh-Token", &account.refresh_token).header("X-Auth-Refresh-Source", "plugin")
-        .header("Content-Type", "application/json").timeout(Duration::from_secs(20))
+    let response = refresh_request(&url, &account)
         .send().await.map_err(|_| Failure::temporary("刷新token网络失败"))?;
     decode(response).await
+}
+
+/// 刷新请求头：复用 `workbuddy_headers`（UA / X-IDE-Version / 身份头 / D26 设备头），
+/// 再补刷新专用头（此前刷新路径只带 UA，缺 X-IDE-Version 与设备头）。
+fn refresh_request(url: &str, account: &Account) -> reqwest::RequestBuilder {
+    let mut req = reqwest::Client::new().post(url);
+    for header in super::headers::workbuddy_headers(account) {
+        req = req.header(header.key.as_str(), header.value.as_str());
+    }
+    req.header("X-Refresh-Token", account.refresh_token.as_str())
+        .header("X-Auth-Refresh-Source", "plugin")
+        .header("Content-Type", "application/json").timeout(Duration::from_secs(20))
 }
 
 async fn decode(response: reqwest::Response) -> Result<Tokens, Failure> {
@@ -126,6 +130,20 @@ mod tests {
         policy.failed(&Failure {message:"expired".into(), terminal:true, wait:None}, now);
         assert!(policy.check("old", now + Duration::from_secs(86400)).is_err());
         policy.check("new", now).unwrap();
+    }
+    #[test]
+    fn refresh_request_carries_outbound_headers_including_device_fingerprint() {
+        let account = Account {
+            uid: "uid-1".into(), nickname: "n".into(), email: "e".into(), enterprise_id: "ent-1".into(),
+            domain: "www.codebuddy.cn".into(), access_token: "tok".into(), refresh_token: "ref".into(), expires_at_ms: 0,
+        };
+        let request = refresh_request("https://example.test/refresh", &account).build().unwrap();
+        let header = |name: &str| request.headers().get(name).and_then(|value| value.to_str().ok()).map(str::to_string);
+        assert_eq!(header("Authorization").as_deref(), Some("Bearer tok"));
+        assert!(header("X-IDE-Version").is_some());
+        assert_eq!(header("X-Machine-ID").as_deref(), Some("e1e2b867005970257bc5651cce85af96e5ee"));
+        assert_eq!(header("X-Session-ID").as_deref(), Some("4a4cd596e45a81b8a377c00532773913b19a"));
+        assert_eq!(header("X-Refresh-Token").as_deref(), Some("ref"));
     }
     #[test]
     fn retry_after_accepts_seconds_and_http_dates_with_bounds() {

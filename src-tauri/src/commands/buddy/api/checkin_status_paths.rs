@@ -68,7 +68,7 @@ async fn fetch_status_from(
         .json(&json!({}));
 
     if let Some(u) = uid {
-        req = req.header("X-User-Id", u);
+        req = super::super::device_headers::attach(req.header("X-User-Id", u), u);
     }
     if let Some(eid) = enterprise_id {
         req = req.header("X-Enterprise-Id", eid);
@@ -115,9 +115,7 @@ pub async fn fetch_checkin_status(
             Err(error) => {
                 if is_last {
                     return Err(match first_error {
-                        Some(activity_err) => {
-                            combine_checkin_status_errors(&activity_err, &error)
-                        }
+                        Some(activity_err) => combine_checkin_status_errors(&activity_err, &error),
                         None => error,
                     });
                 }
@@ -137,7 +135,12 @@ pub async fn fetch_checkin_status(
 mod tests {
     use super::*;
 
-    fn status(active: bool, today_checked_in: bool, streak_days: i64, daily_credit: i64) -> CheckinStatusResponse {
+    fn status(
+        active: bool,
+        today_checked_in: bool,
+        streak_days: i64,
+        daily_credit: i64,
+    ) -> CheckinStatusResponse {
         CheckinStatusResponse {
             today_checked_in,
             active,

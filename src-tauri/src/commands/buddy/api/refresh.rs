@@ -61,21 +61,18 @@ pub(super) fn refresh_due_at(
         None => true,
     }
 }
-
 pub(super) fn token_refresh_due(account: &BuddyAccount, now_ms: i64) -> bool {
     refresh_due_at(account.expires_at, last_refresh_ms(account), now_ms)
 }
 
-pub(super) use super::refresh_concurrency::{
-    refresh_transaction_lock, revoked_marker_can_clear,
-};
+pub(super) use super::refresh_concurrency::{refresh_transaction_lock, revoked_marker_can_clear};
 pub(super) use super::refresh_merge::{payload_to_account, RefreshPayload};
+/// 批量刷新/查询共用的吊销冷却判据（`usage_commands.rs` 也要用，故对外可见）。
+pub use super::refresh_renewal::revoked_cooldown_active;
 pub(super) use super::refresh_renewal::{
     apply_refresh_diagnostics, fetch_quota_side_channels, known_expiry_ms, quota_skip_reason,
     should_skip_quota_requests, token_known_expired,
 };
-/// 批量刷新/查询共用的吊销冷却判据（`usage_commands.rs` 也要用，故对外可见）。
-pub use super::refresh_renewal::revoked_cooldown_active;
 
 /// 用现有账号刷新 token + 用量（参考 `refresh_payload_for_account_inner`）
 /// 刷新只会改这四个字段，抽成小结构让「按节奏刷」和「401 后强制刷一次」共用同一段合并逻辑。
@@ -142,6 +139,7 @@ pub(super) async fn do_refresh(
         &tokens.access,
         refresh_tk,
         tokens.domain.as_deref(),
+        account.uid.as_deref(),
     )
     .await
     {
@@ -369,7 +367,8 @@ pub async fn refresh_payload_for_account(
     // 就把 `auth_revoked` 清成 `normal`，包括网络故障 / 5xx / 租约没拿到这类"没看到"的情况。
     // 一次网络抖动就会抹掉有效的吊销标记，自动签到/旅行随即恢复并继续撞 401。
     // 对齐参考 D #490 的明确要求：「非 401 的临时失败不修改标记」。
-    let observed_success = revoked_marker_can_clear(refreshed_at.is_some(), user_resource.is_some());
+    let observed_success =
+        revoked_marker_can_clear(refreshed_at.is_some(), user_resource.is_some());
     let (status, status_reason) = match (&auth_revoked, account.status.as_deref()) {
         (Some(msg), _) => (
             Some(STATUS_AUTH_REVOKED.to_string()),
