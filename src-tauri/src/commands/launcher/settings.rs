@@ -99,4 +99,17 @@ mod tests {
         assert!(next.selection_translate_hotkey.is_empty());
         assert!(next.mindmap_quick_hotkey.is_empty());
     }
+    #[test]
+    fn screenshot_close_after_flags_default_false_and_patch_independently() {
+        let mut conn = db();
+        let defaults = get_on(&conn).unwrap();
+        assert!(!defaults.screenshot_close_after_copy);
+        assert!(!defaults.screenshot_close_after_save);
+        let next = patch_on(&mut conn, json!({"screenshotCloseAfterCopy": true})).unwrap();
+        assert!(next.screenshot_close_after_copy);
+        assert!(!next.screenshot_close_after_save);
+        let next = patch_on(&mut conn, json!({"screenshotCloseAfterSave": true, "screenshotCloseAfterCopy": false})).unwrap();
+        assert!(!next.screenshot_close_after_copy);
+        assert!(next.screenshot_close_after_save);
+    }
 }

@@ -6,6 +6,7 @@ import {
   Circle,
   Copy,
   Download,
+  FileImage,
   Hash,
   Languages,
   LayoutGrid,
@@ -14,6 +15,7 @@ import {
   Pencil,
   Pin,
   Redo2,
+  Save,
   ScanText,
   ScrollText,
   Square,
@@ -77,7 +79,11 @@ export interface ScreenshotToolbarProps {
   busy: boolean;
   status: string;
   onCopy: () => void;
+  /** 复制文件（把 PNG 写成临时文件后以文件形式入剪贴板）。 */
+  onCopyFile?: () => void;
   onSave: () => void;
+  /** 另存为（弹出保存对话框，保存后把所选目录记为默认保存目录）。 */
+  onSaveAs?: () => void;
   onCancel: () => void;
   recordFormat?: "mp4" | "gif";
   onRecordFormatChange?: (format: "mp4" | "gif") => void;
@@ -112,7 +118,7 @@ export default function ScreenshotToolbar(props: ScreenshotToolbarProps) {
     onTogglePicker, strokeWidth, onStrokeWidthChange,
     canUndo, canRedo, onUndo, onRedo,
     selectedNumber, numberHasArrow, hasNumbers, onStepNumber, onToggleNumberArrow, onRenumber,
-    busy, status, onCopy, onSave, onCancel,
+    busy, status, onCopy, onCopyFile, onSave, onSaveAs, onCancel,
     recordFormat = "mp4", onRecordFormatChange, recordMode = false, recorded = false,
     progress = null, onEnterRecordMode, onExitRecordMode, onStartRecord, onOcr, onTranslate,
     onLongShot, onPin, applyLabel, onApply, style,
@@ -221,14 +227,26 @@ export default function ScreenshotToolbar(props: ScreenshotToolbarProps) {
                 <>
                   <button
                     type="button"
-                    title={withHint(t("screenshot.copy"), "copy")}
-                    aria-label={t("screenshot.copy")}
+                    title={withHint(t("screenshot.copyImage"), "copy")}
+                    aria-label={t("screenshot.copyImage")}
                     disabled={busy}
                     onClick={onCopy}
                     className={`${iconButton} text-sky-300 hover:bg-white/10`}
                   >
                     <Copy className="w-4 h-4" />
                   </button>
+                  {onCopyFile && (
+                    <button
+                      type="button"
+                      title={t("screenshot.copyFile")}
+                      aria-label={t("screenshot.copyFile")}
+                      disabled={busy}
+                      onClick={onCopyFile}
+                      className={`${iconButton} text-sky-300 hover:bg-white/10`}
+                    >
+                      <FileImage className="w-4 h-4" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     title={withHint(t("screenshot.pinEditSave"), "save")}
@@ -285,8 +303,8 @@ export default function ScreenshotToolbar(props: ScreenshotToolbarProps) {
                   </button>
                   <button
                     type="button"
-                    title={withHint(t("screenshot.copy"), "copy")}
-                    aria-label={t("screenshot.copy")}
+                    title={withHint(t("screenshot.copyFile"), "copy")}
+                    aria-label={t("screenshot.copyFile")}
                     disabled={busy}
                     onClick={onCopy}
                     className={`${iconButton} ml-1 bg-sky-500 text-white hover:bg-sky-400`}
@@ -357,6 +375,18 @@ export default function ScreenshotToolbar(props: ScreenshotToolbarProps) {
                   >
                     <Download className="w-4 h-4" />
                   </button>
+                  {onSaveAs && (
+                    <button
+                      type="button"
+                      title={t("screenshot.saveAs")}
+                      aria-label={t("screenshot.saveAs")}
+                      disabled={busy}
+                      onClick={onSaveAs}
+                      className={`${iconButton} text-sky-300 hover:bg-white/10`}
+                    >
+                      <Save className="w-4 h-4" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     title={t("screenshot.cancel")}
@@ -369,14 +399,26 @@ export default function ScreenshotToolbar(props: ScreenshotToolbarProps) {
                   </button>
                   <button
                     type="button"
-                    title={withHint(t("screenshot.copy"), "copy")}
-                    aria-label={t("screenshot.copy")}
+                    title={withHint(t("screenshot.copyImage"), "copy")}
+                    aria-label={t("screenshot.copyImage")}
                     disabled={busy}
                     onClick={onCopy}
                     className={`${iconButton} ml-1 bg-sky-500 text-white hover:bg-sky-400`}
                   >
                     <Copy className="w-4 h-4" />
                   </button>
+                  {onCopyFile && (
+                    <button
+                      type="button"
+                      title={t("screenshot.copyFile")}
+                      aria-label={t("screenshot.copyFile")}
+                      disabled={busy}
+                      onClick={onCopyFile}
+                      className={`${iconButton} bg-sky-500/20 text-sky-200 hover:bg-sky-500/30`}
+                    >
+                      <FileImage className="w-4 h-4" />
+                    </button>
+                  )}
                 </>
               )}
             </div>

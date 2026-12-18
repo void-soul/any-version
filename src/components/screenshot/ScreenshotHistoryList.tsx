@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Copy, ExternalLink, Image as ImageIcon, Pin, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, FileImage, Image as ImageIcon, Pin, Trash2 } from "lucide-react";
 import type { ScreenshotHistoryEntry } from "./api";
 import { formatHistoryBytes, formatHistoryTime, historySourceKey } from "./historyFormat";
 import { loadHistoryImageUrl } from "./historyImageCache";
@@ -12,6 +12,7 @@ interface ScreenshotHistoryListProps {
   busyId: string | null;
   onPreview: (entry: ScreenshotHistoryEntry) => void;
   onCopy: (entry: ScreenshotHistoryEntry) => void;
+  onCopyFile: (entry: ScreenshotHistoryEntry) => void;
   onPin: (entry: ScreenshotHistoryEntry) => void;
   onReveal: (entry: ScreenshotHistoryEntry) => void;
   onDelete: (entry: ScreenshotHistoryEntry) => void;
@@ -80,12 +81,13 @@ function RowAction({
   );
 }
 
-/** 截图历史列表：分页渲染缩略图，提供复制 / 贴图 / 定位 / 删除。 */
+/** 截图历史列表：分页渲染缩略图，提供复制图像 / 复制文件 / 贴图 / 定位 / 删除。 */
 export default function ScreenshotHistoryList({
   entries,
   busyId,
   onPreview,
   onCopy,
+  onCopyFile,
   onPin,
   onReveal,
   onDelete,
@@ -136,6 +138,13 @@ export default function ScreenshotHistoryList({
               onClick={() => onCopy(entry)}
             >
               <Copy className="w-4 h-4" />
+            </RowAction>
+            <RowAction
+              title={t("screenshot.copyFile")}
+              disabled={busyId === entry.id}
+              onClick={() => onCopyFile(entry)}
+            >
+              <FileImage className="w-4 h-4" />
             </RowAction>
             <RowAction
               title={t("screenshot.pin")}

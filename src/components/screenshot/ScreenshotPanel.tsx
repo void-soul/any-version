@@ -86,6 +86,20 @@ export default function ScreenshotPanel() {
     }
   };
 
+  const handleCopyFile = async (entry: ScreenshotHistoryEntry) => {
+    if (busyId) return;
+    setBusyId(entry.id);
+    try {
+      await copyHistoryToClipboard(entry.id, "file");
+      toast(t("screenshot.copiedFile"), "ok");
+    } catch (err) {
+      console.error("[screenshot] 复制历史截图文件失败", err);
+      toast(String(err), "err");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handlePin = async (entry: ScreenshotHistoryEntry) => {
     if (busyId) return;
     setBusyId(entry.id);
@@ -234,6 +248,7 @@ export default function ScreenshotPanel() {
               busyId={busyId}
               onPreview={setPreview}
               onCopy={(entry) => void handleCopy(entry)}
+              onCopyFile={(entry) => void handleCopyFile(entry)}
               onPin={(entry) => void handlePin(entry)}
               onReveal={(entry) => void handleReveal(entry)}
               onDelete={handleDelete}
@@ -247,6 +262,7 @@ export default function ScreenshotPanel() {
         busy={busyId !== null}
         onClose={() => setPreview(null)}
         onCopy={(entry) => void handleCopy(entry)}
+        onCopyFile={(entry) => void handleCopyFile(entry)}
         onPin={(entry) => void handlePin(entry)}
         onReveal={(entry) => void handleReveal(entry)}
         onDelete={handleDelete}

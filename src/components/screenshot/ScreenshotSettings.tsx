@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FolderOpen } from "lucide-react";
 import { HotkeyRecorder } from "../shared/HotkeyRecorder";
+import { SettingsRow, SettingsSwitch } from "../shared/ModuleSettings";
 import { toast } from "../shared/Toast";
 import { loadAppSettings, patchAppSettings } from "../../services/appSettings";
 import type { AppSettings, AppSettingsPatch } from "../../contracts/appSettings";
-import { getOcrStatus, type ScreenshotOcrStatus } from "./api";
+import { getDataDir, getOcrStatus, type ScreenshotOcrStatus } from "./api";
+import { defaultScreenshotDir } from "./savePath";
 import ScreenshotShortcutSettings from "./ScreenshotShortcutSettings";
 import type { ShortcutOverrides } from "./screenshotShortcuts";
 
@@ -20,11 +22,14 @@ function normalizeEngine(value: string | undefined): OcrEngine {
   return value === "system" ? "system" : "offline";
 }
 
-/** 截图模块内的设置：全局快捷键、保存目录、OCR 引擎与模块内快捷键（写入应用设置，即时生效）。 */
+/** 截图模块内的设置：全局快捷键、保存目录、复制/保存后关闭、OCR 引擎与模块内快捷键（写入应用设置，即时生效）。 */
 export default function ScreenshotSettings({ onHotkeyChange }: ScreenshotSettingsProps) {
   const { t } = useTranslation();
   const [hotkey, setHotkey] = useState("");
   const [saveDir, setSaveDir] = useState("");
+  const [dataDir, setDataDir] = useState("");
+  const [closeAfterCopy, setCloseAfterCopy] = useState(false);
+  const [closeAfterSave, setCloseAfterSave] = useState(false);
   const [ocrEngine, setOcrEngine] = useState<OcrEngine>("offline");
   const [ocrStatus, setOcrStatus] = useState<ScreenshotOcrStatus | null>(null);
   const [shortcuts, setShortcuts] = useState<ShortcutOverrides>({});
@@ -42,6 +47,8 @@ export default function ScreenshotSettings({ onHotkeyChange }: ScreenshotSetting
     setHotkey(nextHotkey);
     setSaveDir(nextDir);
     storedDirRef.current = nextDir;
+    setCloseAfterCopy(settings.screenshotCloseAfterCopy === true);
+    setCloseAfterSave(settings.screenshotCloseAfterSave === true);
     setOcrEngine(normalizeEngine(settings.screenshotOcrEngine));
     setShortcuts(settings.screenshotShortcuts ?? {});
     hotkeyCallbackRef.current?.(nextHotkey);
@@ -60,6 +67,13 @@ export default function ScreenshotSettings({ onHotkeyChange }: ScreenshotSetting
           console.error("[screenshot] 读取截图设置失败", err);
           toast(String(err), "err");
         }
+      });
+    getDataDir()
+      .then((dir) => {
+        if (mountedRef.current) setDataDir(dir);
+      })
+      .catch((err) => {
+        console.warn("[screenshot] 读取数据目录失败", err);
       });
     getOcrStatus()
       .then((status) => {
@@ -105,6 +119,20 @@ export default function ScreenshotSettings({ onHotkeyChange }: ScreenshotSetting
     }
   };
 
+  const defaultDir = dataDir ? defaultScreenshotDir(dataDir) : "";
+  const effectiveDir = saveDir.trim() || defaultDir;
+
+  const openSaveDir = async () => {
+    if (!effectiveDir) return;
+    try {
+      const { openPath } = await import("@tauri-apps/plugin-opener");
+      await openPath(effectiveDir);
+    } catch (err) {
+      console.error("[screenshot] 打开保存目录失败", err);
+      toast(String(err), "err");
+    }
+  };
+
   const engineOption = (option: OcrEngine, label: string) => (
     <button
       type="button"
@@ -144,7 +172,7 @@ export default function ScreenshotSettings({ onHotkeyChange }: ScreenshotSetting
               type="text"
               value={saveDir}
               disabled={!loaded || busy}
-              placeholder={t("screenshot.saveDirPlaceholder")}
+              placeholder={defaultDir || t("screenshot.saveDirPlaceholder")}
               onChange={(event) => setSaveDir(event.target.value)}
               onBlur={() => {
                 if (!loaded || busy) return;
@@ -164,7 +192,47 @@ export default function ScreenshotSettings({ onHotkeyChange }: ScreenshotSetting
               <FolderOpen className="w-4 h-4" />
             </button>
           </div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-tiny text-slate-500">
+            <span className="min-w-0 flex-1 truncate font-mono" title={effectiveDir}>
+              {t("screenshot.saveDirCurrent", {
+                path: effectiveDir || t("screenshot.saveDirPlaceholder"),
+              })}
+            </span>
+            <button
+              type="button"
+              disabled={!loaded || busy || !saveDir.trim()}
+              onClick={() => void save({ screenshotSaveDir: "" })}
+              className="ui-btn px-2 h-7 text-tiny"
+            >
+              {t("screenshot.saveDirReset")}
+            </button>
+            <button
+              type="button"
+              disabled={!loaded || busy || !effectiveDir}
+              onClick={() => void openSaveDir()}
+              className="ui-btn px-2 h-7 text-tiny"
+            >
+              {t("screenshot.saveDirOpen")}
+            </button>
+          </div>
         </div>
+      </div>
+
+      <div className="space-y-2 border-t border-white/10 pt-3">
+        <SettingsRow label={t("screenshot.closeAfterCopy")} hint={t("screenshot.closeAfterCopyHint")}>
+          <SettingsSwitch
+            checked={closeAfterCopy}
+            disabled={!loaded || busy}
+            onChange={(next) => void save({ screenshotCloseAfterCopy: next })}
+          />
+        </SettingsRow>
+        <SettingsRow label={t("screenshot.closeAfterSave")} hint={t("screenshot.closeAfterSaveHint")}>
+          <SettingsSwitch
+            checked={closeAfterSave}
+            disabled={!loaded || busy}
+            onChange={(next) => void save({ screenshotCloseAfterSave: next })}
+          />
+        </SettingsRow>
       </div>
 
       <div className="space-y-2 border-t border-white/10 pt-3">

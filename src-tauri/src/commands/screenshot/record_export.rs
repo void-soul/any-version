@@ -3,7 +3,7 @@
 //! 录制结束时原始 RGBA 帧与输出参数暂存在这里；标注页复制 / 保存时传入透明标注 PNG
 //! 与马赛克矩形，这里逐帧合成后重新编码（MP4 / GIF）：保存覆盖原录像文件，
 //! 复制则把新文件以 `CF_HDROP` 写入剪贴板（可直接粘贴到聊天窗口或资源管理器）。
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
@@ -14,9 +14,6 @@ use super::record_codec::{
     blend_overlay, encode_media, pixelate_rgba, temp_annotated_path, unique_media_path,
 };
 use super::{image_io, pin_commands};
-
-/// Windows 剪贴板文件名格式 ID（CF_HDROP）。
-const CF_HDROP: u32 = 15;
 
 static SESSION: Mutex<Option<StoredRecording>> = Mutex::new(None);
 static EXPORTING: AtomicBool = AtomicBool::new(false);
@@ -194,37 +191,6 @@ enum ExportMode {
     Clipboard,
 }
 
-fn hdrop_bytes(path: &Path) -> Vec<u8> {
-    let mut bytes = vec![0u8; 20];
-    bytes[0..4].copy_from_slice(&20u32.to_le_bytes());
-    bytes[16..20].copy_from_slice(&1i32.to_le_bytes());
-    #[cfg(windows)]
-    let wide: Vec<u16> = {
-        use std::os::windows::ffi::OsStrExt;
-        path.as_os_str()
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .chain(std::iter::once(0))
-            .collect()
-    };
-    #[cfg(not(windows))]
-    let wide: Vec<u16> = path
-        .to_string_lossy()
-        .encode_utf16()
-        .chain(std::iter::once(0))
-        .chain(std::iter::once(0))
-        .collect();
-    for unit in wide {
-        bytes.extend_from_slice(&unit.to_le_bytes());
-    }
-    bytes
-}
-
-fn write_file_to_clipboard(path: &Path) -> Result<(), String> {
-    let bytes = hdrop_bytes(path);
-    crate::commands::clipboard::paste::write_multi(&[(CF_HDROP, bytes)])
-}
-
 fn export(
     overlay_png: &[u8],
     request: &VideoExportRequest,
@@ -323,7 +289,7 @@ fn export(
         }
         ExportMode::Clipboard => {
             let absolute = std::path::absolute(&target).unwrap_or_else(|_| target.clone());
-            write_file_to_clipboard(&absolute)?;
+            image_io::write_file_to_clipboard(&absolute)?;
             let copied = absolute.to_string_lossy().to_string();
             crate::exit_log::exit_log(&format!(
                 "[截图] 录制导出成功 动作=copy format={} frames={frame_count} 输出={copied} 耗时={}ms",
@@ -349,25 +315,4 @@ pub(super) fn export_to_clipboard(
     request: &VideoExportRequest,
 ) -> Result<String, String> {
     export(overlay_png, request, ExportMode::Clipboard)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn hdrop_bytes_contains_double_null_terminated_wide_path() {
-        let path = Path::new("C:\\tmp\\Recording.mp4");
-        let bytes = hdrop_bytes(path);
-        assert_eq!(&bytes[0..4], &20u32.to_le_bytes());
-        assert_eq!(&bytes[16..20], &1i32.to_le_bytes());
-        let units: Vec<u16> = bytes[20..]
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-            .collect();
-        assert_eq!(units.last(), Some(&0));
-        assert_eq!(units[units.len() - 2], 0);
-        let text: Vec<u16> = path.to_string_lossy().encode_utf16().collect();
-        assert_eq!(&units[..text.len()], text.as_slice());
-    }
 }

@@ -216,6 +216,12 @@ pub struct LauncherSetting {
     /// 截图模块内快捷键覆盖：动作 id -> 热键字符串（缺省 = 使用内置默认键位）。
     #[serde(default)]
     pub screenshot_shortcuts: HashMap<String, String>,
+    /// 截图复制（图像或文件）成功后自动关闭浮层；默认 false（保留浮层继续标注）。
+    #[serde(default)]
+    pub screenshot_close_after_copy: bool,
+    /// 截图保存（含另存为）成功后自动关闭浮层；默认 false。
+    #[serde(default)]
+    pub screenshot_close_after_save: bool,
     // ---- 视图设置（全局，应用到所有分类）----
     /// 项目图标大小（px），默认 32
     #[serde(default = "default_item_icon_size")]
@@ -323,6 +329,8 @@ impl Default for LauncherSetting {
             screenshot_save_dir: String::new(),
             screenshot_ocr_engine: String::new(),
             screenshot_shortcuts: HashMap::new(),
+            screenshot_close_after_copy: false,
+            screenshot_close_after_save: false,
             item_icon_size: default_item_icon_size(),
             item_column_number: 0,
             card_density: default_card_density(),

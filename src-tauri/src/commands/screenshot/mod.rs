@@ -268,21 +268,43 @@ pub fn screenshot_frame(monitor: usize) -> Result<tauri::ipc::Response, String> 
     Ok(tauri::ipc::Response::new(png.clone()))
 }
 
-/// 把前端合成的 PNG 写入系统剪贴板；传入 `video` 时导出带标注的录像文件到剪贴板。
+/// 复制模式：`image`（默认，PNG + CF_DIB 写入剪贴板）或 `file`（写入文件副本并以 CF_HDROP 入剪贴板）。
+fn parse_copy_mode(mode: Option<&str>) -> Result<&'static str, String> {
+    match mode.unwrap_or("image").trim() {
+        "image" => Ok("image"),
+        "file" => Ok("file"),
+        other => Err(format!("不支持的复制模式: {other}")),
+    }
+}
+
+/// 把前端合成的 PNG 写入系统剪贴板（`mode` 区分复制图像/复制文件）；
+/// 传入 `video` 时导出带标注的录像文件到剪贴板。
 #[tauri::command]
 pub async fn screenshot_copy(
     png_base64: String,
     video: Option<record_export::VideoExportRequest>,
+    mode: Option<String>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let copy_mode = parse_copy_mode(mode.as_deref())?;
         if let Some(request) = video {
             let overlay = image_io::decode_png_base64(&png_base64)?;
             record_export::export_to_clipboard(&overlay, &request)?;
             return Ok(());
         }
         let bytes = image_io::decode_png_base64(&png_base64)?;
-        image_io::copy_png_to_clipboard(&bytes)?;
-        if let Err(err) = history::record(&data_dir(), &bytes, "copy", None) {
+        let data_dir = data_dir();
+        match copy_mode {
+            "image" => image_io::copy_png_to_clipboard(&bytes)?,
+            _ => {
+                let path = image_io::copy_png_file_to_clipboard(&data_dir, &bytes)?;
+                crate::exit_log::exit_log(&format!(
+                    "[截图] 复制文件到剪贴板 path={}",
+                    path.to_string_lossy()
+                ));
+            }
+        }
+        if let Err(err) = history::record(&data_dir, &bytes, "copy", None) {
             crate::exit_log::exit_log(&format!("[截图] 记录复制历史失败: {err}"));
         }
         Ok(())
@@ -291,11 +313,13 @@ pub async fn screenshot_copy(
     .map_err(|e| format!("复制任务失败: {e}"))?
 }
 
-/// 把前端合成的 PNG 保存到文件，返回最终路径；传入 `video` 时把带标注视频覆盖保存回录像文件。
+/// 把前端合成的 PNG 保存到文件，返回最终路径；`target_path` 用于「另存为」，
+/// 传入 `video` 时把带标注视频覆盖保存回录像文件。
 #[tauri::command]
 pub async fn screenshot_save(
     png_base64: String,
     video: Option<record_export::VideoExportRequest>,
+    target_path: Option<String>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         if let Some(request) = video {
@@ -304,12 +328,20 @@ pub async fn screenshot_save(
         }
         let bytes = image_io::decode_png_base64(&png_base64)?;
         image_io::decode_png_to_rgba(&bytes)?;
-        let configured = crate::commands::launcher::settings::get_settings()
-            .map(|s| s.screenshot_save_dir)
-            .unwrap_or_default();
         let data_dir = data_dir();
-        let dir = image_io::resolve_save_dir(&data_dir, &configured);
-        let path = image_io::save_png_file(&dir, &bytes)?;
+        let target = target_path
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty());
+        let path = match target {
+            Some(target) => image_io::save_png_to_path(&target, &bytes)?,
+            None => {
+                let configured = crate::commands::launcher::settings::get_settings()
+                    .map(|s| s.screenshot_save_dir)
+                    .unwrap_or_default();
+                let dir = image_io::resolve_save_dir(&data_dir, &configured);
+                image_io::save_png_file(&dir, &bytes)?
+            }
+        };
         if let Err(err) = history::record(&data_dir, &bytes, "save", Some(path.clone())) {
             crate::exit_log::exit_log(&format!("[截图] 记录保存历史失败: {err}"));
         }
@@ -409,10 +441,15 @@ pub fn screenshot_history_image(id: String) -> Result<tauri::ipc::Response, Stri
 }
 
 #[tauri::command]
-pub async fn screenshot_history_copy(id: String) -> Result<(), String> {
+pub async fn screenshot_history_copy(id: String, mode: Option<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
-        let bytes = history::read_image(&data_dir(), &id)?;
-        image_io::copy_png_to_clipboard(&bytes)
+        let copy_mode = parse_copy_mode(mode.as_deref())?;
+        let data_dir = data_dir();
+        let bytes = history::read_image(&data_dir, &id)?;
+        match copy_mode {
+            "image" => image_io::copy_png_to_clipboard(&bytes),
+            _ => image_io::copy_png_file_to_clipboard(&data_dir, &bytes).map(|_| ()),
+        }
     })
     .await
     .map_err(|e| format!("复制任务失败: {e}"))?
@@ -433,4 +470,17 @@ pub async fn screenshot_history_delete(id: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn screenshot_history_clear() -> Result<(), String> {
     history::clear(&data_dir())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_copy_mode;
+
+    #[test]
+    fn copy_mode_defaults_to_image_and_rejects_unknown() {
+        assert_eq!(parse_copy_mode(None).unwrap(), "image");
+        assert_eq!(parse_copy_mode(Some(" image ")).unwrap(), "image");
+        assert_eq!(parse_copy_mode(Some("file")).unwrap(), "file");
+        assert!(parse_copy_mode(Some("other")).is_err());
+    }
 }

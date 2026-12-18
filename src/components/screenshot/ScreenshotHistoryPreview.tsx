@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Copy, ExternalLink, Pin, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, FileImage, Pin, Trash2 } from "lucide-react";
 import { SharedButton } from "../shared/Button";
 import { SharedModal } from "../shared/Modal";
 import type { ScreenshotHistoryEntry } from "./api";
@@ -12,17 +12,19 @@ interface ScreenshotHistoryPreviewProps {
   busy: boolean;
   onClose: () => void;
   onCopy: (entry: ScreenshotHistoryEntry) => void;
+  onCopyFile: (entry: ScreenshotHistoryEntry) => void;
   onPin: (entry: ScreenshotHistoryEntry) => void;
   onReveal: (entry: ScreenshotHistoryEntry) => void;
   onDelete: (entry: ScreenshotHistoryEntry) => void;
 }
 
-/** 截图历史大图预览弹窗：查看原图并执行复制 / 贴图 / 定位 / 删除。 */
+/** 截图历史大图预览弹窗：查看原图并执行复制图像 / 复制文件 / 贴图 / 定位 / 删除。 */
 export default function ScreenshotHistoryPreview({
   entry,
   busy,
   onClose,
   onCopy,
+  onCopyFile,
   onPin,
   onReveal,
   onDelete,
@@ -69,6 +71,10 @@ export default function ScreenshotHistoryPreview({
             <SharedButton variant="secondary" disabled={busy} onClick={() => onPin(entry)}>
               <Pin className="w-4 h-4" />
               {t("screenshot.pin")}
+            </SharedButton>
+            <SharedButton variant="secondary" disabled={busy} onClick={() => onCopyFile(entry)}>
+              <FileImage className="w-4 h-4" />
+              {t("screenshot.copyFile")}
             </SharedButton>
             <SharedButton
               variant="primary"

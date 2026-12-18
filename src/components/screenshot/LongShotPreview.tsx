@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Copy, Download, Pin, X } from "lucide-react";
+import { Copy, Download, FileImage, Pin, Save, X } from "lucide-react";
 import type { Rect } from "./annotationModel";
 import { cancelScreenshot, type LongShotResult, type ScreenshotMonitor } from "./api";
 import { useImageActions } from "./useImageActions";
@@ -47,13 +47,23 @@ export default function LongShotPreview({ monitor, crop, result, uiScale, error 
           <span className="flex-1" />
           <button
             type="button"
-            title={t("screenshot.copy")}
-            aria-label={t("screenshot.copy")}
+            title={t("screenshot.copyImage")}
+            aria-label={t("screenshot.copyImage")}
             disabled={actions.busy}
             onClick={() => void actions.copy()}
             className={`${buttonClass} bg-sky-500/20 text-sky-200 hover:bg-sky-500/30`}
           >
             <Copy className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            title={t("screenshot.copyFile")}
+            aria-label={t("screenshot.copyFile")}
+            disabled={actions.busy}
+            onClick={() => void actions.copyFile()}
+            className={`${buttonClass} bg-sky-500/20 text-sky-200 hover:bg-sky-500/30`}
+          >
+            <FileImage className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
@@ -64,6 +74,16 @@ export default function LongShotPreview({ monitor, crop, result, uiScale, error 
           >
             <Download className="w-3.5 h-3.5" />
             {t("screenshot.save")}
+          </button>
+          <button
+            type="button"
+            title={t("screenshot.saveAs")}
+            disabled={actions.busy}
+            onClick={() => void actions.saveAs()}
+            className={`${buttonClass} bg-sky-500/20 text-sky-200 hover:bg-sky-500/30`}
+          >
+            <Save className="w-3.5 h-3.5" />
+            {t("screenshot.saveAs")}
           </button>
           <button
             type="button"

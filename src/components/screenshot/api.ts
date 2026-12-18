@@ -60,18 +60,31 @@ export async function getFrameBlob(monitor: number): Promise<Blob> {
   return new Blob([buffer], { type: "image/png" });
 }
 
+export type CopyMode = "image" | "file";
+
 export function copyImageToClipboard(
   pngBase64: string,
   video?: VideoExportRequest | null,
+  mode: CopyMode = "image",
 ): Promise<void> {
-  return invoke("screenshot_copy", { pngBase64, video: video ?? null });
+  return invoke("screenshot_copy", { pngBase64, video: video ?? null, mode });
 }
 
 export function saveImageToFile(
   pngBase64: string,
   video?: VideoExportRequest | null,
+  targetPath?: string | null,
 ): Promise<string> {
-  return invoke<string>("screenshot_save", { pngBase64, video: video ?? null });
+  return invoke<string>("screenshot_save", {
+    pngBase64,
+    video: video ?? null,
+    targetPath: targetPath ?? null,
+  });
+}
+
+/** 当前数据目录（用于展示/构造默认保存路径）。 */
+export function getDataDir(): Promise<string> {
+  return invoke<string>("get_data_dir_cmd");
 }
 
 export function createPin(request: PinRequest): Promise<number> {
@@ -154,8 +167,8 @@ export async function getHistoryBlob(id: string): Promise<Blob> {
   return new Blob([buffer], { type: "image/png" });
 }
 
-export function copyHistoryToClipboard(id: string): Promise<void> {
-  return invoke("screenshot_history_copy", { id });
+export function copyHistoryToClipboard(id: string, mode: CopyMode = "image"): Promise<void> {
+  return invoke("screenshot_history_copy", { id, mode });
 }
 
 export function pinHistory(id: string): Promise<number> {

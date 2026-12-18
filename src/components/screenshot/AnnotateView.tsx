@@ -411,7 +411,9 @@ export default function AnnotateView({ monitor, bg, crop, uiScale }: AnnotateVie
         busy={actions.busy}
         status={actions.status || playback.error || longShot.error}
         onCopy={() => void actions.copy()}
+        onCopyFile={() => void actions.copyFile()}
         onSave={() => void actions.save()}
+        onSaveAs={() => void actions.saveAs()}
         onPin={() => void actions.pin()}
         onCancel={quietClose}
       />

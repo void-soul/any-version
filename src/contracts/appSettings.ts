@@ -13,6 +13,8 @@ export interface AppSettings {
   screenshotSaveDir?: string; // 截图保存目录；空串 = <data_dir>/Screenshots
   screenshotOcrEngine?: string; // 截图 OCR 引擎："offline"（默认，离线 PP-OCRv6 失败回退系统 OCR）或 "system"（仅系统 OCR）
   screenshotShortcuts?: Record<string, string>; // 截图模块内快捷键覆盖：动作 id -> 热键字符串（缺省用默认键位）
+  screenshotCloseAfterCopy?: boolean; // 截图复制（图像/文件）成功后自动关闭浮层，默认 false
+  screenshotCloseAfterSave?: boolean; // 截图保存（含另存为）成功后自动关闭浮层，默认 false
   // ---- 视图设置（全局，应用到所有分类）----
   itemIconSize?: number; // 项目图标大小 (px)，默认 32
   itemColumnNumber?: number; // 网格列数 (0=自适应)，默认 0

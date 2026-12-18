@@ -111,6 +111,21 @@ function PinEditEditor({ id, bg }: PinEditEditorProps) {
     }
   };
 
+  const handleCopyFile = async () => {
+    if (busy) return;
+    commitEditing();
+    setBusy(true);
+    setStatus("");
+    try {
+      await copyImageToClipboard(exportPng(), null, "file");
+      setStatus(t("screenshot.copiedFile"));
+    } catch (err) {
+      setStatus(String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSave = async () => {
     if (busy) return;
     commitEditing();
@@ -254,6 +269,7 @@ function PinEditEditor({ id, bg }: PinEditEditorProps) {
           busy={busy}
           status={status}
           onCopy={() => void handleCopy()}
+          onCopyFile={() => void handleCopyFile()}
           onSave={() => void handleSave()}
           onCancel={closeEditWindow}
           applyLabel={t("screenshot.pinEditUpdate")}
