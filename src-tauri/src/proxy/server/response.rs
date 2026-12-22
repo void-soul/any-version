@@ -377,7 +377,7 @@ pub(super) async fn stream_response(
         let guard = config.stream_truncation_guard;
         let reasoning_guard = config.reasoning_as_content;
         let ls = config.source.clone();
-        let stream = idle_guard(upstream_resp.bytes_stream(), IDLE);
+        let stream = crate::proxy::tool_call_id::normalize_openai_stream(idle_guard(upstream_resp.bytes_stream(), IDLE), inbound == "openai");
         // 协同上下文（用于 emit 事件）
         let collab_ctx = (state.app_handle.clone(), state.collab_room_id.clone());
         let collab_tool_id = state.tool_id.clone();

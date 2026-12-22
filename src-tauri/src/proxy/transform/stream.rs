@@ -266,33 +266,32 @@ impl StreamConverter {
                 }
 
                 let state = &mut self.current_tool_calls[tc_index];
+                let id_raw = tc.get("id").and_then(|v| v.as_str()).unwrap_or("");
+                let name_raw = tc
+                    .get("function")
+                    .and_then(|f| f.get("name"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                crate::proxy::tool_call_id::keep_first_id(&mut state.id, id_raw);
+                crate::proxy::tool_call_id::keep_first_name(&mut state.name, name_raw);
 
-                // 开块用「刚分配」的索引，delta 与收尾 stop 都用 state 记下的这个索引 ——
-                // 绝不能靠共享的 content_index 推算，否则并行多工具时必然错位。
-                if let Some(id) = tc.get("id").and_then(|v| v.as_str()) {
-                    state.id = id.to_string();
-                    let name = tc
-                        .get("function")
-                        .and_then(|f| f.get("name").and_then(|v| v.as_str()))
-                        .unwrap_or("");
-                    state.name = name.to_string();
-
-                    // 同一 tc_index 重复带 id（部分上游会重发）时沿用原索引，不重复开块
-                    if state.open_index.is_none() {
-                        let idx = self.next_index;
-                        self.next_index += 1;
-                        state.open_index = Some(idx);
-                        let ev = json!({
-                            "type": "content_block_start",
-                            "index": idx,
-                            "content_block": {
-                                "type": "tool_use",
-                                "id": state.id,
-                                "name": state.name,
-                                "input": {}
-                            }
-                        });
-                        events.push(format!("event: content_block_start\ndata: {}\n\n", ev));
+                // 首片 id 缺失/空白也要开块（生成 call_wb_ 兜底）；id/name 只认首个非空值，后续分片不覆盖已发身份。
+                if state.open_index.is_none() && (!state.id.is_empty() || !state.name.is_empty()) {
+                    if state.id.is_empty() {
+                        state.id = crate::proxy::tool_call_id::new_tool_call_id();
+                    }
+                    let idx = self.next_index;
+                    self.next_index += 1;
+                    state.open_index = Some(idx);
+                    let (start, pending) = crate::proxy::tool_call_id::tool_use_events(
+                        idx,
+                        &state.id,
+                        &state.name,
+                        &state.arguments,
+                    );
+                    events.push(start);
+                    if let Some(pending) = pending {
+                        events.push(pending);
                     }
                 }
 

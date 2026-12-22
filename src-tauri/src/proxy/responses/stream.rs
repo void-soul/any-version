@@ -435,11 +435,7 @@ impl ResponsesStreamConverter {
         if let Some(tool_calls) = delta.get("tool_calls").and_then(|v| v.as_array()) {
             for call in tool_calls {
                 let seq = call.get("index").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                let call_id = call
-                    .get("id")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
+                let raw_id = call.get("id").and_then(|v| v.as_str()).unwrap_or("");
                 let name = call
                     .get("function")
                     .and_then(|f| f.get("name"))
@@ -456,22 +452,15 @@ impl ResponsesStreamConverter {
                 let index = match existing {
                     Some(pos) => {
                         let entry = &mut self.tools[pos];
-                        if !call_id.is_empty() {
-                            entry.2 = call_id.clone();
-                        }
-                        if !name.is_empty() {
-                            entry.3 = name.clone();
-                        }
+                        crate::proxy::tool_call_id::keep_first_id(&mut entry.2, raw_id);
+                        crate::proxy::tool_call_id::keep_first_name(&mut entry.3, &name);
                         entry.4.push_str(&args);
                         entry.0
                     }
                     None => {
                         let output_index = self.take_index();
-                        let item_id = if call_id.is_empty() {
-                            format!("fc_{output_index}")
-                        } else {
-                            format!("fc_{call_id}")
-                        };
+                        let call_id = crate::proxy::tool_call_id::resolve_tool_call_id(raw_id);
+                        let item_id = format!("fc_{call_id}");
                         events.push(sse(
                             "response.output_item.added",
                             json!({

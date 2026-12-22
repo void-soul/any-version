@@ -20,6 +20,7 @@ pub mod sse;
 pub mod sse_idle;
 pub mod stream_guard;
 pub mod stream_options;
+pub mod tool_call_id;
 pub mod transform;
 pub mod types;
 pub mod upstream;

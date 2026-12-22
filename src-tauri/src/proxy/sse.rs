@@ -129,7 +129,7 @@ pub fn aggregate_chat_chunks(
     // reasoning，工具调用被静默丢掉 —— 客户端看到的就是「模型说了段计划然后停住」，
     // 一次工具都不执行。两种来源都认：标准 `delta.tool_calls`（分段增量），
     // 以及少数上游在流中间用 `message.tool_calls` 一次给全。
-    let mut tools: Vec<(u64, String, String, String, String)> = Vec::new();
+    let mut tools = crate::proxy::tool_call_id::ToolCallAccumulator::default();
 
     for chunk in chunks {
         if id.is_none() {
@@ -185,7 +185,7 @@ pub fn aggregate_chat_chunks(
             }
             if let Some(calls) = delta.get("tool_calls").and_then(|c| c.as_array()) {
                 for call in calls {
-                    push_tool_call(&mut tools, call, true);
+                    tools.push(call, true);
                 }
             }
         }
@@ -196,7 +196,7 @@ pub fn aggregate_chat_chunks(
             .and_then(|c| c.as_array())
         {
             for call in calls {
-                push_tool_call(&mut tools, call, false);
+                tools.push(call, false);
             }
         }
         if let Some(fr) = first.get("finish_reason") {
@@ -220,17 +220,7 @@ pub fn aggregate_chat_chunks(
         message["reasoning_content"] = json!(reasoning);
     }
     if !tools.is_empty() {
-        let calls: Vec<Value> = tools
-            .iter()
-            .map(|(_, id, kind, name, args)| {
-                json!({
-                    "id": id,
-                    "type": kind,
-                    "function": { "name": name, "arguments": args }
-                })
-            })
-            .collect();
-        message["tool_calls"] = json!(calls);
+        message["tool_calls"] = json!(tools.into_calls());
         // 上游没给 finish_reason 时补上：客户端（如 Codex）只认 tool_calls 才会去执行
         if finish_reason.is_null() {
             finish_reason = json!("tool_calls");
@@ -251,75 +241,6 @@ pub fn aggregate_chat_chunks(
         out["usage"] = u;
     }
     out
-}
-
-/// 把一帧里的 tool_calls 条目并进聚合表。
-///
-/// `incremental = true`（标准 `delta.tool_calls`）时 `arguments` 是**增量片段**，要接在
-/// 已有片段之后；`false`（`message.tool_calls` 一次给全）时直接覆盖。
-///
-/// **无 `index` 时按 `id` 归槽**（2026-12-05 修正，对齐参考 423d697）：
-/// 原先 `unwrap_or(0)` 会把一条帧里的多个工具调用全部并进 0 号槽 ——
-/// 客户端拿到的是「一个参数拼在一起、名字被覆盖」的畸形调用，执行的是错工具。
-fn push_tool_call(
-    tools: &mut Vec<(u64, String, String, String, String)>,
-    call: &serde_json::Value,
-    incremental: bool,
-) {
-    let id = call
-        .get("id")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    let index = match call.get("index").and_then(|v| v.as_u64()) {
-        Some(index) => index,
-        None => {
-            // 无 index：优先按 id 找已有槽；id 也为空（纯增量帧）就新开一槽，
-            // 绝不再默认并进 0 号槽。
-            let existing = if id.is_empty() {
-                None
-            } else {
-                tools.iter().position(|(_, slot_id, _, _, _)| *slot_id == id)
-            };
-            match existing {
-                Some(position) => tools[position].0,
-                None => tools.iter().map(|(slot, _, _, _, _)| *slot).max().map_or(0, |max| max + 1),
-            }
-        }
-    };
-    let kind = call
-        .get("type")
-        .and_then(|v| v.as_str())
-        .unwrap_or("function")
-        .to_string();
-    let func = call.get("function");
-    let name = func
-        .and_then(|f| f.get("name"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    let args = func
-        .and_then(|f| f.get("arguments"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-
-    match tools.iter_mut().find(|(i, _, _, _, _)| *i == index) {
-        Some(entry) => {
-            if !id.is_empty() {
-                entry.1 = id;
-            }
-            if !name.is_empty() {
-                entry.3 = name;
-            }
-            if incremental {
-                entry.4.push_str(&args);
-            } else if !args.is_empty() {
-                entry.4 = args;
-            }
-        }
-        None => tools.push((index, id, kind, name, args)),
-    }
 }
 
 #[cfg(test)]

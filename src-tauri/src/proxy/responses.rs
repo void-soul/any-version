@@ -436,7 +436,7 @@ pub fn chat_to_responses(chat: &Value, request: &Value) -> Value {
 
     if let Some(tool_calls) = message.get("tool_calls").and_then(|v| v.as_array()) {
         for call in tool_calls {
-            let call_id = call.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let call_id = crate::proxy::tool_call_id::resolve_tool_call_id(call.get("id").and_then(|v| v.as_str()).unwrap_or(""));
             let name = call
                 .get("function")
                 .and_then(|f| f.get("name"))
