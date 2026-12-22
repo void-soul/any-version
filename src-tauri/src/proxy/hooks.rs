@@ -23,6 +23,16 @@ pub trait ApplicationHooks: Send + Sync {
     }
     fn record_usage(&self, _record: UsageRecord<'_>) {}
     fn record_failure(&self, _tool: &str, _model: &str, _provider: &str, _class: &str) {}
+    /// 应用层熔断闸门：返回 `Some(原因)` 时请求直接拒绝，不再转发上游。
+    fn gate_reason(&self, _tool: &str) -> Option<String> {
+        None
+    }
+    /// 上报一次最终上游结果（`ok = false` 时 `kind` 为 `UpstreamErrorKind::as_str`）。
+    fn record_upstream_outcome(&self, _tool: &str, _ok: bool, _kind: Option<&str>) {}
+    /// 失败响应追加给客户端的提示（透传上游错误体之后）。
+    fn failure_hint(&self, _tool: &str, _kind: &str) -> Option<String> {
+        None
+    }
 }
 struct NoHooks;
 impl ApplicationHooks for NoHooks {}

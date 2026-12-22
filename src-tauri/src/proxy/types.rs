@@ -107,6 +107,13 @@ pub struct ProxyConfig {
     #[serde(default)]
     pub force_upstream_stream: bool,
 
+    /// **单次重试预算**：每请求最多只允许一次兜底重试，不再叠加整流/回退重试。
+    ///
+    /// 2API 用它收敛上游调用次数（上游风控收紧时，一次客户端请求连打多次同一账号
+    /// 会把警告推成封禁）；默认关，通用 AI 代理保持既有行为。
+    #[serde(default)]
+    pub single_retry: bool,
+
     /// **截断流检测**：上游返回 200、已转发内容帧，却既没有 `finish_reason` 也没有
     /// `[DONE]` 就结束 —— 此时必须让客户端看到失败，不能补一个「正常说完」的收尾，
     /// 否则半截回答会被当成完整答案（Anthropic 客户端且会永久等 `message_stop`）。
@@ -259,6 +266,7 @@ impl Default for ProxyConfig {
             models_path: default_models_path(),
             models_filter_non_chat: false,
             force_upstream_stream: false,
+            single_retry: false,
             stream_truncation_guard: true,
             reasoning_as_content: true,
             workbuddy_session_headers: false,

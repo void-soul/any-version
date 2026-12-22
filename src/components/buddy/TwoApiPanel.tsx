@@ -8,7 +8,7 @@ import { useVisibleInterval } from "../../utils/useVisibleInterval";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { Check, Copy, Play, RefreshCw, Square, Trash2 } from "lucide-react";
+import { Check, Copy, Play, Power, RefreshCw, Square, Trash2 } from "lucide-react";
 import { TwoApiLogTable } from "./TwoApiLogTable";
 import { TwoApiUsageChart } from "./TwoApiUsageChart";
 import {
@@ -24,6 +24,12 @@ interface TwoApiStatus {
   lastError: string | null;
   account: string | null;
   modelCount: number;
+  token: string;
+  paused: boolean;
+  pausedUntilMs: number | null;
+  pauseReason: string | null;
+  pauseCount: number;
+  pauseMessage: string | null;
 }
 
 interface TwoApiCheck {
@@ -185,6 +191,22 @@ export default function TwoApiPanel() {
     }
   };
 
+  // 一键停用：停止服务并关闭自动启动，确保不会随 Kira 再次拉起
+  const disableAll = async () => {
+    setBusy(true);
+    setNotice("");
+    try {
+      await invoke("set_auto_start_service", { serviceId: AUTOSTART_ID, enabled: false });
+      setAutoStart(false);
+      setStatus(await invoke<TwoApiStatus>("buddy2api_stop"));
+      setNotice(t("buddy.twoapi.disabledNotice"));
+    } catch (e) {
+      setNotice(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const copy = async (text: string, tag: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -196,24 +218,51 @@ export default function TwoApiPanel() {
   };
 
   const running = status?.phase === "running";
+  const paused = Boolean(status?.paused);
   const baseUrl = status ? "http://127.0.0.1:" + status.port : "http://127.0.0.1:8788";
+  const pausedUntilText = status?.pausedUntilMs
+    ? new Date(status.pausedUntilMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : "";
 
   return (
     <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-3 text-tiny">
+      {/* ⓪ 风险提示 + 一键停用 */}
+      <div className="flex items-start gap-2 p-2 rounded bg-amber-500/10 border border-amber-400/30 text-amber-100">
+        <div className="flex-1 min-w-0">
+          <div className="font-semibold">{t("buddy.twoapi.riskTitle")}</div>
+          <div className="text-amber-200/80 leading-relaxed">{t("buddy.twoapi.riskWarning")}</div>
+        </div>
+        <button
+          onClick={() => void disableAll()}
+          disabled={busy}
+          className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-200 disabled:opacity-50"
+        >
+          <Power className="w-3 h-3" /> {t("buddy.twoapi.disableNow")}
+        </button>
+      </div>
+
       {/* ① 状态条 */}
       <div className="flex items-center gap-2 flex-wrap">
         <span
           className={
             "inline-flex items-center gap-1 px-2 py-0.5 rounded border " +
-            (running
+            (paused
+              ? "border-amber-400/40 text-amber-300"
+              : running
               ? "border-emerald-400/40 text-emerald-300"
               : status?.phase === "failed"
               ? "border-rose-400/40 text-rose-300"
               : "border-white/15 text-slate-400")
           }
         >
-          <span className={"w-1.5 h-1.5 rounded-full " + (running ? "bg-emerald-400" : "bg-slate-500")} />
-          {running ? t("buddy.twoapi.running") : status?.phase === "failed" ? t("buddy.twoapi.failed") : t("buddy.twoapi.stopped")}
+          <span className={"w-1.5 h-1.5 rounded-full " + (paused ? "bg-amber-400" : running ? "bg-emerald-400" : "bg-slate-500")} />
+          {paused
+            ? t("buddy.twoapi.paused")
+            : running
+            ? t("buddy.twoapi.running")
+            : status?.phase === "failed"
+            ? t("buddy.twoapi.failed")
+            : t("buddy.twoapi.stopped")}
         </span>
         <span className="text-slate-400">
           {baseUrl} · {t("buddy.twoapi.account")}: {status?.account || "-"}
@@ -224,6 +273,21 @@ export default function TwoApiPanel() {
           </span>
         )}
       </div>
+
+      {paused && (
+        <div className="flex flex-col gap-1 px-2 py-1.5 rounded bg-rose-500/15 border border-rose-400/40 text-rose-100">
+          <div className="font-semibold">{t("buddy.twoapi.pausedTitle")}</div>
+          <div className="break-words">{status?.pauseMessage || t("buddy.twoapi.paused")}</div>
+          <div className="flex items-center gap-3 flex-wrap text-rose-200/80">
+            {pausedUntilText && (
+              <span>{t("buddy.twoapi.pausedUntil", { time: pausedUntilText })}</span>
+            )}
+            {status && status.pauseCount > 0 && (
+              <span>{t("buddy.twoapi.pauseCount", { count: status.pauseCount })}</span>
+            )}
+          </div>
+        </div>
+      )}
 
       {status?.lastError && (
         <div className="px-2 py-1.5 rounded bg-rose-500/10 border border-rose-400/25 text-rose-200 break-words">
@@ -318,6 +382,20 @@ export default function TwoApiPanel() {
             {copied === "url" ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
           </button>
         </div>
+        <div className="flex items-start gap-2 min-w-0">
+          <span className="shrink-0 text-slate-400">{t("buddy.twoapi.token")}</span>
+          <code className="min-w-0 flex-1 break-all select-all text-slate-200">
+            {status?.token || "-"}
+          </code>
+          <button
+            onClick={() => status?.token && void copy(status.token, "token")}
+            disabled={!status?.token}
+            className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/15 disabled:opacity-50"
+          >
+            {copied === "token" ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+          </button>
+        </div>
+        <div className="text-slate-500">{t("buddy.twoapi.tokenHint")}</div>
         <div className="text-slate-500">{t("buddy.twoapi.endpoints")}</div>
         <div className="flex flex-wrap gap-1">
           {["/v1/chat/completions", "/v1/messages", "/v1/responses", "/v1/models"].map((p) => (

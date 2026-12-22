@@ -143,4 +143,26 @@ fn settings_file_tolerates_missing_fields() {
     assert!(settings.tray_menu.enabled);
     assert_eq!(settings.language, "");
     assert_eq!(settings.density, "");
+    assert_eq!(settings.twoapi_port, 8788, "缺省端口应按 2API 默认端口处理");
+    assert!(settings.twoapi_token.is_empty());
+}
+
+/// 2API 端口与访问令牌必须随 settings.json 往返（此前端口删字段后每次读配置都会重置）。
+#[test]
+fn twoapi_port_and_token_round_trip_through_settings() {
+    let mut config = default_config();
+    config.twoapi_port = 9788;
+    config.twoapi_token = "token-abc".to_string();
+    let (paths, settings) = split_config(&config);
+    let json = serde_json::to_value(&settings).unwrap();
+    assert_eq!(json["twoapi_port"], serde_json::json!(9788));
+    assert_eq!(json["twoapi_token"], serde_json::json!("token-abc"));
+    let merged = merge_config(paths, settings);
+    assert_eq!(merged.twoapi_port, 9788);
+    assert_eq!(merged.twoapi_token, "token-abc");
+    // 0 视为未配置，回落到默认端口（旧配置文件缺字段 / 手工写 0 都不至于起不来）
+    let mut zero = default_config();
+    zero.twoapi_port = 0;
+    let (paths, settings) = split_config(&zero);
+    assert_eq!(merge_config(paths, settings).twoapi_port, 8788);
 }

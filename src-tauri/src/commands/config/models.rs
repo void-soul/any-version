@@ -140,6 +140,10 @@ pub struct Config {
     /// 端口被占用时用户可在 2API 面板改，改完会同步 AI 模块里指向它的供应商 URL。
     #[serde(default = "default_twoapi_port")]
     pub twoapi_port: u16,
+    /// 2API 入站访问令牌（客户端需作为 API Key / Authorization Bearer 携带）。
+    /// 首次使用时自动生成并落盘，避免本机其他进程无凭据消耗当前账号额度。
+    #[serde(default)]
+    pub twoapi_token: String,
     /// 内嵌证书接收端（原 cert-receiver 独立小工具，现已集成）。
     /// 为空表示还没配置过；首次启动若发现旧 `cert-receiver.toml` 会自动迁移并写入。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -236,6 +240,11 @@ pub(super) struct SettingsFile {
     pub motion_preference: String,
     #[serde(default)]
     pub density: String,
+    /// 2API 监听端口与入站访问令牌（此前端口未随 settings.json 落盘，重启后会丢失）。
+    #[serde(default = "default_twoapi_port")]
+    pub twoapi_port: u16,
+    #[serde(default)]
+    pub twoapi_token: String,
     /// 内嵌证书接收端配置（原 cert-receiver 的 toml 字段，迁移后落在这里）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cert_receiver: Option<crate::commands::cert_receiver::CertReceiverConfig>,

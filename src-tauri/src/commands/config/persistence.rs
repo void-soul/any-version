@@ -41,6 +41,8 @@ pub(super) fn split_config(config: &Config) -> (ConfigPathsFile, SettingsFile) {
             language: config.language.clone(),
             motion_preference: config.motion_preference.clone(),
             density: config.density.clone(),
+            twoapi_port: config.twoapi_port,
+            twoapi_token: config.twoapi_token.clone(),
             cert_receiver: config.cert_receiver.clone(),
         },
     )
@@ -54,7 +56,12 @@ pub(super) fn merge_config(paths: ConfigPathsFile, settings: SettingsFile) -> Co
         links_dir: String::new(),
         data_dir: paths.data_dir,
         sdk_dir: String::new(),
-        twoapi_port: default_twoapi_port(),
+        twoapi_port: if settings.twoapi_port == 0 {
+            default_twoapi_port()
+        } else {
+            settings.twoapi_port
+        },
+        twoapi_token: settings.twoapi_token,
         cert_receiver: settings.cert_receiver,
         managed_items: settings.managed_items,
         simple_managed_items: settings.simple_managed_items,
@@ -199,6 +206,7 @@ pub(super) fn default_config() -> Config {
         data_dir: base_dir.to_string_lossy().to_string(),
         sdk_dir: base_dir.join("sdk").to_string_lossy().to_string(),
         twoapi_port: default_twoapi_port(),
+        twoapi_token: String::new(),
         cert_receiver: None,
         managed_items: std::collections::HashSet::new(),
         simple_managed_items: std::collections::HashSet::new(),

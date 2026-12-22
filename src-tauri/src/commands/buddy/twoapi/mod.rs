@@ -14,8 +14,10 @@ pub(crate) mod credentials;
 pub(crate) mod headers;
 pub(crate) mod keepalive_window;
 pub(crate) mod outbound_ua;
+pub(crate) mod risk_guard;
 pub(crate) mod upstream;
 mod refresh;
+mod token;
 
 use crate::proxy::types::ProxyConfig;
 
@@ -108,7 +110,16 @@ pub fn run_preflight(inputs: &PreflightInputs) -> PreflightReport {
 /// 协议转换、入站路由、SSE 整形全部复用 `crate::proxy`，这里只换两样：
 /// 上游地址与鉴权头。`upstream_api_key` 留空 —— 鉴权由 `upstream_headers` 里的
 /// `Authorization` 承担，`proxy` 的 `has_authorization` 会因此跳过 provider key 注入。
-pub fn build_proxy_config(port: u16, account: &credentials::Account) -> ProxyConfig {
+///
+/// 2026-12-22 风控收紧后的收敛：
+/// - 入站必须携带 `auth_token`（`allow_unauthenticated = false`）；
+/// - 停用渠道校验兜底（`/console` 换路径 + system→user 抢救），风控错误原样透传；
+/// - 停用改写请求体/追加上游调用的优化器与反应式整流，每请求最多一次兜底重试。
+pub fn build_proxy_config(
+    port: u16,
+    account: &credentials::Account,
+    auth_token: &str,
+) -> ProxyConfig {
     let mut cfg = ProxyConfig::default();
     cfg.listen_address = "127.0.0.1".to_string();
     cfg.listen_port = port;
@@ -127,10 +138,9 @@ pub fn build_proxy_config(port: u16, account: &credentials::Account) -> ProxyCon
     // 后端目录里混着图像模型（hunyuan-image-alpha 等），不滤的话客户端会枚举到
     // 却调不通（上游对图像模型走 vclm，直接 400）。规则与 preflight 共用 is_chat_model。
     cfg.models_filter_non_chat = true;
-    // 渠道校验兜底：后端会把 /v2 的调用按「渠道强校验」（业务码 11-128）拦下，
-    // 但同一套请求走 /console 前缀就放行。只换路径、不换 body 与认证
-    // （参考 Go 版 workbuddy2api 的 console-fallback 补丁实测语义）。
-    cfg.channel_check_alt_base_url = Some(format!("{}/console", upstream::BACKEND_BASE));
+    // 渠道校验兜底默认关闭：上游正在收紧反代识别，/console 换路径与
+    // system→user 搬运抢救（D2/D22）只会把风控信号拖成多次命中，原样透传更安全。
+    cfg.channel_check_alt_base_url = None;
     // 会话头族：后端按头识别「同一会话」，缺了就等于每个请求都是匿名一次性会话
     //（参考侧称这会把被灰度的账号判死刑）。只补头，不往 body 塞 conversationId。
     cfg.workbuddy_session_headers = true;
@@ -141,9 +151,18 @@ pub fn build_proxy_config(port: u16, account: &credentials::Account) -> ProxyCon
     cfg.force_upstream_stream = true;
     // 请求日志来源标识：2API 服务（Buddy/2API 面板按它过滤展示）
     cfg.source = "2api".to_string();
-    // 2API 是本机工具链通过固定端口直连的既有服务，历史上不设入站 token，
-    // 显式声明无鉴权以保持兼容；真实上游凭据仍在 upstream_headers 里，不暴露给调用方。
-    cfg.allow_unauthenticated = true;
+    // 入站令牌：客户端必须携带；首次使用时生成并落盘（见 `token` 模块）。
+    cfg.auth_token = auth_token.to_string();
+    cfg.allow_unauthenticated = false;
+    // 收敛重试与请求体改写：优化器、反应式整流与媒体预判全部停用，
+    // 只保留不追加上游调用的纯增量修正（enum schema）与响应侧方言解析。
+    cfg.single_retry = true;
+    cfg.optimizer_enabled = false;
+    cfg.rectifier_thinking_budget = false;
+    cfg.rectifier_thinking_signature = false;
+    cfg.rectifier_media_fallback = false;
+    cfg.rectifier_media_heuristic = false;
+    cfg.rectifier_protocol_mismatch = false;
     // 用量记账的两个维度：不填的话代理层记进空 tool_id，跟其它 AI 调用混成一团、
     // 在用量面板里看不出 2API 花了多少。填了之后请求数 / 成功失败 / token / 缓存 /
     // 耗时都会按 `buddy2api` 归档，2API 面板与 AI 用量面板都能直接查。
@@ -157,181 +176,7 @@ pub fn build_proxy_config(port: u16, account: &credentials::Account) -> ProxyCon
 pub use headers::workbuddy_headers;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn account() -> credentials::Account {
-        credentials::Account {
-            uid: "uid-1".into(),
-            nickname: "小明".into(),
-            email: "ming@example.com".into(),
-            enterprise_id: "ent-1".into(),
-            domain: "www.codebuddy.cn".into(),
-            access_token: "tok-abc".into(),
-            refresh_token: "ref".into(),
-            expires_at_ms: 0,
-        }
-    }
-
-    #[test]
-    fn display_name_prefers_nickname_then_email_then_uid() {
-        // 面板的「当前账号」给人看：昵称 → 邮箱 → uid（都没有才退 uid）
-        let mut a = account();
-        assert_eq!(a.display_name(), "小明");
-        a.nickname = "   ".into(); // 空白昵称视为没有
-        assert_eq!(a.display_name(), "ming@example.com");
-        a.email = String::new();
-        assert_eq!(a.display_name(), "uid-1", "昵称与邮箱都没有时回落 uid");
-    }
-
-    #[test]
-    fn proxy_config_points_at_workbuddy_backend() {
-        let cfg = build_proxy_config(8788, &account());
-        assert_eq!(cfg.listen_port, 8788);
-        assert_eq!(cfg.upstream_base_url, "https://copilot.tencent.com/v2");
-        assert!(cfg.inbound_protocols.contains(&"anthropic".to_string()));
-        assert!(cfg.inbound_protocols.contains(&"openai".to_string()));
-        assert!(cfg.upstream_api_key.is_empty(), "鉴权由 headers 承担，不填 provider key");
-        assert_eq!(
-            cfg.upstream_include_v1,
-            Some(false),
-            "base 以 /v2 结尾，必须关掉 include_v1，否则会拼出 /v2/v1/chat/completions 而 404"
-        );
-        // 端到端钉死最终 URL：/v2/chat/completions，而不是 /v2/v1/chat/completions
-        let (url, auth_name) = crate::proxy::upstream::resolve_url(
-            "openai",
-            &cfg.upstream_base_url,
-            "hy3",
-            true,
-            cfg.upstream_include_v1,
-        );
-        assert_eq!(url, "https://copilot.tencent.com/v2/chat/completions");
-        assert_eq!(auth_name, "Authorization");
-        assert!(
-            cfg.models_filter_non_chat,
-            "后端目录混着图像模型，不过滤客户端会枚举到却调不通"
-        );
-        // 过滤规则只有一份：/v1/models 的归一化与 preflight 的 parse_catalog 必须一致
-        let raw = serde_json::json!({"data":{"models":[
-            {"id":"hy3"},
-            {"id":"hunyuan-image-alpha","tags":["text-to-image"]},
-            {"id":"space-bunny"}
-        ]}});
-        let via_proxy = crate::proxy::convert::normalize_models_response(raw.clone(), cfg.models_filter_non_chat);
-        let via_preflight = crate::commands::buddy::twoapi::upstream::parse_catalog(&raw);
-        let proxy_ids: Vec<String> = via_proxy["data"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|m| m["id"].as_str().unwrap().to_string())
-            .collect();
-        assert_eq!(proxy_ids, via_preflight, "两条路径的过滤结果必须一致");
-        assert_eq!(proxy_ids, vec!["hy3", "space-bunny"]);
-        assert!(
-            cfg.force_upstream_stream,
-            "WorkBuddy 后端只收流式，必须强制对上游发流式（客户端要非流式时代理侧聚合）"
-        );
-    }
-
-    #[test]
-    fn proxy_config_carries_all_five_auth_headers() {
-        let cfg = build_proxy_config(8788, &account());
-        let get = |name: &str| {
-            cfg.upstream_headers
-                .iter()
-                .find(|h| h.key.eq_ignore_ascii_case(name))
-                .map(|h| h.value.clone())
-        };
-        assert_eq!(get("Authorization").as_deref(), Some("Bearer tok-abc"));
-        assert_eq!(get("X-User-Id").as_deref(), Some("uid-1"));
-        assert_eq!(get("X-Enterprise-Id").as_deref(), Some("ent-1"));
-        assert_eq!(get("X-Tenant-Id").as_deref(), Some("ent-1"));
-        assert_eq!(get("X-Domain").as_deref(), Some("www.codebuddy.cn"));
-        // 头族本身（含 UA / X-IDE-Version）在 `headers` 模块里测；这里只钉「配置真的用了它」。
-        assert!(get("User-Agent").is_some(), "UA 族必须随配置注入");
-        assert!(
-            crate::proxy::headers::has_authorization(&cfg.upstream_headers),
-            "显式带 Authorization 时 proxy 不应再注入 provider key"
-        );
-    }
-
-    #[test]
-    fn switching_account_changes_header_values_only() {
-        let a = build_proxy_config(8788, &account());
-        let mut b_account = account();
-        b_account.uid = "uid-2".into();
-        b_account.access_token = "tok-xyz".into();
-        let b = build_proxy_config(8788, &b_account);
-        let uid_of = |c: &ProxyConfig| {
-            c.upstream_headers.iter().find(|h| h.key == "X-User-Id").map(|h| h.value.clone())
-        };
-        assert_eq!(uid_of(&a).as_deref(), Some("uid-1"));
-        assert_eq!(uid_of(&b).as_deref(), Some("uid-2"), "切号后鉴权头要跟着换");
-        assert_eq!(a.listen_port, b.listen_port, "切号不需要换端口/重启");
-    }
-
-    #[test]
-    fn global_account_gets_international_ua_brand() {
-        let mut global = account();
-        global.domain = "www.workbuddy.ai".into();
-        let cfg = build_proxy_config(8788, &global);
-        let ua = cfg
-            .upstream_headers
-            .iter()
-            .find(|h| h.key.eq_ignore_ascii_case("User-Agent"))
-            .map(|h| h.value.clone())
-            .expect("必须带 User-Agent");
-        assert!(ua.starts_with("WorkBuddy AI/"), "{ua}");
-    }
-
-    #[test]
-    fn preflight_passes_only_when_all_three_checks_pass() {
-        let ok = run_preflight(&PreflightInputs {
-            key: Ok("secret".into()),
-            account: Ok(account()),
-            catalog: Ok(31),
-        });
-        assert!(ok.ok, "三项全过应通过：{}", ok.message);
-        assert_eq!(ok.checks.len(), 3);
-        assert!(ok.message.is_empty());
-    }
-
-    #[test]
-    fn preflight_reports_key_failure_with_reason() {
-        // 密钥拿不到 → 拒绝启动，并把原因带出来（今天的故障就是这样难以定位）
-        let r = run_preflight(&PreflightInputs {
-            key: Err("无法获取 WorkBuddy at-rest 密钥（loggerGet）。已试路径：D:\\x".into()),
-            account: Ok(account()),
-            catalog: Ok(31),
-        });
-        assert!(!r.ok);
-        assert!(r.message.contains("密钥"), "{}", r.message);
-        assert!(r.message.contains("已试路径"), "要带已试路径：{}", r.message);
-    }
-
-    #[test]
-    fn preflight_fails_on_empty_catalog() {
-        let r = run_preflight(&PreflightInputs {
-            key: Ok("s".into()),
-            account: Ok(account()),
-            catalog: Ok(0),
-        });
-        assert!(!r.ok, "模型列表为空也算后端不可用");
-        assert!(r.message.contains("后端"), "{}", r.message);
-    }
-
-    #[test]
-    fn preflight_collects_every_failure_not_just_the_first() {
-        let r = run_preflight(&PreflightInputs {
-            key: Err("密钥拿不到".into()),
-            account: Err("登录态读不了".into()),
-            catalog: Err("网络不通".into()),
-        });
-        assert!(!r.ok);
-        assert_eq!(r.checks.iter().filter(|c| !c.ok).count(), 3);
-        assert!(r.message.contains("密钥") && r.message.contains("登录态") && r.message.contains("后端"));
-    }
-}
+mod config_tests;
 
 /// 2API 运行状态（前端面板直接渲染）
 #[derive(Debug, Clone, serde::Serialize)]
@@ -345,6 +190,15 @@ pub struct TwoApiStatus {
     /// 当前注入的账号 uid（账号联动的可见性）
     pub account: Option<String>,
     pub model_count: usize,
+    /// 入站访问令牌（客户端作为 API Key / Authorization Bearer 携带）
+    pub token: String,
+    /// 风控熔断：是否暂停中
+    pub paused: bool,
+    pub paused_until_ms: Option<u64>,
+    pub pause_reason: Option<String>,
+    pub pause_count: u32,
+    /// 暂停中给用户 / 调用方看的完整说明
+    pub pause_message: Option<String>,
 }
 
 impl Default for TwoApiStatus {
@@ -356,6 +210,12 @@ impl Default for TwoApiStatus {
             last_error: None,
             account: None,
             model_count: 0,
+            token: String::new(),
+            paused: false,
+            paused_until_ms: None,
+            pause_reason: None,
+            pause_count: 0,
+            pause_message: None,
         }
     }
 }
@@ -368,6 +228,27 @@ static STATUS: LazyLock<Mutex<TwoApiStatus>> =
 
 fn status() -> TwoApiStatus {
     STATUS.lock().map(|s| s.clone()).unwrap_or_else(|_| TwoApiStatus::default())
+}
+
+/// 面板/命令返回的状态快照：在原始运行状态上叠加访问令牌与风控熔断字段。
+fn status_snapshot() -> TwoApiStatus {
+    let mut snapshot = status();
+    if snapshot.token.is_empty() {
+        match token::ensure_and_sync() {
+            Ok(value) => {
+                set_status(|s| s.token = value.clone());
+                snapshot.token = value;
+            }
+            Err(error) => eprintln!("[2api] 访问令牌初始化失败：{error}"),
+        }
+    }
+    let risk = risk_guard::snapshot();
+    snapshot.paused = risk.paused;
+    snapshot.paused_until_ms = risk.paused_until_ms;
+    snapshot.pause_reason = risk.pause_reason;
+    snapshot.pause_count = risk.pause_count;
+    snapshot.pause_message = risk_guard::pause_message();
+    snapshot
 }
 
 fn set_status(f: impl FnOnce(&mut TwoApiStatus)) {
@@ -406,7 +287,7 @@ pub const AUTOSTART_ID: &str = "buddy2api";
 /// 当前状态（面板轮询用）
 #[tauri::command]
 pub fn buddy2api_status() -> TwoApiStatus {
-    status()
+    status_snapshot()
 }
 
 /// 2API 的请求日志（面板轮询展示；只返回来源为 `2api` 的，AI 工具代理日志不混入）。
@@ -486,7 +367,7 @@ pub async fn buddy2api_start(port: Option<u16>) -> Result<TwoApiStatus, String> 
     crate::runtime_tasks::require_enabled("buddy")?;
     let port = port.unwrap_or_else(configured_port);
     if status().phase == "running" {
-        return Ok(status());
+        return Ok(status_snapshot());
     }
     let report = buddy2api_preflight().await?;
     if !report.ok {
@@ -500,12 +381,15 @@ pub async fn buddy2api_start(port: Option<u16>) -> Result<TwoApiStatus, String> 
     // 启动即保证 token 有效：临近过期就顺手刷新并写回（写回受 mtime 保护，
     // 期间若 Buddy 切号则只更新内存、不覆盖用户的切换）
     let account = creds.ensure_fresh().await?;
-    let cfg = build_proxy_config(port, &account);
+    let auth_token = token::ensure_and_sync()?;
+    let cfg = build_proxy_config(port, &account, &auth_token);
+    risk_guard::reset_for_session(&account.uid);
     set_status(|s| {
         s.phase = "starting".to_string();
         s.port = port;
         s.last_error = None;
         s.account = Some(account.display_name());
+        s.token = auth_token;
     });
 
     let handle = crate::runtime_tasks::spawn_owned("buddy","2api-server",async move {
@@ -532,7 +416,7 @@ pub async fn buddy2api_start(port: Option<u16>) -> Result<TwoApiStatus, String> 
     // 巡查只在服务运行期间有意义：它热更新的就是这份运行中的配置。
     // 客户端里切号（不会通知我们）与 token 过期，都靠它兜住。
     start_credentials_watcher(creds, (account.uid.clone(), account.access_token.clone()));
-    Ok(status())
+    Ok(status_snapshot())
 }
 
 /// 停止 2API
@@ -550,11 +434,12 @@ pub fn buddy2api_stop() -> Result<TwoApiStatus, String> {
     }
     let port = status().port;
     crate::proxy::server::unregister_running(port);
+    risk_guard::reset();
     set_status(|s| {
         s.phase = "stopped".to_string();
         s.started_at_ms = None;
     });
-    Ok(status())
+    Ok(status_snapshot())
 }
 
 // ─── 账号联动 ───
@@ -567,6 +452,8 @@ pub async fn apply_account_to_running(
     port: u16,
     account: &credentials::Account,
 ) -> bool {
+    // 切换账号清空风控熔断；同一账号刷新 token 保留暂停，避免刷新绕过冷却。
+    risk_guard::reset_for_account(&account.uid);
     crate::proxy::server::update_running_config(port, |cfg| {
         cfg.upstream_headers = workbuddy_headers(account);
     })
@@ -691,139 +578,8 @@ fn start_credentials_watcher(
 mod runtime_tests;
 #[cfg(test)]
 mod real_machine_probe;
-
-    /// 端到端：真机起服务、打真请求。
-    ///
-    /// 单元测试证明不了代理链路（proxy 转换 → 上游 → SSE）真的通。
-    /// 需要网络与本机 WorkBuddy，默认不跑：
-    /// `cargo test --no-default-features --lib -- --ignored twoapi::e2e`
-    #[tokio::test]
-    #[ignore = "端到端：需要网络与本机 WorkBuddy"]
-    async fn e2e_chat_completions_against_real_backend() {
-        let started = buddy2api_start(None).await.expect("启动 2API");
-        assert_eq!(started.phase, "running", "启动失败：{:?}", started.last_error);
-
-        // axum 监听是异步的，给它一点时间
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-
-        let client = reqwest::Client::new();
-        let url = format!("http://127.0.0.1:{}/v1/chat/completions", started.port);
-        let payload = serde_json::json!({
-            "model": "hy3",
-            "messages": [{"role": "user", "content": "1+1=? 只回答数字"}],
-            "stream": false
-        });
-        let resp = client
-            .post(&url)
-            .json(&payload)
-            .timeout(std::time::Duration::from_secs(90))
-            .send()
-            .await
-            .expect("请求失败");
-        let status = resp.status();
-        let body = resp.text().await.unwrap_or_default();
-        println!("[e2e] 非流式 HTTP {status}");
-        assert_eq!(status.as_u16(), 200, "非流式失败：{body}");
-        let v: serde_json::Value = serde_json::from_str(&body).expect("响应不是 JSON");
-        let content = v["choices"][0]["message"]["content"].as_str().unwrap_or("");
-        println!("[e2e] content = {content:?}");
-        assert!(!content.is_empty(), "内容为空：{body}");
-
-        buddy2api_stop().expect("停止 2API");
-    }
-
-    /// 端到端：流式 + Anthropic messages + /v1/models
-    #[tokio::test]
-    #[ignore = "端到端：需要网络与本机 WorkBuddy"]
-    async fn e2e_streaming_anthropic_and_models() {
-        let started = buddy2api_start(None).await.expect("启动 2API");
-        assert_eq!(started.phase, "running", "启动失败：{:?}", started.last_error);
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-        let client = reqwest::Client::new();
-        let base = format!("http://127.0.0.1:{}", started.port);
-
-        // 流式
-        let resp = client
-            .post(format!("{base}/v1/chat/completions"))
-            .json(&serde_json::json!({
-                "model": "hy3",
-                "messages": [{"role": "user", "content": "说：好"}],
-                "stream": true
-            }))
-            .timeout(std::time::Duration::from_secs(90))
-            .send()
-            .await
-            .expect("流式请求失败");
-        let st = resp.status();
-        let text = resp.text().await.unwrap_or_default();
-        println!("[e2e] 流式 HTTP {st}，body 前 120 字 = {:?}", &text[..std::cmp::min(120, text.len())]);
-        assert_eq!(st.as_u16(), 200, "流式失败：{text}");
-        assert!(text.contains("data:"), "应是 SSE 格式：{text}");
-
-        // Anthropic messages
-        let resp2 = client
-            .post(format!("{base}/v1/messages"))
-            .json(&serde_json::json!({
-                "model": "hy3",
-                "max_tokens": 64,
-                "messages": [{"role": "user", "content": "1+1=?"}]
-            }))
-            .timeout(std::time::Duration::from_secs(90))
-            .send()
-            .await
-            .expect("messages 请求失败");
-        let st2 = resp2.status();
-        let text2 = resp2.text().await.unwrap_or_default();
-        println!("[e2e] messages HTTP {st2}，body 前 160 字 = {:?}", &text2.chars().take(160).collect::<String>());
-        assert_eq!(st2.as_u16(), 200, "messages 失败：{text2}");
-
-        // /v1/models —— 客户端靠它枚举模型
-        let resp3 = client
-            .get(format!("{base}/v1/models"))
-            .timeout(std::time::Duration::from_secs(60))
-            .send()
-            .await
-            .expect("models 请求失败");
-        let st3 = resp3.status();
-        let text3 = resp3.text().await.unwrap_or_default();
-        println!("[e2e] models HTTP {st3}，body 前 200 字 = {:?}", &text3.chars().take(200).collect::<String>());
-
-        buddy2api_stop().expect("停止 2API");
-    }
-
-    /// 端到端：/v1/models 必须列全（客户端靠它枚举模型，含 space-bunny 这类新模型）
-    #[tokio::test]
-    #[ignore = "端到端：需要网络与本机 WorkBuddy"]
-    async fn e2e_models_lists_new_models() {
-        let started = buddy2api_start(None).await.expect("启动 2API");
-        assert_eq!(started.phase, "running");
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-        let client = reqwest::Client::new();
-        let resp = client
-            .get(format!("http://127.0.0.1:{}/v1/models", started.port))
-            .timeout(std::time::Duration::from_secs(60))
-            .send()
-            .await
-            .expect("models 请求失败");
-        assert_eq!(resp.status().as_u16(), 200);
-        let v: serde_json::Value = resp.json().await.expect("不是 JSON");
-        let ids: Vec<String> = v["data"]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(|m| m.get("id").and_then(|x| x.as_str()).map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
-        println!("[e2e] /v1/models 共 {} 个", ids.len());
-        println!("[e2e] 列表 = {}", ids.join(", "));
-        assert!(
-            ids.iter().any(|i| i == "space-bunny"),
-            "必须含 space-bunny（上游已支持、本地 product.json 没有的模型）"
-        );
-        buddy2api_stop().expect("停止 2API");
-    }
-
+#[cfg(test)]
+mod e2e_tests;
 // ─── 端口设置 ───
 
 /// 用户配置的监听端口（默认 8788）
@@ -882,6 +638,9 @@ pub async fn buddy2api_set_port(port: u16) -> Result<TwoApiStatus, String> {
         crate::commands::config::save_config(&cfg)?;
     }
     let synced = sync_ai_providers(old, port)?;
+    if let Err(error) = token::ensure_and_sync() {
+        eprintln!("[2api] 访问令牌同步失败：{error}");
+    }
     set_status(|s| s.port = port);
 
     // 已在运行：换端口必须重启（监听地址变了，无法热切）
@@ -893,68 +652,5 @@ pub async fn buddy2api_set_port(port: u16) -> Result<TwoApiStatus, String> {
         return buddy2api_start(Some(port)).await;
     }
     eprintln!("[2api] 端口 {old} → {port}（已同步 {synced} 条 AI 供应商 URL）");
-    Ok(status())
-}
-
-#[cfg(test)]
-mod direct_probe {
-    use super::*;
-
-    /// 二分定位：绕开 proxy 直连上游。若这里 200 而经 proxy 404，问题在转发；
-    /// 若这里也 404，问题在凭据或上游。
-    #[tokio::test]
-    #[ignore = "诊断用：需要网络与本机 WorkBuddy"]
-    async fn probe_upstream_directly() {
-        let creds = credentials_instance().expect("凭据");
-        let acct = creds.current().expect("当前账号");
-        eprintln!("[direct] uid={} domain={} token_len={}", acct.uid, acct.domain, acct.access_token.len());
-        use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
-        let mut headers = HeaderMap::new();
-        for h in workbuddy_headers(&acct) {
-            let n: HeaderName = h.key.parse().unwrap();
-            let v: HeaderValue = h.value.parse().unwrap();
-            headers.insert(n, v);
-        }
-        for path in ["/v2/chat/completions", "/v2/models"] {
-            let method = if path.contains("chat") { "POST" } else { "GET" };
-            let mut req = reqwest::Client::new()
-                .request(reqwest::Method::from_bytes(method.as_bytes()).unwrap(), format!("{}{}", super::upstream::BACKEND_BASE, path))
-                .headers(headers.clone())
-                .timeout(std::time::Duration::from_secs(30));
-            if method == "POST" {
-                req = req.json(&serde_json::json!({"model":"hy3","messages":[{"role":"user","content":"1+1=?"}],"stream":false}));
-            }
-            match req.send().await {
-                Ok(r) => {
-                    let s = r.status();
-                    let t = r.text().await.unwrap_or_default();
-                    eprintln!("[direct] {method} {path} -> {s}  {}", &t[..std::cmp::min(160, t.len())]);
-                }
-                Err(e) => eprintln!("[direct] {method} {path} 请求失败: {e}"),
-            }
-            // 上游可能只收流式：单独验证一次
-            if method == "POST" {
-                let stream_req = reqwest::Client::new()
-                    .post(format!("{}/v2/chat/completions", super::upstream::BACKEND_BASE))
-                    .headers(headers.clone())
-                    .timeout(std::time::Duration::from_secs(30))
-                    .json(&serde_json::json!({
-                        "model": "hy3",
-                        "messages": [{"role": "user", "content": "1+1=?"}],
-                        "stream": true
-                    }));
-                match stream_req.send().await {
-                    Ok(r) => {
-                        let s = r.status();
-                        let t = r.text().await.unwrap_or_default();
-                        eprintln!(
-                            "[direct] POST /v2/chat/completions (stream=true) -> {s}  {}",
-                            &t[..std::cmp::min(200, t.len())]
-                        );
-                    }
-                    Err(e) => eprintln!("[direct] 流式请求失败: {e}"),
-                }
-            }
-        }
-    }
+    Ok(status_snapshot())
 }

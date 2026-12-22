@@ -3,9 +3,12 @@ use axum::response::IntoResponse;
 use super::{
     apply_masquerade, build_aliases, build_upstream_request, build_upstream_url, channel_rescue,
     convert_request, emit_proxy_event, json, log_proxy, log_proxy_json_full, optimizers,
-    process_response, proxy_debug_enabled, push_request_log, upstream_error, HeaderMap, Instant,
-    Json, ProxyState, Response, SessionIds, StatusCode, UpstreamErrorKind, Value,
+    proxy_debug_enabled, push_request_log, upstream_error, HeaderMap, Instant, Json, ProxyState,
+    Response, SessionIds, StatusCode, UpstreamErrorKind, Value,
 };
+
+#[path = "risk_gate.rs"]
+mod risk_gate;
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 //  统一处理管线
@@ -31,6 +34,9 @@ pub(super) async fn process_request(
     let start = Instant::now();
 
     let config = state.config.read().await.clone();
+    if let Some(reason) = crate::proxy::hooks::current().gate_reason(&config.tool_id) {
+        return risk_gate::paused_response(state, &config, reason).await;
+    }
     let outbound = config.outbound_protocol.clone();
     let aliases = build_aliases(&config);
     let log_source = config.source.clone();
@@ -286,7 +292,7 @@ pub(super) async fn process_request(
             .await
             {
                 channel_rescue::Rescue::Rescued(resp) => {
-                    return process_response(
+                    return risk_gate::respond(
                         state,
                         resp,
                         &config,
@@ -324,14 +330,14 @@ pub(super) async fn process_request(
             })
             .await;
             if let Some(resp) = retry {
-                return process_response(state, resp, &config, inbound, &outbound, &claimed_model, &actual_model, is_stream, upstream_stream).await;
+                return risk_gate::respond(state, resp, &config, inbound, &outbound, &claimed_model, &actual_model, is_stream, upstream_stream).await;
             }
         }
 
         // ⑦ 反应式整流：修正后重试一次
         // 上游是聚合时跳过：聚合自己会按失败类别重试/切换/冷却，代理再整流重试是重复放大。
         // 业务码已定性为「不是字段问题」时同样跳过（401/11148/渠道校验…重发只是多打一次上游）。
-        if !config.upstream_is_aggregate && kind.worth_rectify() {
+        if !config.upstream_is_aggregate && !config.single_retry && kind.worth_rectify() {
             if let Some(rectified) = optimizers::try_reactive_rectify(
                 status.as_u16(),
                 &error_body,
@@ -355,7 +361,7 @@ pub(super) async fn process_request(
                             "↻ retry succeeded after rectify  ({}ms)",
                             start.elapsed().as_millis()
                         ));
-                        return process_response(
+                        return risk_gate::respond(
                             state,
                             retry_resp,
                             &config,
@@ -380,7 +386,7 @@ pub(super) async fn process_request(
         if outbound == "anthropic"
             && (status == StatusCode::UNAUTHORIZED || status == StatusCode::NOT_FOUND)
             && !config.fallback_base_url.is_empty()
-            && !config.upstream_is_aggregate
+            && !config.upstream_is_aggregate && !config.single_retry
         {
             let mut fb_config = config.clone();
             fb_config.outbound_protocol = "openai".to_string();
@@ -429,7 +435,7 @@ pub(super) async fn process_request(
                             "↻ fallback succeeded  ({}ms)",
                             start.elapsed().as_millis()
                         ));
-                        return process_response(
+                        return risk_gate::respond(
                             state,
                             fb_resp,
                             &fb_config,
@@ -459,22 +465,24 @@ pub(super) async fn process_request(
         // 业务码优先：11102 → model_unavailable、14018 → billing、11128 → transient…
         // 业务码不明时才退回按状态码判（保持 AI 模块的既有统计口径）。
         let failure_class = upstream_error::to_failure_class(kind, status.as_u16(), &error_body);
-        crate::proxy::hooks::current().record_failure(
+        let hooks = crate::proxy::hooks::current();
+        hooks.record_failure(
             &config.tool_id,
             &actual_model,
             &config.provider_id,
             failure_class.as_str(),
         );
+        hooks.record_upstream_outcome(&config.tool_id, false, Some(kind.as_str()));
         return (
             StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::BAD_GATEWAY),
             Json(json!({
-                "error": { "message": format!("上游返回错误 ({}): {}", status, error_body) }
+                "error": { "message": risk_gate::error_message(&config, kind, status, &error_body) }
             })),
         )
             .into_response();
     }
 
-    process_response(
+    risk_gate::respond(
         state,
         upstream_resp,
         &config,

@@ -296,6 +296,7 @@ pub async fn start_proxy(port: u16) -> Result<String, String> {
         models_path: "/models".to_string(),
         models_filter_non_chat: false,
         force_upstream_stream: false,
+        single_retry: false,
         app_handle: None,
         collab_room_id: None,
     };

@@ -341,6 +341,7 @@ pub(crate) async fn start_tool_proxy_with_collab(
                         models_path: "/models".to_string(),
                         models_filter_non_chat: false,
                         force_upstream_stream: false,
+                        single_retry: false,
                         target_model,
                         timeout_secs: timeout,
                         model_aliases,

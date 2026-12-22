@@ -14,11 +14,18 @@ use super::*;
 /// 拉后端模型目录（与预检同一条路径），返回过滤后的聊天模型 id。
 async fn catalog_ids(account: &credentials::Account) -> Result<Vec<String>, String> {
     use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
-    let url = format!("{}{}", upstream::BACKEND_BASE, upstream::BACKEND_MODELS_PATH);
+    let url = format!(
+        "{}{}",
+        upstream::BACKEND_BASE,
+        upstream::BACKEND_MODELS_PATH
+    );
     let mut map = HeaderMap::new();
     for h in workbuddy_headers(account) {
         let name: HeaderName = h.key.parse().map_err(|_| format!("非法头名：{}", h.key))?;
-        let value: HeaderValue = h.value.parse().map_err(|_| format!("头值非法：{}", h.key))?;
+        let value: HeaderValue = h
+            .value
+            .parse()
+            .map_err(|_| format!("头值非法：{}", h.key))?;
         map.insert(name, value);
     }
     let resp = reqwest::Client::new()
@@ -43,10 +50,7 @@ async fn probe_v3_config_ua_gate() {
     use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
     let creds = credentials_instance().expect("凭据");
     let account = creds.current().expect("当前账号");
-    eprintln!(
-        "[v3-config] uid={} domain={}",
-        account.uid, account.domain
-    );
+    eprintln!("[v3-config] uid={} domain={}", account.uid, account.domain);
     for (label, ua) in [
         ("desktop 单段", outbound_ua::desktop_ua_for(&account.domain)),
         ("cli 三段式", outbound_ua::cli_ua_for(&account.domain)),
@@ -99,10 +103,23 @@ async fn e2e_chat_with_catalog_model() {
     assert!(!ids.is_empty(), "目录为空，无法选模型");
 
     let started = buddy2api_start(None).await.expect("启动 2API");
-    assert_eq!(started.phase, "running", "启动失败：{:?}", started.last_error);
+    assert_eq!(
+        started.phase, "running",
+        "启动失败：{:?}",
+        started.last_error
+    );
+    assert!(!started.token.is_empty(), "必须生成入站访问令牌");
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 
-    let client = reqwest::Client::new();
+    let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert(
+        reqwest::header::AUTHORIZATION,
+        format!("Bearer {}", started.token).parse().expect("令牌头"),
+    );
+    let client = reqwest::Client::builder()
+        .default_headers(headers)
+        .build()
+        .expect("构造客户端");
     let base = format!("http://127.0.0.1:{}", started.port);
 
     // /v1/models：客户端靠它枚举模型

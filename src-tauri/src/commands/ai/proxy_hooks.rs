@@ -44,6 +44,32 @@ impl ApplicationHooks for AppProxyHooks {
             tracing::warn!(%error, "proxy failure persistence failed");
         }
     }
+    fn gate_reason(&self, tool: &str) -> Option<String> {
+        if tool != super::usage::tool_ids::BUDDY2API {
+            return None;
+        }
+        crate::commands::buddy::twoapi::risk_guard::pause_message()
+    }
+    fn record_upstream_outcome(&self, tool: &str, ok: bool, kind: Option<&str>) {
+        if tool != super::usage::tool_ids::BUDDY2API {
+            return;
+        }
+        if ok {
+            crate::commands::buddy::twoapi::risk_guard::observe(true, None);
+            return;
+        }
+        if let Some(signal) =
+            kind.and_then(crate::commands::buddy::twoapi::risk_guard::risk_signal_for_failure_kind)
+        {
+            crate::commands::buddy::twoapi::risk_guard::observe(false, Some(signal));
+        }
+    }
+    fn failure_hint(&self, tool: &str, kind: &str) -> Option<String> {
+        if tool != super::usage::tool_ids::BUDDY2API {
+            return None;
+        }
+        crate::commands::buddy::twoapi::risk_guard::failure_hint(kind)
+    }
 }
 
 // ─── 协同 agent 总线端点（C/D/E：agent 主动互聊 / 消息 / 任务流） ───
@@ -185,5 +211,17 @@ mod tests {
             assert!(!hooks.independently_authenticated(path));
         }
         let _: Router<ProxyState> = hooks.extend_routes(Router::new());
+    }
+
+    #[test]
+    fn risk_gate_and_hints_only_apply_to_buddy2api() {
+        let hooks = AppProxyHooks;
+        assert!(hooks.gate_reason("claude-code").is_none());
+        assert!(hooks.failure_hint("claude-code", "channel_check").is_none());
+        hooks.record_upstream_outcome("claude-code", false, Some("rate_limit"));
+        let tool = crate::commands::ai::usage::tool_ids::BUDDY2API;
+        assert!(hooks.failure_hint(tool, "channel_check").is_some());
+        assert!(hooks.failure_hint(tool, "account_banned").is_some());
+        assert!(hooks.failure_hint(tool, "bad_params").is_none());
     }
 }
