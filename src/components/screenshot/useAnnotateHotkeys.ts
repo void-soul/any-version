@@ -5,6 +5,7 @@ import { resolveShortcut, type ShortcutOverrides } from "./screenshotShortcuts";
 export interface AnnotateHotkeysOptions {
   editing: boolean;
   ocrOpen: boolean;
+  qrOpen?: boolean;
   preview: boolean;
   recordMode: boolean;
   recording?: boolean;
@@ -16,7 +17,14 @@ export interface AnnotateHotkeysOptions {
   shortcutOverrides?: ShortcutOverrides | null;
   onCancelEdit: () => void;
   onCloseOcr: () => void;
+  onCloseQr?: () => void;
   onQuit: () => void;
+  /** Esc 逐级返回：关闭编辑/弹层/取色/录制模式后调用（缺省直接退出）。 */
+  onEscapeBack?: () => void;
+  /** Enter：返回 true 表示已消费（如闭合多边形草稿）。 */
+  onEnter?: () => boolean;
+  /** Backspace/Delete：返回 true 表示已消费（如撤销多边形草稿顶点）。 */
+  onRemoveDraftPoint?: () => boolean;
   onExitRecordMode: () => void;
   onToggleRecordMode?: () => void;
   onUndo: () => void;
@@ -54,6 +62,20 @@ export function useAnnotateHotkeys(options: AnnotateHotkeysOptions): void {
       ) {
         return;
       }
+      if (event.key === "Enter" && o.onEnter?.()) {
+        event.preventDefault();
+        return;
+      }
+      if (
+        (event.key === "Backspace" || event.key === "Delete") &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.metaKey &&
+        o.onRemoveDraftPoint?.()
+      ) {
+        event.preventDefault();
+        return;
+      }
       const action = resolveShortcut(
         event,
         {
@@ -73,9 +95,11 @@ export function useAnnotateHotkeys(options: AnnotateHotkeysOptions): void {
       if (action.kind === "escape") {
         event.preventDefault();
         if (o.editing) o.onCancelEdit();
+        else if (o.qrOpen && o.onCloseQr) o.onCloseQr();
         else if (o.pickerActive) (o.onExitPicker ?? o.onTogglePicker)?.();
         else if (o.ocrOpen) o.onCloseOcr();
         else if (o.recordMode) o.onExitRecordMode();
+        else if (o.onEscapeBack) o.onEscapeBack();
         else o.onQuit();
         return;
       }

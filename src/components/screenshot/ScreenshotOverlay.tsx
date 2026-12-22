@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Rect } from "./annotationModel";
 import {
   cancelScreenshot,
   getFrameBlob,
@@ -10,8 +9,7 @@ import {
   type ScreenshotMonitor,
   type ScreenshotSessionInfo,
 } from "./api";
-import AnnotateView from "./AnnotateView";
-import SelectView from "./SelectView";
+import CaptureView from "./CaptureView";
 
 const quietCancel = () => {
   void cancelScreenshot().catch((err) => console.warn("[screenshot] 关闭浮层失败", err));
@@ -24,7 +22,6 @@ export default function ScreenshotOverlay() {
   const [info, setInfo] = useState<ScreenshotSessionInfo | null>(null);
   const [monitor, setMonitor] = useState<ScreenshotMonitor | null>(null);
   const [bg, setBg] = useState<ImageBitmap | null>(null);
-  const [crop, setCrop] = useState<Rect | null>(null);
   const [error, setError] = useState("");
   const [uiScale, setUiScale] = useState(() => window.devicePixelRatio || 1);
 
@@ -168,17 +165,5 @@ export default function ScreenshotOverlay() {
     );
   }
 
-  if (crop) {
-    return <AnnotateView monitor={monitor} bg={bg} crop={crop} uiScale={uiScale} />;
-  }
-
-  return (
-    <SelectView
-      monitor={monitor}
-      bg={bg}
-      info={info}
-      onConfirm={setCrop}
-      onCancel={quietCancel}
-    />
-  );
+  return <CaptureView monitor={monitor} bg={bg} info={info} uiScale={uiScale} />;
 }

@@ -1,13 +1,21 @@
 import { ACCENT } from "./render";
 import type { Rect } from "./annotationModel";
+import LongShotLivePreview from "./LongShotLivePreview";
 
 interface LongShotFrameProps {
   crop: Rect;
   uiScale: number;
+  previewBase64?: string;
+  compositeHeight?: number;
 }
 
-/** 长截图滚动期间的全屏浮层画面：选区内透明（透出下方实时窗口），选区外暗化并保留高亮边框。 */
-export default function LongShotFrame({ crop, uiScale }: LongShotFrameProps) {
+/** 长截图滚动期间的全屏浮层画面：选区内透明（透出下方实时窗口），选区外暗化并保留高亮边框；旁边显示实时拼接预览。 */
+export default function LongShotFrame({
+  crop,
+  uiScale,
+  previewBase64 = "",
+  compositeHeight = 0,
+}: LongShotFrameProps) {
   const scale = uiScale > 0 ? uiScale : 1;
   const left = crop.x / scale;
   const top = crop.y / scale;
@@ -27,6 +35,14 @@ export default function LongShotFrame({ crop, uiScale }: LongShotFrameProps) {
           boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.42)",
         }}
       />
+      {previewBase64 && compositeHeight > 0 && (
+        <LongShotLivePreview
+          crop={crop}
+          uiScale={uiScale}
+          previewBase64={previewBase64}
+          compositeHeight={compositeHeight}
+        />
+      )}
     </div>
   );
 }

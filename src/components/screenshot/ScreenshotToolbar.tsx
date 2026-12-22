@@ -71,10 +71,8 @@ export interface ScreenshotToolbarProps {
   onUndo: () => void;
   onRedo: () => void;
   selectedNumber: number | null;
-  numberHasArrow: boolean;
   hasNumbers: boolean;
   onStepNumber: (delta: number) => void;
-  onToggleNumberArrow: () => void;
   onRenumber: () => void;
   busy: boolean;
   status: string;
@@ -117,7 +115,7 @@ export default function ScreenshotToolbar(props: ScreenshotToolbarProps) {
     tool, onToolChange, color, onColorChange, colorFormat, onCycleColorFormat, picking,
     onTogglePicker, strokeWidth, onStrokeWidthChange,
     canUndo, canRedo, onUndo, onRedo,
-    selectedNumber, numberHasArrow, hasNumbers, onStepNumber, onToggleNumberArrow, onRenumber,
+    selectedNumber, hasNumbers, onStepNumber, onRenumber,
     busy, status, onCopy, onCopyFile, onSave, onSaveAs, onCancel,
     recordFormat = "mp4", onRecordFormatChange, recordMode = false, recorded = false,
     progress = null, onEnterRecordMode, onExitRecordMode, onStartRecord, onOcr, onTranslate,
@@ -439,11 +437,9 @@ export default function ScreenshotToolbar(props: ScreenshotToolbarProps) {
               onArrowDashedChange={props.onArrowDashedChange}
               onArrowCurvedChange={props.onArrowCurvedChange}
               selectedNumber={selectedNumber}
-              numberHasArrow={numberHasArrow}
               hasNumbers={hasNumbers}
               busy={busy}
               onStepNumber={onStepNumber}
-              onToggleNumberArrow={onToggleNumberArrow}
               onRenumber={onRenumber}
             />
           </>

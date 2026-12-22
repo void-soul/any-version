@@ -77,18 +77,71 @@ export function pointInRect(point: Point, rect: Rect): boolean {
   );
 }
 
-/** 计算标注工具栏在选区附近的固定定位（视口 CSS 像素）：优先放在选区下方，放不下则放到上方。 */
-export function toolbarPlacement(
-  crop: Rect,
-  uiScale: number,
+const EDGE_MARGIN = 12;
+const SELECTION_GAP = 8;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(min, value), Math.max(min, max));
+}
+
+/** 选区物理像素矩形换算为视口 CSS 像素（uiScale = 物理像素 / CSS 像素，非法值回退为 1）。 */
+export function rectToCss(rect: Rect, uiScale: number): Rect {
+  const scale = uiScale > 0 ? uiScale : 1;
+  return {
+    x: rect.x / scale,
+    y: rect.y / scale,
+    width: rect.width / scale,
+    height: rect.height / scale,
+  };
+}
+
+/** 选区调整面板定位（视口 CSS 像素）：优先贴选区左侧，放不下改右侧，两侧都不足时选空间较大一侧并夹取到视口内。 */
+export function selectionPanelPlacement(
+  panel: { width: number; height: number },
+  selection: Rect,
   viewport: { w: number; h: number },
-): { left: number; top: number; maxWidth: number } {
-  const left = crop.x / uiScale;
-  const top = crop.y / uiScale;
-  const bottom = top + crop.height / uiScale;
-  // 主条 + 第二行参数条的总高度约 80 CSS 像素，给上下各留出空间避免第二行超出视口。
-  const barHeight = 86;
-  const toolbarTop = bottom + barHeight <= viewport.h ? bottom + 10 : Math.max(8, top - barHeight);
-  const toolbarLeft = viewport.w > 640 ? Math.max(8, Math.min(left, viewport.w - 620)) : 8;
-  return { left: toolbarLeft, top: toolbarTop, maxWidth: Math.max(240, viewport.w - 16) };
+): { left: number; top: number } {
+  const leftSide = selection.x - panel.width - SELECTION_GAP;
+  const rightSide = selection.x + selection.width + SELECTION_GAP;
+  const maxLeft = Math.max(EDGE_MARGIN, viewport.w - panel.width - EDGE_MARGIN);
+  let left: number;
+  if (leftSide >= EDGE_MARGIN) {
+    left = leftSide;
+  } else if (rightSide <= maxLeft) {
+    left = rightSide;
+  } else {
+    const leftSpace = selection.x;
+    const rightSpace = viewport.w - (selection.x + selection.width);
+    left = rightSpace > leftSpace ? rightSide : leftSide;
+  }
+  const maxTop = Math.max(EDGE_MARGIN, viewport.h - panel.height - EDGE_MARGIN);
+  return {
+    left: Math.round(clamp(left, EDGE_MARGIN, maxLeft)),
+    top: Math.round(clamp(selection.y, EDGE_MARGIN, maxTop)),
+  };
+}
+
+/** 底部标注栏定位（视口 CSS 像素）：优先贴选区下方并水平居中，下方放不下翻到上方，上下都不足回退视口底部。 */
+export function toolbarPlacement(
+  toolbar: { width: number; height: number },
+  selection: Rect,
+  viewport: { w: number; h: number },
+): { left: number; top: number } {
+  const maxLeft = Math.max(EDGE_MARGIN, viewport.w - toolbar.width - EDGE_MARGIN);
+  const centered = selection.x + (selection.width - toolbar.width) / 2;
+  const below = selection.y + selection.height + SELECTION_GAP;
+  const above = selection.y - toolbar.height - SELECTION_GAP;
+  const maxTop = Math.max(EDGE_MARGIN, viewport.h - toolbar.height - EDGE_MARGIN);
+  let top: number;
+  if (below <= maxTop) {
+    top = Math.max(EDGE_MARGIN, below);
+  } else if (above >= EDGE_MARGIN) {
+    top = above;
+  } else {
+    top = maxTop;
+  }
+  return {
+    left: Math.round(clamp(centered, EDGE_MARGIN, maxLeft)),
+    top: Math.round(clamp(top, EDGE_MARGIN, maxTop)),
+  };
 }

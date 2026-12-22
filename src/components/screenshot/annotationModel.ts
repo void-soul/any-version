@@ -113,76 +113,6 @@ export function numberArrowTarget(ann: Annotation): Point | null {
   return ann.points[1];
 }
 
-/** 添加或移除编号的指向箭头（添加时箭头指向 fallbackTarget）。 */
-export function toggleNumberArrow(state: HistoryState, id: number, fallbackTarget: Point): HistoryState {
-  let changed = false;
-  const next = state.annotations.map((item) => {
-    if (item.id !== id || item.kind !== "number" || item.points.length === 0) return item;
-    changed = true;
-    if (item.points.length >= 2) return { ...item, points: [item.points[0]] };
-    return { ...item, points: [item.points[0], { ...fallbackTarget }] };
-  });
-  return changed ? commit(state, next) : state;
-}
-
-/** 修改编号箭头的指向；仅对已带箭头的编号生效。 */
-export function setNumberArrowTarget(state: HistoryState, id: number, target: Point): HistoryState {
-  let changed = false;
-  const next = state.annotations.map((item) => {
-    if (item.id !== id || item.kind !== "number" || item.points.length < 2) return item;
-    const current = item.points[1];
-    if (current.x === target.x && current.y === target.y) return item;
-    changed = true;
-    return { ...item, points: [item.points[0], { x: target.x, y: target.y }] };
-  });
-  return changed ? commit(state, next) : state;
-}
-
-/** 移除编号的指向箭头。 */
-export function removeNumberArrow(state: HistoryState, id: number): HistoryState {
-  let changed = false;
-  const next = state.annotations.map((item) => {
-    if (item.id !== id || item.kind !== "number" || item.points.length < 2) return item;
-    changed = true;
-    return { ...item, points: [item.points[0]] };
-  });
-  return changed ? commit(state, next) : state;
-}
-
-/** 拖拽箭头尖端时的实时预览（不写历史）。 */
-export function previewNumberArrowTarget(state: HistoryState, id: number, target: Point): HistoryState {
-  const annotations = state.annotations.map((item) => {
-    if (item.id !== id || item.kind !== "number" || item.points.length < 2) return item;
-    return { ...item, points: [item.points[0], { x: target.x, y: target.y }] };
-  });
-  return { ...state, annotations };
-}
-
-/** 结束箭头尖端拖拽：写入一次历史；hide 为 true 时移除箭头。 */
-export function finishNumberArrowDrag(
-  state: HistoryState,
-  id: number,
-  target: Point,
-  hide: boolean,
-  snapshot: Annotation[],
-): HistoryState {
-  const annotations = state.annotations.map((item) => {
-    if (item.id !== id || item.kind !== "number" || item.points.length < 2) return item;
-    return { ...item, points: hide ? [item.points[0]] : [item.points[0], { x: target.x, y: target.y }] };
-  });
-  return { annotations, past: [...state.past, snapshot], future: [] };
-}
-
-/** 切换编号箭头：无箭头时添加默认指向（右下方，限制在选区内），有箭头时移除。 */
-export function toggleNumberArrowAt(state: HistoryState, id: number, crop: Rect): HistoryState {
-  const target = state.annotations.find((item) => item.id === id && item.kind === "number");
-  if (!target || target.points.length === 0) return state;
-  if (target.points.length >= 2) return toggleNumberArrow(state, id, { x: 0, y: 0 });
-  const center = target.points[0];
-  const r = numberRadius(target);
-  return toggleNumberArrow(state, id, clampPointToRect({ x: center.x + r * 3, y: center.y + r * 3 }, crop));
-}
-
 /** 修改指定文字标注的内容；内容为空时删除该标注。无变化时不产生历史。 */
 export function editText(state: HistoryState, id: number, value: string): HistoryState {
   let changed = false;
@@ -338,13 +268,6 @@ function hitLine(points: Point[], p: Point, tol: number): boolean {
     if (distanceToSegment(p, points[i - 1], points[i]) <= tol) return true;
   }
   return false;
-}
-
-/** 是否点中编号箭头尖端的拖拽控制点。 */
-export function hitTestNumberArrowTip(ann: Annotation, p: Point, tolerance = 8): boolean {
-  const target = numberArrowTarget(ann);
-  if (!target) return false;
-  return Math.hypot(p.x - target.x, p.y - target.y) <= tolerance;
 }
 
 export function hitTestAnnotation(ann: Annotation, p: Point, tolerance = 4): boolean {

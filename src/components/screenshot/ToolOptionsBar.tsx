@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { ArrowUpRight, Minus, Pipette, Plus, RotateCcw } from "lucide-react";
+import { Minus, Pipette, Plus, RotateCcw } from "lucide-react";
 import type { ToolKind } from "./annotationModel";
 import { formatColor, type ColorFormat } from "./colorFormat";
 import { bindingFor, type ShortcutOverrides } from "./screenshotShortcuts";
@@ -24,11 +24,9 @@ export interface ToolOptionsBarProps {
   onArrowDashedChange: (dashed: boolean) => void;
   onArrowCurvedChange: (curved: boolean) => void;
   selectedNumber: number | null;
-  numberHasArrow: boolean;
   hasNumbers: boolean;
   busy: boolean;
   onStepNumber: (delta: number) => void;
-  onToggleNumberArrow: () => void;
   onRenumber: () => void;
 }
 
@@ -43,8 +41,8 @@ export default function ToolOptionsBar(props: ToolOptionsBarProps) {
     tool, color, onColorChange, colorFormat, onCycleColorFormat, picking, onTogglePicker,
     strokeWidth, onStrokeWidthChange,
     arrowStyleVisible, arrowDashed, arrowCurved, onArrowDashedChange, onArrowCurvedChange,
-    selectedNumber, numberHasArrow, hasNumbers, busy,
-    onStepNumber, onToggleNumberArrow, onRenumber,
+    selectedNumber, hasNumbers, busy,
+    onStepNumber, onRenumber,
   } = props;
 
   const drawing = tool !== "select";
@@ -148,17 +146,6 @@ export default function ToolOptionsBar(props: ToolOptionsBarProps) {
               <Plus className="w-3.5 h-3.5" />
             </button>
           </div>
-          <button
-            type="button"
-            title={t("screenshot.numberArrow")}
-            aria-label={t("screenshot.numberArrow")}
-            aria-pressed={numberHasArrow}
-            disabled={busy}
-            onClick={onToggleNumberArrow}
-            className={`${chip} ${numberHasArrow ? "bg-sky-500 text-white" : "text-slate-200 hover:bg-white/10"}`}
-          >
-            <ArrowUpRight className="w-4 h-4" />
-          </button>
           {hasNumbers && (
             <button
               type="button"

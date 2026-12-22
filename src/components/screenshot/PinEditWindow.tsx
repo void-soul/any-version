@@ -2,11 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  numberArrowTarget,
   redo,
   renumberAll,
   stepNumber,
-  toggleNumberArrowAt,
   undo,
   type Rect,
   type ToolKind,
@@ -208,7 +206,6 @@ function PinEditEditor({ id, bg }: PinEditEditorProps) {
   const selectedAnn = history.annotations.find((item) => item.id === selectedId) ?? null;
   const selectedNumberAnn = selectedAnn && selectedAnn.kind === "number" ? selectedAnn : null;
   const selectedNumber = selectedNumberAnn ? selectedNumberAnn.number ?? null : null;
-  const numberHasArrow = selectedNumberAnn ? numberArrowTarget(selectedNumberAnn) !== null : false;
   const hasNumbers = history.annotations.some((item) => item.kind === "number");
   const selectedArrow = selectedAnn && selectedAnn.kind === "arrow" ? selectedAnn : null;
 
@@ -257,13 +254,9 @@ function PinEditEditor({ id, bg }: PinEditEditorProps) {
           onUndo={() => setHistory(undo)}
           onRedo={() => setHistory(redo)}
           selectedNumber={selectedNumber}
-          numberHasArrow={numberHasArrow}
           hasNumbers={hasNumbers}
           onStepNumber={(delta) => {
             if (selectedNumberAnn) setHistory((h) => stepNumber(h, selectedNumberAnn.id, delta));
-          }}
-          onToggleNumberArrow={() => {
-            if (selectedNumberAnn) setHistory((h) => toggleNumberArrowAt(h, selectedNumberAnn.id, crop));
           }}
           onRenumber={() => setHistory(renumberAll)}
           busy={busy}

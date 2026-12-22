@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import type { Rect } from "./annotationModel";
 import {
@@ -17,6 +17,8 @@ export interface LongShotState {
   finishing: boolean;
   frames: number;
   height: number;
+  /** 当前已拼接画面的缩略预览（base64 PNG，空串表示尚无）。 */
+  previewBase64: string;
   result: LongShotResult | null;
   error: string;
   start: () => void;
@@ -30,8 +32,10 @@ export function useLongShot(monitor: ScreenshotMonitor, crop: Rect): LongShotSta
   const [finishing, setFinishing] = useState(false);
   const [frames, setFrames] = useState(0);
   const [height, setHeight] = useState(0);
+  const [previewBase64, setPreviewBase64] = useState("");
   const [result, setResult] = useState<LongShotResult | null>(null);
   const [error, setError] = useState("");
+  const failedRef = useRef(false);
   const pinX = monitor.x + Math.round(crop.x);
   const pinY = monitor.y + Math.round(crop.y);
 
@@ -42,9 +46,11 @@ export function useLongShot(monitor: ScreenshotMonitor, crop: Rect): LongShotSta
       if (disposed) return;
       const payload = event.payload;
       if (payload.phase === "started" || payload.phase === "progress") {
+        if (failedRef.current) return;
         setRunning(true);
         setFrames(payload.frames);
         setHeight(payload.height);
+        setPreviewBase64(payload.previewBase64 ?? "");
         setError("");
       } else if (payload.phase === "done") {
         void (async () => {
@@ -89,6 +95,7 @@ export function useLongShot(monitor: ScreenshotMonitor, crop: Rect): LongShotSta
       } else if (payload.phase === "error") {
         setRunning(false);
         setFinishing(false);
+        setPreviewBase64("");
         setError(payload.message || "长截图失败");
       }
     })
@@ -104,9 +111,11 @@ export function useLongShot(monitor: ScreenshotMonitor, crop: Rect): LongShotSta
   }, [pinX, pinY]);
 
   const start = useCallback(() => {
+    failedRef.current = false;
     setError("");
     setFrames(0);
     setFinishing(false);
+    setPreviewBase64("");
     setHeight(Math.max(1, Math.round(crop.height)));
     setRunning(true);
     const x = Math.max(0, Math.round(crop.x));
@@ -114,6 +123,7 @@ export function useLongShot(monitor: ScreenshotMonitor, crop: Rect): LongShotSta
     const width = Math.max(1, Math.round(crop.width));
     const heightValue = Math.max(1, Math.round(crop.height));
     void startLongShot(monitor.index, x, y, width, heightValue).catch((err) => {
+      failedRef.current = true;
       setRunning(false);
       setError(String(err));
     });
@@ -131,5 +141,5 @@ export function useLongShot(monitor: ScreenshotMonitor, crop: Rect): LongShotSta
     void cancelScreenshot().catch((err) => console.warn("[screenshot] 取消长截图失败", err));
   }, []);
 
-  return { running, finishing, frames, height, result, error, start, finish, cancel };
+  return { running, finishing, frames, height, previewBase64, result, error, start, finish, cancel };
 }

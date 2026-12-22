@@ -6,6 +6,8 @@ import {
   normalizeRect,
   pickWindowAt,
   rectFromPoints,
+  rectToCss,
+  selectionPanelPlacement,
   toolbarPlacement,
 } from "./selectionGeometry";
 
@@ -62,12 +64,61 @@ describe("selection geometry", () => {
     expect(pickWindowAt([], { x: 1, y: 1 })).toBeNull();
   });
 
-  it("工具栏上下两行都能放进视口：优先下方，放不下放到上方", () => {
-    const crop = { x: 100, y: 100, width: 200, height: 120 };
-    const below = toolbarPlacement(crop, 1, { w: 800, h: 600 });
-    expect(below.left).toBe(100);
-    expect(below.top).toBe(230);
-    const above = toolbarPlacement({ x: 100, y: 400, width: 200, height: 120 }, 1, { w: 800, h: 600 });
-    expect(above.top).toBe(314);
+  it("rectToCss 把物理像素选区换算为 CSS 像素，非法缩放回退为 1", () => {
+    expect(rectToCss({ x: 200, y: 100, width: 400, height: 300 }, 2)).toEqual({
+      x: 100,
+      y: 50,
+      width: 200,
+      height: 150,
+    });
+    expect(rectToCss({ x: 200, y: 100, width: 400, height: 300 }, 0)).toEqual({
+      x: 200,
+      y: 100,
+      width: 400,
+      height: 300,
+    });
+  });
+
+  it("选区调整面板优先贴选区左侧，左侧放不下改到右侧", () => {
+    const viewport = { w: 800, h: 600 };
+    expect(
+      selectionPanelPlacement({ width: 112, height: 240 }, { x: 300, y: 100, width: 400, height: 300 }, viewport),
+    ).toEqual({ left: 180, top: 100 });
+    expect(
+      selectionPanelPlacement({ width: 112, height: 240 }, { x: 40, y: 120, width: 400, height: 300 }, viewport),
+    ).toEqual({ left: 448, top: 120 });
+  });
+
+  it("选区调整面板两侧都放不下时选空间较大一侧并夹取到视口内", () => {
+    const viewport = { w: 800, h: 600 };
+    expect(
+      selectionPanelPlacement({ width: 112, height: 240 }, { x: 10, y: 100, width: 700, height: 300 }, viewport),
+    ).toEqual({ left: 676, top: 100 });
+    expect(
+      selectionPanelPlacement({ width: 112, height: 240 }, { x: 300, y: 520, width: 200, height: 60 }, viewport),
+    ).toEqual({ left: 180, top: 348 });
+    expect(
+      selectionPanelPlacement({ width: 112, height: 700 }, { x: 300, y: 100, width: 200, height: 120 }, viewport),
+    ).toEqual({ left: 180, top: 12 });
+  });
+
+  it("底部标注栏贴选区下方并水平居中，下方放不下时翻到上方", () => {
+    const viewport = { w: 800, h: 600 };
+    expect(
+      toolbarPlacement({ width: 300, height: 72 }, { x: 250, y: 120, width: 400, height: 200 }, viewport),
+    ).toEqual({ left: 300, top: 328 });
+    expect(
+      toolbarPlacement({ width: 300, height: 72 }, { x: 250, y: 300, width: 400, height: 220 }, viewport),
+    ).toEqual({ left: 300, top: 220 });
+  });
+
+  it("底部标注栏贴近视口边缘时水平夹取，上下都放不下时回退到视口底部", () => {
+    const viewport = { w: 800, h: 600 };
+    expect(
+      toolbarPlacement({ width: 300, height: 72 }, { x: 0, y: 120, width: 100, height: 100 }, viewport),
+    ).toEqual({ left: 12, top: 228 });
+    expect(
+      toolbarPlacement({ width: 300, height: 72 }, { x: 100, y: 10, width: 600, height: 580 }, viewport),
+    ).toEqual({ left: 250, top: 516 });
   });
 });

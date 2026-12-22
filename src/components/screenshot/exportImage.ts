@@ -1,15 +1,19 @@
 import { annotationBounds, type Annotation, type Rect } from "./annotationModel";
 import type { VideoMosaic } from "./api";
 import { drawAnnotation } from "./render";
+import { traceSelectionPath } from "./selectionRender";
+import type { SelectionShape } from "./selectionShape";
 
 /**
  * 把冻结帧的选区内画面与全部标注合成为 PNG。
  * 标注坐标与选区均使用显示器物理像素；导出的图片尺寸即选区物理尺寸。
+ * 传入 `mask` 时按选区形状裁剪，形状外（圆角/椭圆/多边形）保留透明。
  */
 export function renderSelectionPng(
   bg: CanvasImageSource,
   crop: Rect,
   annotations: Annotation[],
+  mask?: SelectionShape | null,
 ): string {
   const width = Math.max(1, Math.round(crop.width));
   const height = Math.max(1, Math.round(crop.height));
@@ -19,9 +23,14 @@ export function renderSelectionPng(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("无法创建导出画布");
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(bg, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
   ctx.save();
   ctx.translate(-crop.x, -crop.y);
+  if (mask) {
+    ctx.beginPath();
+    traceSelectionPath(ctx, mask);
+    ctx.clip();
+  }
+  ctx.drawImage(bg, crop.x, crop.y, crop.width, crop.height, crop.x, crop.y, width, height);
   for (const ann of annotations) {
     drawAnnotation(ctx, ann, bg);
   }

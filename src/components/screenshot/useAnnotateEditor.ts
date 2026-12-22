@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   annotationBounds,
   clampPointToRect,
@@ -7,13 +7,8 @@ import {
   editText,
   emptyHistory,
   extrasFor,
-  finishNumberArrowDrag,
-  hitTestNumberArrowTip,
   hitTestTopmost,
   nextNumber,
-  numberArrowTarget,
-  numberRadius,
-  previewNumberArrowTarget,
   recolorAnnotation,
   removeAnnotation,
   translateAnnotation,
@@ -29,22 +24,28 @@ import { defaultArrowControl } from "./arrowGeometry";
 import { finishArrowPointDrag, hitTestArrowHandle, previewArrowPoint } from "./arrowModel";
 import { cycleColorFormat as nextColorFormat, type ColorFormat } from "./colorFormat";
 import { clientToPhysical, drawAnnotateScene } from "./render";
+import type { SelectionShape } from "./selectionShape";
 
 interface AnnotateEditorOptions {
   bg: CanvasImageSource;
   crop: Rect;
+  /** 截图选区形状：提供时画布按形状裁剪并描边；贴图编辑窗口缺省按矩形。 */
+  shape?: SelectionShape | null;
   uiScale: number;
   /** 录制模式等禁止画布编辑的场景。 */
   disabled?: boolean;
   /** 外部底图源（录像回放）每更新一帧自增，驱动场景重绘。 */
   bgRevision?: number;
+  /** 复用外部画布（截图统一界面与选区共用一个全屏画布）。 */
+  canvasRef?: React.RefObject<HTMLCanvasElement | null>;
+  /** 关闭内部场景自绘（由统一界面合并绘制选区与标注）。 */
+  drawScene?: boolean;
 }
 
 type Gesture =
   | { mode: "draw"; tool: DrawKind; start: Point }
   | { mode: "pen"; points: Point[] }
   | { mode: "move"; id: number; last: Point; snapshot: Annotation[]; bounds: Rect; moved: boolean }
-  | { mode: "arrow"; id: number; snapshot: Annotation[]; last: Point; moved: boolean }
   | {
       mode: "arrowPoint";
       id: number;
@@ -62,11 +63,15 @@ type Gesture =
 export function useAnnotateEditor({
   bg,
   crop,
+  shape = null,
   uiScale,
   disabled = false,
   bgRevision = 0,
+  canvasRef: externalCanvasRef,
+  drawScene = true,
 }: AnnotateEditorOptions) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const internalCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const canvasRef = externalCanvasRef ?? internalCanvasRef;
   const inputRef = useRef<HTMLInputElement | null>(null);
   const annIdRef = useRef(1);
   const gestureRef = useRef<Gesture | null>(null);
@@ -95,6 +100,7 @@ export function useAnnotateEditor({
   }, [editingToken]);
 
   useEffect(() => {
+    if (!drawScene) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -104,12 +110,13 @@ export function useAnnotateEditor({
       height: canvas.height,
       bg,
       crop,
+      shape,
       annotations: history.annotations,
       draft,
       selectedId,
       scale: uiScale,
     });
-  }, [bg, crop, history.annotations, draft, selectedId, uiScale, disabled, bgRevision]);
+  }, [bg, crop, shape, history.annotations, draft, selectedId, uiScale, disabled, bgRevision, drawScene, canvasRef]);
 
   const updateDraft = (next: Annotation | null) => {
     draftRef.current = next;
@@ -170,22 +177,6 @@ export function useAnnotateEditor({
 
   const arrowStyle = (): Partial<Annotation> => ({ dashed: arrowDashed, curved: arrowCurved });
 
-  const startArrowDrag = (ann: Annotation, raw: Point): boolean => {
-    if (ann.kind !== "number") return false;
-    const target = numberArrowTarget(ann);
-    if (!target) return false;
-    const tipTol = Math.max(10 * uiScale, tolerance);
-    if (!hitTestNumberArrowTip(ann, raw, tipTol)) return false;
-    gestureRef.current = {
-      mode: "arrow",
-      id: ann.id,
-      snapshot: history.annotations,
-      last: target,
-      moved: false,
-    };
-    return true;
-  };
-
   const startArrowHandleDrag = (ann: Annotation, raw: Point): boolean => {
     if (ann.kind !== "arrow") return false;
     const handleTol = Math.max(10 * uiScale, tolerance);
@@ -220,7 +211,6 @@ export function useAnnotateEditor({
     if (tool === "select") {
       capturePointer(event);
       const selected = history.annotations.find((item) => item.id === selectedId);
-      if (selected && startArrowDrag(selected, raw)) return;
       if (selected && startArrowHandleDrag(selected, raw)) return;
       const hit = hitTestTopmost(history.annotations, raw, tolerance);
       setSelectedId(hit ? hit.id : null);
@@ -255,7 +245,7 @@ export function useAnnotateEditor({
       );
       if (existing) {
         setSelectedId(existing.id);
-        if (!startArrowDrag(existing, raw)) startMove(existing, raw);
+        startMove(existing, raw);
         return;
       }
       const ann = buildAnnotation("number", [p], { number: nextNumber(history.annotations) });
@@ -309,14 +299,6 @@ export function useAnnotateEditor({
         g.moved = false;
         updateDraft(g.ann);
       }
-      return;
-    }
-    if (g.mode === "arrow") {
-      const target = clampPointToRect(raw, crop);
-      if (target.x === g.last.x && target.y === g.last.y) return;
-      g.last = target;
-      g.moved = true;
-      setHistory((h) => previewNumberArrowTarget(h, g.id, target));
       return;
     }
     if (g.mode === "arrowPoint") {
@@ -381,17 +363,6 @@ export function useAnnotateEditor({
       setSelectedId(ann.id);
       return;
     }
-    if (g.mode === "arrow") {
-      if (!g.moved) return;
-      const end = clampPointToRect(pointFromEvent(event), crop);
-      const base = g.snapshot.find((item) => item.id === g.id);
-      const center = base?.points[0];
-      const hide = Boolean(
-        base && center && Math.hypot(end.x - center.x, end.y - center.y) <= numberRadius(base) * 0.75,
-      );
-      setHistory((h) => finishNumberArrowDrag(h, g.id, end, hide, g.snapshot));
-      return;
-    }
     if (g.mode === "arrowPoint") {
       if (!g.moved) return;
       const point = clampPointToRect(pointFromEvent(event), crop);
@@ -417,6 +388,17 @@ export function useAnnotateEditor({
     setHistory((h) => removeAnnotation(h, id));
     setSelectedId(null);
   };
+
+  /** 清空全部标注与编辑状态（选区被清除或重新框选时调用）。 */
+  const reset = useCallback(() => {
+    gestureRef.current = null;
+    draftRef.current = null;
+    editingRef.current = null;
+    setHistory(emptyHistory());
+    setSelectedId(null);
+    setDraft(null);
+    setEditing(null);
+  }, []);
 
   const cycleColorFormat = () => setColorFormat((current) => nextColorFormat(current));
 
@@ -460,5 +442,6 @@ export function useAnnotateEditor({
     handlePointerUp,
     handleDoubleClick,
     removeSelected,
+    reset,
   };
 }

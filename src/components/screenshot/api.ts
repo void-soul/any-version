@@ -192,6 +192,8 @@ export interface LongShotEvent {
   frames: number;
   height: number;
   message?: string | null;
+  /** 当前已拼接画面的缩略预览 PNG（base64），仅 started/progress 携带。 */
+  previewBase64?: string | null;
 }
 
 export interface LongShotResult {
@@ -250,10 +252,12 @@ export interface RecordingReadyEvent {
 
 export interface ScreenshotOcrResult {
   text: string;
-  /** 实际使用的引擎："offline"（PP-OCRv6）或 "system"（Windows.Media.Ocr）。 */
+  /** 实际使用的引擎："offline"（PP-OCRv6）或 "system"（Windows.Media.Ocr）；二维码模式为 "qr"。 */
   engine: string;
   /** 离线引擎不可用/失败并回退系统 OCR 时的原因。 */
   fallback?: string | null;
+  /** 仅二维码模式返回：识别到的二维码内容（去重保序）。 */
+  qrCodes?: string[];
 }
 
 export interface ScreenshotOcrStatus {
@@ -263,6 +267,12 @@ export interface ScreenshotOcrStatus {
 
 export function recognizeText(pngBase64: string): Promise<ScreenshotOcrResult> {
   return invoke<ScreenshotOcrResult>("screenshot_ocr", { pngBase64 });
+}
+
+/** 复用 `screenshot_ocr` 的二维码模式解析图片中的二维码内容（无二维码返回空数组）。 */
+export async function scanQrCode(pngBase64: string): Promise<string[]> {
+  const result = await invoke<ScreenshotOcrResult>("screenshot_ocr", { pngBase64, mode: "qr" });
+  return result.qrCodes ?? [];
 }
 
 /** 离线 OCR 环境状态：复用运行组件检测（missing 含 "ocr" 表示未安装）。 */

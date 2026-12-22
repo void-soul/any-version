@@ -6,22 +6,16 @@ import {
   editNumber,
   editText,
   emptyHistory,
-  finishNumberArrowDrag,
   hitTestAnnotation,
-  hitTestNumberArrowTip,
   hitTestTopmost,
   nextNumber,
   numberArrowTarget,
   numberRadius,
-  previewNumberArrowTarget,
   recolorAnnotation,
   redo,
   removeAnnotation,
   renumberAll,
-  setNumberArrowTarget,
   stepNumber,
-  toggleNumberArrow,
-  toggleNumberArrowAt,
   translateAnnotation,
   undo,
   type Annotation,
@@ -98,48 +92,35 @@ describe("annotation numbering", () => {
     expect(undo(inc).annotations[1].number).toBe(5);
   });
 
-  it("编号箭头开关、改指向并随编号一起移动", () => {
-    const start = stateWith([numberAnn(1, 100, 100, 1)]);
-    expect(numberArrowTarget(start.annotations[0])).toBeNull();
-    const withArrow = toggleNumberArrow(start, 1, { x: 160, y: 140 });
-    expect(numberArrowTarget(withArrow.annotations[0])).toEqual({ x: 160, y: 140 });
-    const moved = setNumberArrowTarget(withArrow, 1, { x: 20, y: 40 });
-    expect(numberArrowTarget(moved.annotations[0])).toEqual({ x: 20, y: 40 });
-    const shifted = translateAnnotation(moved.annotations[0], 5, -3);
-    expect(shifted.points).toEqual([{ x: 105, y: 97 }, { x: 25, y: 37 }]);
-    const removed = toggleNumberArrow(moved, 1, { x: 0, y: 0 });
-    expect(removed.annotations[0].points).toEqual([{ x: 100, y: 100 }]);
-    expect(undo(removed).annotations[0].points).toHaveLength(2);
+  it("编号创建时带出的箭头随编号整体移动，无箭头的编号二点指向为空", () => {
+    expect(numberArrowTarget(numberAnn(1, 100, 100, 1))).toBeNull();
+    const withArrow = createAnnotation(
+      2,
+      "number",
+      [{ x: 100, y: 100 }, { x: 160, y: 140 }],
+      "#ef4444",
+      3,
+      { number: 2 },
+    );
+    expect(numberArrowTarget(withArrow)).toEqual({ x: 160, y: 140 });
+    const shifted = translateAnnotation(withArrow, 5, -3);
+    expect(shifted.points).toEqual([{ x: 105, y: 97 }, { x: 165, y: 137 }]);
+    expect(numberArrowTarget(shifted)).toEqual({ x: 165, y: 137 });
   });
 
-  it("编号箭头参与边界、命中与尖端控制点判定", () => {
-    const badge = toggleNumberArrow(stateWith([numberAnn(1, 100, 100, 1)]), 1, { x: 220, y: 100 }).annotations[0];
+  it("编号箭头参与边界与命中判定", () => {
+    const badge = createAnnotation(
+      1,
+      "number",
+      [{ x: 100, y: 100 }, { x: 220, y: 100 }],
+      "#ef4444",
+      3,
+      { number: 1 },
+    );
     const r = numberRadius(badge);
     expect(annotationBounds(badge)).toEqual({ x: 100 - r, y: 100 - r, width: 120 + r, height: r * 2 });
     expect(hitTestAnnotation(badge, { x: 160, y: 101 }, 1)).toBe(true);
     expect(hitTestAnnotation(badge, { x: 160, y: 140 }, 1)).toBe(false);
-    expect(hitTestNumberArrowTip(badge, { x: 216, y: 104 }, 6)).toBe(true);
-    expect(hitTestNumberArrowTip(badge, { x: 160, y: 100 }, 6)).toBe(false);
-    expect(hitTestNumberArrowTip(numberAnn(2, 100, 100, 2), { x: 100, y: 100 }, 6)).toBe(false);
-  });
-
-  it("箭头默认指向在选区内，拖拽预览不写历史、结束时写一次历史", () => {
-    const start = stateWith([numberAnn(1, 1000, 1000, 1)]);
-    const crop = { x: 0, y: 0, width: 1000, height: 1000 };
-    const withArrow = toggleNumberArrowAt(start, 1, crop);
-    const target = numberArrowTarget(withArrow.annotations[0]);
-    expect(target).toEqual({ x: 1000, y: 1000 });
-    const preview = previewNumberArrowTarget(withArrow, 1, { x: 300, y: 400 });
-    expect(numberArrowTarget(preview.annotations[0])).toEqual({ x: 300, y: 400 });
-    expect(preview.past).toEqual(withArrow.past);
-    const snapshot = withArrow.annotations;
-    const done = finishNumberArrowDrag(withArrow, 1, { x: 300, y: 400 }, false, snapshot);
-    expect(numberArrowTarget(done.annotations[0])).toEqual({ x: 300, y: 400 });
-    expect(done.past[done.past.length - 1]).toBe(snapshot);
-    expect(undo(done).annotations).toEqual(snapshot);
-    const hidden = finishNumberArrowDrag(withArrow, 1, { x: 1005, y: 1000 }, true, snapshot);
-    expect(numberArrowTarget(hidden.annotations[0])).toBeNull();
-    expect(toggleNumberArrowAt(withArrow, 1, crop).annotations[0].points).toHaveLength(1);
   });
 
   it("编辑文字：空内容删除标注，内容不变不写历史", () => {

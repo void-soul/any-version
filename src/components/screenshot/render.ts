@@ -1,6 +1,12 @@
 import { annotationBounds, numberRadius, type Annotation, type Point, type Rect } from "./annotationModel";
 import { arrowShaft } from "./arrowGeometry";
 import { arrowHandlePoints } from "./arrowModel";
+import { selectionBounds, type SelectionShape } from "./selectionShape";
+import {
+  drawPolygonDraft,
+  drawShapeBorder,
+  traceSelectionPath,
+} from "./selectionRender";
 import type { LocalWindow } from "./selectionGeometry";
 
 export const ACCENT = "#38bdf8";
@@ -210,14 +216,6 @@ export function drawAnnotation(
   }
 }
 
-function drawSelectionBorder(ctx: CanvasRenderingContext2D, rect: Rect, scale: number): void {
-  ctx.save();
-  ctx.strokeStyle = ACCENT;
-  ctx.lineWidth = Math.max(1.5, 2 * scale);
-  ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
-  ctx.restore();
-}
-
 function drawHoverWindow(ctx: CanvasRenderingContext2D, win: LocalWindow, scale: number): void {
   ctx.save();
   ctx.strokeStyle = ACCENT;
@@ -242,50 +240,51 @@ function drawHoverWindow(ctx: CanvasRenderingContext2D, win: LocalWindow, scale:
   ctx.restore();
 }
 
-function fillOutside(ctx: CanvasRenderingContext2D, width: number, height: number, rect: Rect): void {
-  ctx.fillRect(0, 0, width, rect.y);
-  ctx.fillRect(0, rect.y + rect.height, width, height - rect.y - rect.height);
-  ctx.fillRect(0, rect.y, rect.x, rect.height);
-  ctx.fillRect(rect.x + rect.width, rect.y, width - rect.x - rect.width, rect.height);
+function fillDim(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  ctx.save();
+  ctx.fillStyle = DIM;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
 }
 
 export interface SelectSceneOptions {
   width: number;
   height: number;
   bg: CanvasImageSource;
-  selection: Rect | null;
+  selection: SelectionShape | null;
   hovered: LocalWindow | null;
   scale: number;
+  /** 多边形绘制中的顶点与光标预览点。 */
+  polygonDraft?: Point[];
+  polygonHover?: Point | null;
 }
 
-/** 选择阶段的画面：冻结帧 + 暗化遮罩 + 选区 / 悬停窗口高亮。 */
+/** 选择阶段的画面：冻结帧 + 暗化遮罩 + 选区形状 / 悬停窗口高亮 / 多边形草稿。 */
 export function drawSelectScene(ctx: CanvasRenderingContext2D, opts: SelectSceneOptions): void {
-  const { width, height, bg, selection, hovered, scale } = opts;
+  const { width, height, bg, selection, hovered, scale, polygonDraft = [], polygonHover = null } = opts;
   ctx.clearRect(0, 0, width, height);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(bg, 0, 0, width, height);
   ctx.save();
   ctx.fillStyle = DIM;
-  if (selection && selection.width > 0 && selection.height > 0) {
-    fillOutside(ctx, width, height, selection);
+  const bounds = selection ? selectionBounds(selection) : null;
+  if (selection && bounds && bounds.width > 0 && bounds.height > 0) {
+    // 全屏暗化后按选区形状裁剪并清晰重绘冻结帧（圆角/椭圆/多边形外部保持暗化）。
+    ctx.fillRect(0, 0, width, height);
     ctx.restore();
-    ctx.drawImage(
-      bg,
-      selection.x,
-      selection.y,
-      selection.width,
-      selection.height,
-      selection.x,
-      selection.y,
-      selection.width,
-      selection.height,
-    );
-    drawSelectionBorder(ctx, selection, scale);
+    ctx.save();
+    ctx.beginPath();
+    traceSelectionPath(ctx, selection);
+    ctx.clip();
+    ctx.drawImage(bg, 0, 0, width, height);
+    ctx.restore();
+    drawShapeBorder(ctx, selection, scale, ACCENT);
   } else {
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
     if (hovered) drawHoverWindow(ctx, hovered, scale);
   }
+  if (polygonDraft.length > 0) drawPolygonDraft(ctx, polygonDraft, polygonHover, scale, ACCENT);
 }
 
 export interface AnnotateSceneOptions {
@@ -297,19 +296,26 @@ export interface AnnotateSceneOptions {
   draft: Annotation | null;
   selectedId: number | null;
   scale: number;
+  /** 选区形状遮罩：提供时按形状裁剪底图与标注并沿形状描边；缺省按矩形选区。 */
+  shape?: SelectionShape | null;
 }
 
-/** 标注阶段画面：选区清晰、选区外暗化，绘制全部标注、草稿与选中框。 */
+/** 标注阶段画面：选区清晰、选区外暗化，绘制全部标注、草稿与选中框；提供形状时裁剪到选区形状内。 */
 export function drawAnnotateScene(ctx: CanvasRenderingContext2D, opts: AnnotateSceneOptions): void {
-  const { width, height, bg, crop, annotations, draft, selectedId, scale } = opts;
+  const { width, height, bg, crop, annotations, draft, selectedId, scale, shape = null } = opts;
   ctx.clearRect(0, 0, width, height);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(bg, 0, 0, width, height);
+  fillDim(ctx, width, height);
   ctx.save();
-  ctx.fillStyle = DIM;
-  fillOutside(ctx, width, height, crop);
-  ctx.restore();
-  ctx.drawImage(bg, crop.x, crop.y, crop.width, crop.height, crop.x, crop.y, crop.width, crop.height);
+  if (shape) {
+    ctx.beginPath();
+    traceSelectionPath(ctx, shape);
+    ctx.clip();
+    ctx.drawImage(bg, 0, 0, width, height);
+  } else {
+    ctx.drawImage(bg, crop.x, crop.y, crop.width, crop.height, crop.x, crop.y, crop.width, crop.height);
+  }
   for (const ann of annotations) {
     drawAnnotation(ctx, ann, bg);
     if (ann.id === selectedId) {
@@ -321,16 +327,6 @@ export function drawAnnotateScene(ctx: CanvasRenderingContext2D, opts: AnnotateS
       ctx.setLineDash([6 * scale, 4 * scale]);
       ctx.strokeRect(b.x - pad, b.y - pad, b.width + pad * 2, b.height + pad * 2);
       ctx.setLineDash([]);
-      const arrowTip = ann.kind === "number" ? ann.points[1] : undefined;
-      if (arrowTip) {
-        // 编号箭头尖端的方形拖拽控制点（只画在编辑画面，不进入导出图）。
-        const size = Math.max(5, 6 * scale);
-        ctx.fillStyle = ACCENT;
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = Math.max(1, 1.2 * scale);
-        ctx.fillRect(arrowTip.x - size, arrowTip.y - size, size * 2, size * 2);
-        ctx.strokeRect(arrowTip.x - size, arrowTip.y - size, size * 2, size * 2);
-      }
       if (ann.kind === "arrow") {
         // 箭头端点（方形）与曲线控制点（圆形）手柄，仅编辑画面可见。
         const size = Math.max(5, 6 * scale);
@@ -353,7 +349,16 @@ export function drawAnnotateScene(ctx: CanvasRenderingContext2D, opts: AnnotateS
     }
   }
   if (draft) drawAnnotation(ctx, draft, bg);
-  drawSelectionBorder(ctx, crop, scale);
+  ctx.restore();
+  if (shape) {
+    drawShapeBorder(ctx, shape, scale, ACCENT);
+  } else {
+    ctx.save();
+    ctx.strokeStyle = ACCENT;
+    ctx.lineWidth = Math.max(1.5, 2 * scale);
+    ctx.strokeRect(crop.x, crop.y, crop.width, crop.height);
+    ctx.restore();
+  }
 }
 
 /** 选区角落外侧的尺寸提示（物理像素）。 */
