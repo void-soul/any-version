@@ -161,6 +161,15 @@ impl LongShotAccumulator {
         self.frames
     }
 
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    /// 当前已拼接画面的像素数据（RGBA，行优先）。
+    pub fn composite(&self) -> &[u8] {
+        &self.composite
+    }
+
     pub fn height(&self) -> u32 {
         let row = self.width as usize * 4;
         if row == 0 {
@@ -203,6 +212,40 @@ impl LongShotAccumulator {
     pub fn into_composite(self) -> Vec<u8> {
         self.composite
     }
+}
+
+/// 把当前拼接结果按比例缩小为 RGBA 缩略图（最近邻采样，不放大），返回 (宽, 高, 像素)。
+pub(super) fn preview_rgba(
+    composite: &[u8],
+    width: u32,
+    height: u32,
+    max_w: u32,
+    max_h: u32,
+) -> (u32, u32, Vec<u8>) {
+    let row_bytes = width as usize * 4;
+    if row_bytes == 0 || max_w == 0 || max_h == 0 {
+        return (0, 0, Vec::new());
+    }
+    let rows = (composite.len() / row_bytes).min(height as usize) as u32;
+    if rows == 0 {
+        return (0, 0, Vec::new());
+    }
+    let scale = (max_w as f64 / width as f64)
+        .min(max_h as f64 / rows as f64)
+        .min(1.0);
+    let out_w = ((width as f64 * scale).round() as u32).clamp(1, width.min(max_w));
+    let out_h = ((rows as f64 * scale).round() as u32).clamp(1, rows.min(max_h));
+    let mut out = Vec::with_capacity(out_w as usize * out_h as usize * 4);
+    for oy in 0..out_h {
+        let sy = ((oy as u64 * rows as u64) / out_h as u64) as usize;
+        let src_row = sy * row_bytes;
+        for ox in 0..out_w {
+            let sx = ((ox as u64 * width as u64) / out_w as u64) as usize;
+            let off = src_row + sx * 4;
+            out.extend_from_slice(&composite[off..off + 4]);
+        }
+    }
+    (out_w, out_h, out)
 }
 
 #[cfg(test)]
@@ -353,6 +396,36 @@ mod tests {
         );
         assert_eq!(acc.height(), 170);
         assert_eq!(acc.frames(), 4);
+    }
+
+    #[test]
+    fn preview_downscales_composite_and_preserves_pixels() {
+        let width = 8u32;
+        let height = 100u32;
+        let composite = frame_from_rows(0..height, width);
+        let (pw, ph, data) = preview_rgba(&composite, width, height, 4, 50);
+        assert_eq!((pw, ph), (4, 50));
+        assert_eq!(data.len(), 4 * 50 * 4);
+        assert_eq!(&data[0..4], &row_pixels(0, width)[0..4]);
+        let last_src_row = ((49u64 * 100) / 50) as u32;
+        let last_off = 49 * 4 * 4;
+        assert_eq!(
+            &data[last_off..last_off + 4],
+            &row_pixels(last_src_row, width)[0..4]
+        );
+    }
+
+    #[test]
+    fn preview_handles_small_and_empty_inputs() {
+        let (w, h, data) = preview_rgba(&[], 0, 0, 10, 10);
+        assert_eq!((w, h), (0, 0));
+        assert!(data.is_empty());
+        let width = 4u32;
+        let height = 10u32;
+        let composite = frame_from_rows(0..height, width);
+        let (w, h, data) = preview_rgba(&composite, width, height, 100, 100);
+        assert_eq!((w, h), (4, 10));
+        assert_eq!(data, composite);
     }
 
     #[test]

@@ -20,6 +20,7 @@ pub mod pin_commands;
 pub mod pin_edit;
 pub mod pin_layout;
 pub mod pin_menu;
+pub mod qr;
 pub mod record;
 mod record_codec;
 pub mod record_export;
@@ -368,21 +369,31 @@ pub async fn screenshot_cancel(app: AppHandle) -> Result<(), String> {
 #[serde(rename_all = "camelCase")]
 pub struct ScreenshotOcrResult {
     pub text: String,
-    /// 实际使用的引擎：`offline`（PP-OCRv6）或 `system`（Windows.Media.Ocr）。
+    /// 实际使用的引擎：`offline`（PP-OCRv6）或 `system`（Windows.Media.Ocr）；`mode=qr` 时为 `qr`。
     pub engine: String,
     /// 离线引擎不可用或失败时记录原因（已回退系统 OCR）。
     pub fallback: Option<String>,
+    /// 识别到的二维码内容（仅 `mode=qr` 时填充，已去重保序）。
+    #[serde(default)]
+    pub qr_codes: Vec<String>,
 }
 
-/// 对 PNG 图片做 OCR 文字识别：默认优先离线 PP-OCRv6，失败/未安装时回退系统 OCR。
+/// 对 PNG 图片做 OCR 文字识别：默认优先离线 PP-OCRv6，失败/未安装时回退系统 OCR；
+/// `mode=qr` 时只解析二维码内容（不启动 OCR 引擎）。
 #[tauri::command]
-pub async fn screenshot_ocr(png_base64: String) -> Result<ScreenshotOcrResult, String> {
+pub async fn screenshot_ocr(
+    png_base64: String,
+    mode: Option<String>,
+) -> Result<ScreenshotOcrResult, String> {
     crate::runtime_tasks::require_enabled("screenshot")?;
     let engine_pref = crate::commands::launcher::settings::get_settings()
         .map(|s| s.screenshot_ocr_engine)
         .unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || -> Result<ScreenshotOcrResult, String> {
         let bytes = image_io::decode_png_base64(&png_base64)?;
+        if mode.as_deref() == Some("qr") {
+            return qr::scan_qr_png(&bytes);
+        }
         let mut fallback: Option<String> = None;
         if engine_pref != "system" {
             let started = Instant::now();
@@ -397,6 +408,7 @@ pub async fn screenshot_ocr(png_base64: String) -> Result<ScreenshotOcrResult, S
                         text,
                         engine: "offline".to_string(),
                         fallback: None,
+                        qr_codes: Vec::new(),
                     });
                 }
                 Err(err) => {
@@ -423,6 +435,7 @@ pub async fn screenshot_ocr(png_base64: String) -> Result<ScreenshotOcrResult, S
             text,
             engine: "system".to_string(),
             fallback,
+            qr_codes: Vec::new(),
         })
     })
     .await

@@ -1,9 +1,9 @@
-//! 手动滚动长截图的全局输入监听：低级鼠标钩子检测选区内的向下滚轮，
+//! 手动滚动长截图的全局输入监听：低级鼠标钩子检测向下滚轮，
 //! 低级键盘钩子检测 Enter（完成）与 Esc（取消）。钩子回调只登记原子状态，
 //! 由长截图工作线程泵消息轮询，退出时 `Drop` 卸载钩子。
 #![cfg(windows)]
 
-use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU8, Ordering};
 
 use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -22,22 +22,14 @@ const ACTION_CANCEL: u8 = 2;
 
 static WHEEL_SEQ: AtomicU32 = AtomicU32::new(0);
 static KEY_ACTION: AtomicU8 = AtomicU8::new(ACTION_NONE);
-static REGION_LEFT: AtomicI32 = AtomicI32::new(0);
-static REGION_TOP: AtomicI32 = AtomicI32::new(0);
-static REGION_RIGHT: AtomicI32 = AtomicI32::new(0);
-static REGION_BOTTOM: AtomicI32 = AtomicI32::new(0);
 
+/// 长截图期间浮层已鼠标穿透，向下滚轮不再限定必须在选区内：
+/// 鼠标移到页面任意位置滚动都应被识别；滚到别的窗口时选区画面不变，不会误拼。
 unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0 && wparam as u32 == WM_MOUSEWHEEL && lparam != 0 {
         let info = &*(lparam as *const MSLLHOOKSTRUCT);
         let delta = ((info.mouseData >> 16) as u16 as i16) as i32;
-        let x = info.pt.x;
-        let y = info.pt.y;
-        let inside = x >= REGION_LEFT.load(Ordering::Relaxed)
-            && x < REGION_RIGHT.load(Ordering::Relaxed)
-            && y >= REGION_TOP.load(Ordering::Relaxed)
-            && y < REGION_BOTTOM.load(Ordering::Relaxed);
-        if delta < 0 && inside {
+        if delta < 0 {
             WHEEL_SEQ.fetch_add(1, Ordering::SeqCst);
         }
     }
@@ -77,12 +69,8 @@ pub(super) struct InputHooks {
 }
 
 impl InputHooks {
-    /// 安装钩子并限定滚轮捕捉区域（虚拟屏幕物理像素坐标）。
-    pub fn install(left: i32, top: i32, width: u32, height: u32) -> Result<Self, String> {
-        REGION_LEFT.store(left, Ordering::Relaxed);
-        REGION_TOP.store(top, Ordering::Relaxed);
-        REGION_RIGHT.store(left.saturating_add(width as i32), Ordering::Relaxed);
-        REGION_BOTTOM.store(top.saturating_add(height as i32), Ordering::Relaxed);
+    /// 安装鼠标与键盘低级钩子。
+    pub fn install() -> Result<Self, String> {
         WHEEL_SEQ.store(0, Ordering::SeqCst);
         KEY_ACTION.store(ACTION_NONE, Ordering::SeqCst);
         let module = unsafe { GetModuleHandleW(std::ptr::null()) };

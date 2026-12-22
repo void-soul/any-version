@@ -5,6 +5,7 @@
 //! 供冻结截图、长截图滚动抓帧与区域录屏复用。
 #![cfg(windows)]
 
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use windows::core::Interface;
@@ -39,9 +40,37 @@ struct Device {
     rt: IDirect3DDevice,
 }
 
+/// 全局复用的 D3D11 设备：`D3D11CreateDevice` 单次耗时约 170–200ms，
+/// 截图/长截图/录制共用同一设备可显著缩短启动耗时。设备丢失时清空缓存。
+static SHARED_D3D: Mutex<Option<(ID3D11Device, ID3D11DeviceContext)>> = Mutex::new(None);
+
 fn create_device() -> Result<Device, String> {
+    // WinRT 初始化按线程生效：复用缓存的 D3D 设备时也要确保当前线程已初始化 MTA。
+    let _ = unsafe { RoInitialize(RO_INIT_MULTITHREADED) };
+    let (d3d, ctx) = shared_d3d_device()?;
     unsafe {
-        let _ = RoInitialize(RO_INIT_MULTITHREADED);
+        let dxgi: IDXGIDevice = d3d.cast().map_err(|e| format!("获取 DXGI 设备失败: {e}"))?;
+        let inspectable = CreateDirect3D11DeviceFromDXGIDevice(&dxgi)
+            .map_err(|e| format!("创建 WinRT 图形设备失败: {e}"))?;
+        let rt: IDirect3DDevice = inspectable
+            .cast()
+            .map_err(|e| format!("转换 WinRT 图形设备失败: {e}"))?;
+        Ok(Device { d3d, ctx, rt })
+    }
+}
+
+fn shared_d3d_device() -> Result<(ID3D11Device, ID3D11DeviceContext), String> {
+    let mut guard = SHARED_D3D.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((d3d, ctx)) = guard.as_ref() {
+        return Ok((d3d.clone(), ctx.clone()));
+    }
+    let (d3d, ctx) = create_raw_device()?;
+    *guard = Some((d3d.clone(), ctx.clone()));
+    Ok((d3d, ctx))
+}
+
+fn create_raw_device() -> Result<(ID3D11Device, ID3D11DeviceContext), String> {
+    unsafe {
         let mut d3d: Option<ID3D11Device> = None;
         let mut ctx: Option<ID3D11DeviceContext> = None;
         let mut level = D3D_FEATURE_LEVEL(0);
@@ -60,14 +89,12 @@ fn create_device() -> Result<Device, String> {
         .map_err(|e| format!("创建 D3D11 设备失败: {e}"))?;
         let d3d = d3d.ok_or_else(|| "创建 D3D11 设备失败: 空设备".to_string())?;
         let ctx = ctx.ok_or_else(|| "创建 D3D11 设备失败: 空上下文".to_string())?;
-        let dxgi: IDXGIDevice = d3d.cast().map_err(|e| format!("获取 DXGI 设备失败: {e}"))?;
-        let inspectable = CreateDirect3D11DeviceFromDXGIDevice(&dxgi)
-            .map_err(|e| format!("创建 WinRT 图形设备失败: {e}"))?;
-        let rt: IDirect3DDevice = inspectable
-            .cast()
-            .map_err(|e| format!("转换 WinRT 图形设备失败: {e}"))?;
-        Ok(Device { d3d, ctx, rt })
+        Ok((d3d, ctx))
     }
+}
+
+fn invalidate_shared_device() {
+    *SHARED_D3D.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 /// 一个显示器的 WGC 捕获会话；持续接收帧，可反复抓取。
@@ -102,15 +129,20 @@ impl WgcCapture {
             2,
             size,
         )
-        .map_err(|e| format!("创建帧池失败: {e}"))?;
-        let session = pool
-            .CreateCaptureSession(&item)
-            .map_err(|e| format!("创建捕获会话失败: {e}"))?;
+        .map_err(|e| {
+            invalidate_shared_device();
+            format!("创建帧池失败: {e}")
+        })?;
+        let session = pool.CreateCaptureSession(&item).map_err(|e| {
+            invalidate_shared_device();
+            format!("创建捕获会话失败: {e}")
+        })?;
         let _ = session.SetIsCursorCaptureEnabled(false);
         let _ = session.SetIsBorderRequired(false);
-        session
-            .StartCapture()
-            .map_err(|e| format!("启动捕获失败: {e}"))?;
+        session.StartCapture().map_err(|e| {
+            invalidate_shared_device();
+            format!("启动捕获失败: {e}")
+        })?;
         Ok(Self {
             device,
             pool,
@@ -195,12 +227,14 @@ impl WgcCapture {
             MiscFlags: 0,
         };
         let mut staging: Option<ID3D11Texture2D> = None;
-        unsafe {
+        if let Err(e) = unsafe {
             self.device
                 .d3d
                 .CreateTexture2D(&desc, None, Some(&mut staging))
+        } {
+            invalidate_shared_device();
+            return Err(format!("创建回读纹理失败: {e}"));
         }
-        .map_err(|e| format!("创建回读纹理失败: {e}"))?;
         let staging = staging.ok_or_else(|| "创建回读纹理失败: 空纹理".to_string())?;
         unsafe {
             if region.is_some() {
@@ -227,12 +261,14 @@ impl WgcCapture {
             }
         }
         let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-        unsafe {
+        if let Err(e) = unsafe {
             self.device
                 .ctx
                 .Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
+        } {
+            invalidate_shared_device();
+            return Err(format!("映射回读纹理失败: {e}"));
         }
-        .map_err(|e| format!("映射回读纹理失败: {e}"))?;
         let row_bytes = (rw as usize) * 4;
         let mut rgba = vec![0u8; row_bytes * rh as usize];
         unsafe {
