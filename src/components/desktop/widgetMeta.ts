@@ -125,9 +125,9 @@ export const WIDGET_META: Record<WidgetKind, WidgetKindMeta> = {
     icon: Waypoints,
     titleKey: "desktop.kindMihomo",
     defaultWidth: 340,
-    defaultHeight: 240,
+    defaultHeight: 340,
     minWidth: 260,
-    minHeight: 170,
+    minHeight: 200,
   },
   clipboard: {
     kind: "clipboard",

@@ -5,6 +5,7 @@ import { Play, RefreshCw, Square } from "lucide-react";
 import { useVisibleInterval } from "../../utils/useVisibleInterval";
 import { reportInvokeError } from "../../utils/invokeOrReport";
 import { openModuleSafely } from "./widgetUtils";
+import MihomoNodeGroups from "./MihomoNodeGroups";
 
 const MODES = ["rule", "global", "direct"] as const;
 const MODE_LABEL_KEY: Record<string, string> = {
@@ -170,9 +171,9 @@ export default function MihomoWidget() {
 
       {installed ? (
         <>
-          <div className="shrink-0 rounded-card border border-white/5 bg-white/[0.03] px-2 py-1.5">
-            <div className="mb-1 text-micro text-slate-500">{t("desktop.mihomo.mode")}</div>
-            <div className="grid grid-cols-3 gap-1">
+          <div className="flex shrink-0 items-center gap-2 rounded-card border border-white/5 bg-white/[0.03] px-2 py-1">
+            <span className="shrink-0 text-micro text-slate-500">{t("desktop.mihomo.mode")}</span>
+            <div className="grid min-w-0 flex-1 grid-cols-3 gap-1">
               {MODES.map((value) => (
                 <button
                   key={value}
@@ -180,7 +181,7 @@ export default function MihomoWidget() {
                   disabled={busy || !running || loading}
                   aria-pressed={mode === value}
                   onClick={() => changeMode(value)}
-                  className={`h-6 rounded-ctl text-tiny transition-colors disabled:opacity-40 ${
+                  className={`h-5 rounded-ctl text-tiny transition-colors disabled:opacity-40 ${
                     mode === value
                       ? "bg-[var(--module-accent,#ff2d95)] text-white"
                       : "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-slate-200"
@@ -191,13 +192,12 @@ export default function MihomoWidget() {
               ))}
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2 rounded-card border border-white/5 bg-white/[0.03] px-2 py-2">
-            <div className="min-w-0 flex-1">
-              <div className="text-caption text-slate-200">{t("desktop.mihomo.sysProxy")}</div>
-              <div className="text-micro text-slate-500">
-                {sysProxy ? t("desktop.mihomo.sysProxyOn") : t("desktop.mihomo.sysProxyOff")}
-              </div>
-            </div>
+          <MihomoNodeGroups running={running} />
+          <div className="flex shrink-0 items-center gap-2 rounded-card border border-white/5 bg-white/[0.03] px-2 py-1">
+            <span className="text-caption text-slate-200">{t("desktop.mihomo.sysProxy")}</span>
+            <span className="min-w-0 flex-1 truncate text-micro text-slate-500">
+              {sysProxy ? t("desktop.mihomo.sysProxyOn") : t("desktop.mihomo.sysProxyOff")}
+            </span>
             <button
               type="button"
               role="switch"
@@ -205,26 +205,26 @@ export default function MihomoWidget() {
               aria-label={t("desktop.mihomo.sysProxy")}
               disabled={busy || loading}
               onClick={toggleSysProxy}
-              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-40 ${
+              className={`relative inline-flex h-4 w-8 shrink-0 items-center rounded-full transition-colors disabled:opacity-40 ${
                 sysProxy ? "bg-[var(--module-accent,#ff2d95)]" : "bg-white/15"
               }`}
             >
               <span
-                className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                className={`inline-block h-3 w-3 rounded-full bg-white shadow-sm transition-transform ${
                   sysProxy ? "translate-x-4" : "translate-x-0.5"
                 }`}
               />
             </button>
+            <button
+              type="button"
+              onClick={() =>
+                openModuleSafely("mihomo", "desktop.mihomo.open", t("desktop.openModuleFailed"))
+              }
+              className="shrink-0 rounded-ctl px-1.5 h-5 text-tiny text-slate-400 hover:bg-white/10 hover:text-slate-200"
+            >
+              {t("desktop.mihomo.openShort")}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              openModuleSafely("mihomo", "desktop.mihomo.open", t("desktop.openModuleFailed"))
-            }
-            className="mt-auto shrink-0 self-center rounded-ctl px-2 h-6 text-tiny text-slate-400 hover:bg-white/10 hover:text-slate-200"
-          >
-            {t("desktop.mihomo.open")}
-          </button>
         </>
       ) : (
         <div className="flex flex-1 items-center justify-center text-caption text-slate-500">

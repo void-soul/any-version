@@ -7153,7 +7153,15 @@
       "sysProxyOff": "Off",
       "sysProxyFailed": "Failed to toggle system proxy",
       "open": "Open Proxy module",
-      "loadFailed": "Failed to load proxy state"
+      "loadFailed": "Failed to load proxy state",
+      "nodes": "Groups & Nodes",
+      "nodesEmpty": "No proxy groups",
+      "nodesStartHint": "Start the core to switch nodes",
+      "nodesLoadFailed": "Failed to load groups",
+      "switchNodeFailed": "Failed to switch node",
+      "nodeCount": "{{count}} nodes",
+      "close": "Close",
+      "openShort": "Details"
     },
     "clipboard": {
       "count": "{{count}} items",

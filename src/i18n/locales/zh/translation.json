@@ -7081,7 +7081,15 @@
       "sysProxyOff": "已关闭",
       "sysProxyFailed": "切换系统代理失败",
       "open": "打开代理模块",
-      "loadFailed": "读取代理状态失败"
+      "loadFailed": "读取代理状态失败",
+      "nodes": "策略组与节点",
+      "nodesEmpty": "暂无代理组",
+      "nodesStartHint": "启动内核后可切换节点",
+      "nodesLoadFailed": "加载代理组失败",
+      "switchNodeFailed": "切换节点失败",
+      "nodeCount": "{{count}} 个节点",
+      "close": "关闭",
+      "openShort": "详情"
     },
     "clipboard": {
       "count": "共 {{count}} 条",
