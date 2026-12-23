@@ -28,22 +28,23 @@ const INVOKE_TEMPLATE_PLACEHOLDERS = new Set([
 ]);
 const DEFINED_BUT_UNREGISTERED_ALLOWLIST = new Set<string>();
 
-function sourceOf(files: Record<string, string>, key: string): string {
-  const value = files[key];
-  if (typeof value !== "string") throw new Error(`缺少源码文件 ${key}`);
-  return value;
-}
-
 function registeredCommands(): Set<string> {
-  const source = sourceOf(RUST_FILES, "/src-tauri/src/app_commands.rs");
-  const start = source.indexOf("generate_handler![");
-  const end = source.indexOf("]", start);
-  if (start < 0 || end < 0) throw new Error("找不到 generate_handler![ ... ] 注册块");
-  const body = source.slice(start, end);
   const names = new Set<string>();
-  // 注册项两类：commands::<module>::<fn> 与 tray::<fn>（托盘命令在 app_commands.rs:214-215）。
-  for (const match of body.matchAll(/\b(?:commands|tray)::([A-Za-z0-9_:]+)\s*,/g)) {
-    names.add(match[1].split("::").pop()!);
+  for (const source of Object.values(RUST_FILES)) {
+    let cursor = 0;
+    for (;;) {
+      const start = source.indexOf("generate_handler![", cursor);
+      if (start < 0) break;
+      const end = source.indexOf("]", start);
+      if (end < 0) throw new Error("generate_handler![ ... ] 注册块缺少闭合 ]");
+      const body = source.slice(start, end);
+      // 注册项两类：commands::<module>::<fn> 与 tray::<fn>；也兼容 crate::commands:: 前缀
+      // （桌面模块命令清单拆在 commands/desktop/registry.rs，避免 app_commands.rs 超出基线）。
+      for (const match of body.matchAll(/\b(?:commands|tray)::([A-Za-z0-9_:]+)\s*,/g)) {
+        names.add(match[1].split("::").pop()!);
+      }
+      cursor = end + 1;
+    }
   }
   return names;
 }
