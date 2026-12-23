@@ -935,5 +935,5 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::screenshot::pin_commands::screenshot_pin_edit,
         commands::screenshot::pin_commands::screenshot_pin_update,
     ];
-    crate::module_policy::gate(dispatch)
+    crate::module_policy::gate(crate::commands::desktop::route(dispatch))
 }

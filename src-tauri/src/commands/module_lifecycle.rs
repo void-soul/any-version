@@ -108,6 +108,10 @@ async fn stop(app: &AppHandle, module: &str) -> Result<(), String> {
                 super::picky::release_runtime_resources(app)?;
                 super::foundation::owned_process::ensure_released("picky")?;
             }
+            "desktop" => {
+                super::desktop::close_all_widget_windows(app)?;
+                super::desktop::restore_native_icons_on_exit();
+            }
             _ => {}
         }
         Ok(())
@@ -154,6 +158,11 @@ fn start_background(app: &AppHandle, module: &str) -> Result<(), String> {
         "mihomo" => {
             if let Some(state) = app.try_state::<super::mihomo::MihomoState>() {
                 super::mihomo::start_scheduler(app.clone(), (*state).clone());
+            }
+        }
+        "desktop" => {
+            if let Err(err) = super::desktop::restore_widget_windows(app) {
+                crate::exit_log::exit_log(&format!("[desktop] 启用模块恢复组件窗口失败: {err}"));
             }
         }
         _ => {}

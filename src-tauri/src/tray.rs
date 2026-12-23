@@ -283,6 +283,7 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 ID_QUIT => {
                     crate::exit_log::exit_log("tray 退出菜单点击: 开始退出流程");
                     crate::USER_QUIT_REQUESTED.store(true, Ordering::SeqCst);
+                    crate::commands::desktop::restore_native_icons_on_exit();
                     // 兜底强杀：即使 app.exit(0) 因后台 async 任务（scheduler/watchdog）
                     // 卡在 Tauri 内部优雅关闭流程中，也能在短暂宽限后强制退出进程，
                     // 彻底解决「开启 mihomo 长时间后托盘退出无响应」。

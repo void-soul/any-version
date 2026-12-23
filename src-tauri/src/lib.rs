@@ -355,6 +355,7 @@ pub fn run() {
         // 音乐播放器（本地曲库 + rodio 播放 + 均衡器）
         .manage(commands::music::MusicPlayerState::default())
         .setup(|app| {
+            commands::desktop::mark_main_thread();
             if let Ok(res_dir) = app.path().resource_dir() {
                 crate::commands::utils::set_resource_dir(res_dir);
             }
@@ -643,6 +644,8 @@ pub fn run() {
                     // 独立进程因使用 CREATE_BREAKAWAY_FROM_JOB 已与 AnyVersion 解耦，不会
                     // 被清理，退出后保持运行。
                     exit_log::exit_log("ExitRequested: 进入退出分支，启动清理线程 + 兜底强杀");
+                    // 原生桌面图标在退出回调内同步恢复，避免事件循环返回或兜底强杀抢先导致未恢复。
+                    commands::desktop::restore_native_icons_on_exit();
                     let app_handle = app.clone();
                     std::thread::spawn(move || {
                         exit_log::exit_log(
@@ -688,6 +691,8 @@ pub fn run() {
                         std::process::exit(0);
                     });
                 }
+            } else if let tauri::RunEvent::Exit = event {
+                commands::desktop::restore_native_icons_on_exit();
             }
         });
 }

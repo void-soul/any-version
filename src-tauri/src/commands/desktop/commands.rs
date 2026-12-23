@@ -1,0 +1,355 @@
+//! 桌面模块命令实现：布局读写、组件增删改与窗口协同、模块跳转。
+use tauri::{AppHandle, Emitter, Manager};
+
+use super::layout::*;
+use super::models::*;
+use super::native_icons;
+use super::runtime;
+use super::windows;
+
+fn emit_layout(app: &AppHandle, layout: &DesktopLayout) {
+    if let Err(err) = app.emit("desktop-layout-updated", layout) {
+        crate::exit_log::exit_log(&format!("[desktop] 广播布局变更失败: {err}"));
+    }
+}
+
+/// 在布局锁内读取 → 修改 → 夹取 → 落盘，返回夹取后的布局和闭包结果。
+fn mutate_and_save<R>(
+    app: &AppHandle,
+    f: impl FnOnce(&mut DesktopLayout, &ScreenBounds) -> Result<R, String>,
+) -> Result<(DesktopLayout, R), String> {
+    let bounds = windows::primary_bounds(app);
+    let _guard = lock_layout();
+    let mut layout = read_layout_clamped(&bounds);
+    let out = f(&mut layout, &bounds)?;
+    clamp_layout(&mut layout, &bounds);
+    normalize_layout(&mut layout);
+    save_layout_to(&layout_file_path(), &layout)?;
+    Ok((layout, out))
+}
+
+#[tauri::command]
+pub fn desktop_get_layout(app: AppHandle) -> Result<DesktopLayout, String> {
+    let bounds = windows::primary_bounds(&app);
+    let _guard = lock_layout();
+    Ok(load_and_persist_clamped(&bounds))
+}
+
+#[tauri::command]
+pub async fn desktop_add_widget(
+    app: AppHandle,
+    kind: String,
+    module_id: Option<String>,
+) -> Result<DesktopLayout, String> {
+    if !is_valid_kind(&kind) {
+        return Err(format!("未知组件类型：{kind}"));
+    }
+    let mut resolved_module: Option<String> = None;
+    if kind == KIND_MODULE_CARD {
+        let module = module_id.unwrap_or_default();
+        if !crate::module_policy::MODULE_IDS.contains(&module.as_str()) || module == "desktop" {
+            return Err("请选择有效的模块".into());
+        }
+        resolved_module = Some(module);
+    }
+    let (layout, widget) = mutate_and_save(&app, |layout, bounds| {
+        if !layout.enabled {
+            return Err("桌面组件功能已关闭".into());
+        }
+        let id = generate_widget_id(layout);
+        let (width, height) = default_size(&kind);
+        let (x, y) = staircase_position(layout.widgets.len(), bounds);
+        let mut widget = DesktopWidget {
+            id,
+            kind: kind.clone(),
+            module_id: resolved_module.clone(),
+            x,
+            y,
+            width,
+            height,
+            visible: true,
+            locked: false,
+            config: serde_json::json!({}),
+        };
+        clamp_widget(&mut widget, bounds);
+        layout.widgets.push(widget.clone());
+        Ok(widget)
+    })?;
+    if let Err(err) = windows::create_widget_window(&app, &widget) {
+        // 窗口创建失败时回滚布局，避免留下不可见条目
+        if let Ok((rolled_back, _)) = mutate_and_save(&app, |layout, _| {
+            layout.widgets.retain(|w| w.id != widget.id);
+            Ok(())
+        }) {
+            emit_layout(&app, &rolled_back);
+        }
+        return Err(err);
+    }
+    native_icons::apply_for_layout(&layout);
+    runtime::sync(&app, &layout);
+    emit_layout(&app, &layout);
+    Ok(layout)
+}
+
+#[tauri::command]
+pub async fn desktop_remove_widget(app: AppHandle, id: String) -> Result<DesktopLayout, String> {
+    let (layout, ()) = mutate_and_save(&app, |layout, _| {
+        let before = layout.widgets.len();
+        layout.widgets.retain(|w| w.id != id);
+        if layout.widgets.len() == before {
+            return Err("组件不存在".into());
+        }
+        Ok(())
+    })?;
+    emit_layout(&app, &layout);
+    windows::destroy_widget_window(&app, &id);
+    native_icons::apply_for_layout(&layout);
+    runtime::sync(&app, &layout);
+    Ok(layout)
+}
+
+#[tauri::command]
+pub async fn desktop_update_widget_rect(
+    app: AppHandle,
+    id: String,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) -> Result<DesktopLayout, String> {
+    let requested = WidgetRect {
+        x,
+        y,
+        width,
+        height,
+    };
+    let (layout, widget) = mutate_and_save(&app, |layout, bounds| {
+        let widget = layout
+            .widgets
+            .iter_mut()
+            .find(|w| w.id == id)
+            .ok_or_else(|| "组件不存在".to_string())?;
+        let mut rect = requested;
+        clamp_rect(&mut rect, &widget.kind, bounds);
+        widget.set_rect(rect);
+        Ok(widget.clone())
+    })?;
+    if let Err(err) = windows::sync_widget_rect(&app, &widget) {
+        crate::exit_log::exit_log(&format!("[desktop] 同步组件尺寸位置失败: {err}"));
+    }
+    emit_layout(&app, &layout);
+    Ok(layout)
+}
+
+/// 拖拽/缩放过程中的实时预览定位：按主显示器范围夹取后立即移动子窗口，不写盘、不广播布局。
+#[tauri::command]
+pub fn desktop_preview_widget_rect(
+    app: AppHandle,
+    id: String,
+    kind: String,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) -> Result<(), String> {
+    if !is_valid_kind(&kind) {
+        return Err(format!("未知组件类型：{kind}"));
+    }
+    let bounds = windows::primary_bounds(&app);
+    let mut rect = WidgetRect {
+        x,
+        y,
+        width,
+        height,
+    };
+    clamp_rect(&mut rect, &kind, &bounds);
+    windows::apply_widget_rect(&app, &id, &rect)
+}
+
+#[tauri::command]
+pub fn desktop_update_widget_config(
+    app: AppHandle,
+    id: String,
+    config: serde_json::Value,
+) -> Result<DesktopLayout, String> {
+    if !config.is_object() {
+        return Err("组件配置必须是对象".into());
+    }
+    let (layout, ()) = mutate_and_save(&app, |layout, _| {
+        let widget = layout
+            .widgets
+            .iter_mut()
+            .find(|w| w.id == id)
+            .ok_or_else(|| "组件不存在".to_string())?;
+        widget.config = config;
+        Ok(())
+    })?;
+    emit_layout(&app, &layout);
+    Ok(layout)
+}
+
+#[tauri::command]
+pub async fn desktop_set_widget_visible(
+    app: AppHandle,
+    id: String,
+    visible: bool,
+) -> Result<DesktopLayout, String> {
+    let (layout, widget) = mutate_and_save(&app, |layout, _| {
+        if visible && !layout.enabled {
+            return Err("桌面组件功能已关闭".into());
+        }
+        let widget = layout
+            .widgets
+            .iter_mut()
+            .find(|w| w.id == id)
+            .ok_or_else(|| "组件不存在".to_string())?;
+        widget.visible = visible;
+        Ok(widget.clone())
+    })?;
+    emit_layout(&app, &layout);
+    if visible {
+        windows::create_widget_window(&app, &widget)?;
+    } else {
+        windows::destroy_widget_window(&app, &id);
+    }
+    native_icons::apply_for_layout(&layout);
+    runtime::sync(&app, &layout);
+    Ok(layout)
+}
+
+#[tauri::command]
+pub fn desktop_set_widget_locked(
+    app: AppHandle,
+    id: String,
+    locked: bool,
+) -> Result<DesktopLayout, String> {
+    let (layout, ()) = mutate_and_save(&app, |layout, _| {
+        let widget = layout
+            .widgets
+            .iter_mut()
+            .find(|w| w.id == id)
+            .ok_or_else(|| "组件不存在".to_string())?;
+        widget.locked = locked;
+        Ok(())
+    })?;
+    emit_layout(&app, &layout);
+    Ok(layout)
+}
+
+#[tauri::command]
+pub async fn desktop_set_all_visible(
+    app: AppHandle,
+    visible: bool,
+) -> Result<DesktopLayout, String> {
+    apply_all_visible(&app, visible)
+}
+
+fn apply_all_visible(app: &AppHandle, visible: bool) -> Result<DesktopLayout, String> {
+    let (layout, widgets) = mutate_and_save(app, |layout, _| {
+        if visible && !layout.enabled {
+            return Err("桌面组件功能已关闭".into());
+        }
+        for widget in &mut layout.widgets {
+            widget.visible = visible;
+        }
+        Ok(layout.widgets.clone())
+    })?;
+    emit_layout(app, &layout);
+    let mut errors = Vec::new();
+    if visible {
+        for widget in &widgets {
+            if let Err(err) = windows::create_widget_window(app, widget) {
+                errors.push(err);
+            }
+        }
+    } else if let Err(err) = windows::close_all_widget_windows(app) {
+        errors.push(err);
+    }
+    native_icons::apply_for_layout(&layout);
+    runtime::sync(app, &layout);
+    if errors.is_empty() {
+        Ok(layout)
+    } else {
+        Err(errors.join("；"))
+    }
+}
+
+/// 双击桌面空白触发：全部组件当前都隐藏时显示全部，否则隐藏全部。
+pub fn toggle_all_widgets_from_hook(app: &AppHandle) -> Result<(), String> {
+    if !crate::runtime_tasks::is_enabled("desktop") {
+        return Ok(());
+    }
+    let bounds = windows::primary_bounds(app);
+    let target = {
+        let _guard = lock_layout();
+        toggle_target_visible(&read_layout_clamped(&bounds))
+    };
+    let Some(visible) = target else {
+        return Ok(());
+    };
+    apply_all_visible(app, visible)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn desktop_restore_widgets(app: AppHandle) -> Result<DesktopLayout, String> {
+    let bounds = windows::primary_bounds(&app);
+    let layout = {
+        let _guard = lock_layout();
+        load_and_persist_clamped(&bounds)
+    };
+    if let Err(err) = windows::restore_widget_windows(&app) {
+        crate::exit_log::exit_log(&format!("[desktop] 恢复组件窗口失败: {err}"));
+    }
+    emit_layout(&app, &layout);
+    Ok(layout)
+}
+
+#[tauri::command]
+pub async fn desktop_set_feature_enabled(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<DesktopLayout, String> {
+    let (layout, ()) = mutate_and_save(&app, |layout, _| {
+        layout.enabled = enabled;
+        Ok(())
+    })?;
+    let mut errors = Vec::new();
+    if enabled {
+        if let Err(err) = windows::apply_layout_windows(&app, &layout) {
+            errors.push(err);
+        }
+        native_icons::apply_for_layout(&layout);
+        runtime::sync(&app, &layout);
+    } else {
+        runtime::stop();
+        if let Err(err) = windows::close_all_widget_windows(&app) {
+            errors.push(err);
+        }
+        native_icons::apply_for_layout(&layout);
+    }
+    emit_layout(&app, &layout);
+    if errors.is_empty() {
+        Ok(layout)
+    } else {
+        Err(errors.join("；"))
+    }
+}
+
+#[tauri::command]
+pub fn desktop_open_module(app: AppHandle, module_id: String) -> Result<(), String> {
+    if !crate::module_policy::MODULE_IDS.contains(&module_id.as_str()) {
+        return Err(format!("未知模块：{module_id}"));
+    }
+    match app.get_webview_window("main") {
+        Some(window) => crate::tray::show_and_open_module(&window, &module_id),
+        None => crate::tray::show_main_window(&app),
+    }
+    Ok(())
+}
+
+/// 应用退出清理时停止后台行为并恢复系统原生桌面图标。
+pub fn restore_native_icons_on_exit() {
+    runtime::stop();
+    native_icons::restore_if_hidden();
+}

@@ -36,6 +36,7 @@ pub const MODULE_IDS: &[&str] = &[
     "tasks",
     "dbdesigner",
     "rdp",
+    "desktop",
 ];
 
 /// 无法用 IPC 闸单独拦截的模块（AUDIT-030）：它们只使用跨模块共享能力，
@@ -91,6 +92,8 @@ fn owner(path: &str) -> Option<&'static str> {
         "favorites" => Some("favorites"),
         "suno" => Some("suno"),
         "rdp" => Some("rdp"),
+        // 桌面小组件命令注册在 commands/desktop/registry.rs（见该文件注释）
+        "desktop" => Some("desktop"),
         // 内建 SSH 终端挂在同一个「远程连接」模块 id 下，禁用该模块时一并拦截
         "ssh" => Some("rdp"),
         "tasks" => Some("tasks"),
@@ -110,16 +113,28 @@ fn owner(path: &str) -> Option<&'static str> {
 fn owners() -> &'static HashMap<&'static str, &'static str> {
     static OWNERS: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
     OWNERS.get_or_init(|| {
-        include_str!("app_commands.rs")
-            .lines()
-            .filter_map(|line| {
-                let path = line
-                    .trim()
-                    .strip_prefix("commands::")?
-                    .trim_end_matches(',');
-                Some((path.rsplit("::").next()?, owner(path)?))
-            })
-            .collect()
+        let mut owners = HashMap::new();
+        for source in [
+            include_str!("app_commands.rs"),
+            include_str!("commands/desktop/registry.rs"),
+        ] {
+            for token in
+                source.split(|c: char| c.is_whitespace() || c == ',' || c == '[' || c == ']')
+            {
+                let trimmed = token.trim();
+                let Some(path) = trimmed
+                    .strip_prefix("commands::")
+                    .or_else(|| trimmed.strip_prefix("crate::commands::"))
+                else {
+                    continue;
+                };
+                let Some((command, module)) = path.rsplit("::").next().zip(owner(path)) else {
+                    continue;
+                };
+                owners.insert(command, module);
+            }
+        }
+        owners
     })
 }
 
@@ -139,9 +154,12 @@ fn check_with(command: &str, enabled: impl Fn(&str) -> bool) -> Result<(), Strin
 
 /// 包一层命令分发：模块被禁用时在入口拒绝，否则交给生成的 handler。
 /// 独立成函数是为了让 `app_commands.rs` 只保留命令清单，控制该文件行数。
-pub(crate) fn gate(
-    dispatch: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool,
-) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+pub(crate) fn gate<F>(
+    dispatch: F,
+) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static
+where
+    F: Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static,
+{
     move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
         if let Err(error) = check_command(invoke.message.command()) {
             invoke.resolver.reject(error);

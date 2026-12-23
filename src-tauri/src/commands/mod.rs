@@ -54,3 +54,4 @@ pub mod rdp;
 pub mod ssh;
 pub mod screenshot;
 
+pub mod desktop;
