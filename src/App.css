@@ -968,3 +968,25 @@ select option,
 .react-flow__edge.animated path.graph-edge-glow {
   stroke-dasharray: none;
 }
+
+/* ─── 桌面组件独立窗口（desktop.html）：透明圆角小窗 ─── */
+html.desktop-widget-window,
+html.desktop-widget-window body,
+html.desktop-widget-window #root {
+  background: transparent !important;
+}
+html.desktop-widget-window body {
+  overflow: hidden;
+  user-select: none;
+}
+.desktop-widget-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.desktop-widget-scroll::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.14);
+  border-radius: 3px;
+}
+.desktop-widget-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}

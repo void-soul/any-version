@@ -208,6 +208,10 @@ export default function App() {
       } catch (e) {
         console.error("Load appearance error:", e);
       }
+      // 恢复桌面小组件窗口（模块禁用时后端直接跳过）
+      invoke("desktop_restore_widgets").catch((e) => {
+        reportInvokeError(e, "src/App.tsx:restoreDesktopWidgets");
+      });
       // 启动后检测运行组件是否齐全（ffmpeg/lego/mediamtx/mihomo）
       try {
         const status = await invoke<{

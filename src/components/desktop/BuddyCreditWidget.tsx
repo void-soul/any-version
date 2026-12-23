@@ -1,0 +1,356 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { useTranslation } from "react-i18next";
+import { Check, Copy, Eye, EyeOff, RefreshCw } from "lucide-react";
+import { desktopApi, type WidgetProps } from "./desktopApi";
+import {
+  PLATFORMS,
+  accountCreditSegments,
+  parseQuotaItems,
+  summarizeQuota,
+  type BuddyAccount,
+} from "../buddy/BuddyPanel.model";
+import {
+  formatQuotaNumber,
+  mergeCreditSegments,
+  segmentDaysLeft,
+  sortCreditSegments,
+  summarizeCreditSegments,
+} from "../buddy/quota";
+import { useVisibleInterval } from "../../utils/useVisibleInterval";
+import { reportInvokeError } from "../../utils/invokeOrReport";
+import { copyTextSafely } from "./widgetUtils";
+
+const DEFAULT_PLATFORM = "codebuddy-cn";
+
+interface AccountCard {
+  id: string;
+  label: string;
+  email: string;
+  remain: number;
+  total: number;
+  unlimited: boolean;
+  hasData: boolean;
+  daysLeft: number | null;
+}
+
+/** Buddy 积分小组件：可切换平台与账号，展示剩余积分与最早到期天数。 */
+export default function BuddyCreditWidget({ widget }: WidgetProps) {
+  const { t } = useTranslation();
+  const savedPlatform =
+    typeof widget.config.platform === "string" ? widget.config.platform : "";
+  const [platform, setPlatform] = useState(savedPlatform || DEFAULT_PLATFORM);
+  const [accountId, setAccountId] = useState("");
+  const hideZero = widget.config.hideZero === true;
+  const [accounts, setAccounts] = useState<BuddyAccount[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  // 平台连切时丢弃过期响应，避免慢请求覆盖新平台的数据
+  const requestSeq = useRef(0);
+
+  const refresh = useCallback(
+    (target?: string) => {
+      const next = target ?? platform;
+      const seq = ++requestSeq.current;
+      setRefreshing(true);
+      invoke<BuddyAccount[]>("buddy_list_accounts", { platform: next })
+        .then((list) => {
+          if (seq !== requestSeq.current) return;
+          setAccounts(list);
+          setError("");
+        })
+        .catch((err) => {
+          if (seq !== requestSeq.current) return;
+          setError(String(err));
+          reportInvokeError(err, "desktop.buddyCredit.listAccounts");
+        })
+        .finally(() => {
+          if (seq !== requestSeq.current) return;
+          setLoading(false);
+          setRefreshing(false);
+        });
+    },
+    [platform],
+  );
+
+  useVisibleInterval(() => refresh(), 60000);
+
+  useEffect(() => {
+    const onFocus = () => refresh();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [refresh]);
+
+  // 布局事件带回的配置优先（面板侧改动、其它窗口改动都能同步）
+  useEffect(() => {
+    if (!savedPlatform || savedPlatform === platform) return;
+    setPlatform(savedPlatform);
+    setAccountId("");
+    setAccounts([]);
+    setLoading(true);
+    refresh(savedPlatform);
+  }, [savedPlatform]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const switchPlatform = (next: string) => {
+    if (!next || next === platform) return;
+    setPlatform(next);
+    setAccountId("");
+    setAccounts([]);
+    setLoading(true);
+    setError("");
+    desktopApi
+      .updateWidgetConfig(widget.id, { ...widget.config, platform: next })
+      .catch((err) =>
+        reportInvokeError(err, {
+          context: "desktop.buddyCredit.savePlatform",
+          notify: true,
+          message: t("desktop.saveFailed"),
+        }),
+      );
+    refresh(next);
+  };
+
+  // 账号被删除后自动回到「全部账号」
+  useEffect(() => {
+    if (accountId && !accounts.some((account) => account.id === accountId)) {
+      setAccountId("");
+    }
+  }, [accounts, accountId]);
+
+  const toggleHideZero = () => {
+    desktopApi
+      .updateWidgetConfig(widget.id, { ...widget.config, hideZero: !hideZero })
+      .catch((err) =>
+        reportInvokeError(err, {
+          context: "desktop.buddyCredit.saveHideZero",
+          notify: true,
+          message: t("desktop.saveFailed"),
+        }),
+      );
+  };
+
+  const copyAccount = (card: AccountCard) => {
+    copyTextSafely(card.email || card.label)
+      .then(() => {
+        setCopiedId(card.id);
+        window.setTimeout(() => setCopiedId((cur) => (cur === card.id ? null : cur)), 1400);
+      })
+      .catch((err) =>
+        reportInvokeError(err, {
+          context: "desktop.buddyCredit.copyAccount",
+          notify: true,
+          message: t("desktop.buddyCredit.copyFailed"),
+        }),
+      );
+  };
+
+  const openBuddy = () => {
+    desktopApi.openModule("buddy").catch((err) => reportInvokeError(err, "desktop.buddyCredit.open"));
+  };
+
+  const scopedAccounts = useMemo(
+    () => (accountId ? accounts.filter((account) => account.id === accountId) : accounts),
+    [accounts, accountId],
+  );
+
+  const snapshot = useMemo(() => {
+    const cards: AccountCard[] = [];
+    const allSegments = [];
+    let unlimitedAny = false;
+    for (const account of scopedAccounts) {
+      const summary = summarizeQuota(parseQuotaItems(account.quotaRaw));
+      const segments = sortCreditSegments(
+        mergeCreditSegments(accountCreditSegments(account)),
+      );
+      allSegments.push(...segments);
+      if (summary.unlimited) unlimitedAny = true;
+      const nextExpiring = segments.find((segment) => segment.expiresAt != null) ?? null;
+      cards.push({
+        id: account.id,
+        label: account.remark || account.nickname || account.email || account.id,
+        email: account.email || "",
+        remain: summary.remain,
+        total: summary.total,
+        unlimited: summary.unlimited,
+        hasData: summary.hasData,
+        daysLeft: nextExpiring ? segmentDaysLeft(nextExpiring) : null,
+      });
+    }
+    const merged = summarizeCreditSegments(mergeCreditSegments(allSegments));
+    const visibleCards = hideZero
+      ? cards.filter((card) => card.unlimited || (card.hasData && card.remain > 0))
+      : cards;
+    return {
+      cards: visibleCards,
+      totalCards: accounts.length,
+      totalRemain: merged.remain,
+      totalCapacity: merged.total,
+      unlimitedAny,
+    };
+  }, [scopedAccounts, accounts.length, hideZero]);
+
+  const totalPercent =
+    !snapshot.unlimitedAny && snapshot.totalCapacity > 0
+      ? Math.min(100, Math.max(0, (snapshot.totalRemain / snapshot.totalCapacity) * 100))
+      : 0;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col px-2.5 pb-2">
+      <div className="flex shrink-0 items-center gap-1.5 py-1.5">
+        <select
+          aria-label={t("desktop.buddyCredit.platform")}
+          value={platform}
+          onChange={(event) => switchPlatform(event.target.value)}
+          className="ui-input h-6 w-[38%] shrink-0 px-1 text-tiny"
+        >
+          {PLATFORMS.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.emoji} {item.label}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label={t("desktop.buddyCredit.account")}
+          value={accountId}
+          onChange={(event) => setAccountId(event.target.value)}
+          disabled={accounts.length === 0}
+          className="ui-input h-6 min-w-0 flex-1 px-1 text-tiny disabled:opacity-50"
+        >
+          <option value="">{t("desktop.buddyCredit.allAccounts")}</option>
+          {accounts.map((account) => (
+            <option key={account.id} value={account.id}>
+              {account.remark || account.nickname || account.email || account.id}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          aria-pressed={hideZero}
+          title={t("desktop.buddyCredit.hideZero")}
+          aria-label={t("desktop.buddyCredit.hideZero")}
+          onClick={toggleHideZero}
+          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-ctl transition-colors ${
+            hideZero
+              ? "bg-white/15 text-slate-200"
+              : "text-slate-400 hover:bg-white/10 hover:text-slate-200"
+          }`}
+        >
+          {hideZero ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+        </button>
+        <button
+          type="button"
+          title={t("desktop.refresh")}
+          aria-label={t("desktop.refresh")}
+          onClick={() => refresh()}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-ctl text-slate-400 hover:bg-white/10 hover:text-slate-200"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+        </button>
+      </div>
+      <div className="shrink-0 rounded-card border border-white/5 bg-white/[0.03] px-2.5 py-2">
+        <div className="flex items-baseline gap-2">
+          <span className="text-tiny text-slate-400">{t("desktop.buddyCredit.remain")}</span>
+          <span className="text-lg font-semibold tabular-nums text-slate-100">
+            {snapshot.unlimitedAny
+              ? t("desktop.buddyCredit.unlimited")
+              : formatQuotaNumber(snapshot.totalRemain)}
+          </span>
+          {!snapshot.unlimitedAny && snapshot.totalCapacity > 0 && (
+            <span className="text-tiny tabular-nums text-slate-500">
+              / {formatQuotaNumber(snapshot.totalCapacity)}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={openBuddy}
+            className="ml-auto rounded-ctl px-1.5 h-6 text-tiny text-slate-400 hover:bg-white/10 hover:text-slate-200"
+          >
+            {t("desktop.buddyCredit.openBuddy")}
+          </button>
+        </div>
+        {!snapshot.unlimitedAny && snapshot.totalCapacity > 0 && (
+          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-emerald-400/80 transition-[width] duration-500"
+              style={{ width: `${totalPercent}%` }}
+            />
+          </div>
+        )}
+      </div>
+      <div className="desktop-widget-scroll mt-1.5 min-h-0 flex-1 overflow-y-auto pr-0.5">
+        {error && accounts.length === 0 ? (
+          <div className="flex h-full items-center justify-center text-caption text-slate-400">
+            {t("desktop.buddyCredit.loadFailed")}
+          </div>
+        ) : loading && accounts.length === 0 ? (
+          <div className="flex h-full items-center justify-center text-caption text-slate-500">
+            {t("desktop.loading")}
+          </div>
+        ) : snapshot.cards.length === 0 ? (
+          <div className="flex h-full items-center justify-center text-caption text-slate-500">
+            {hideZero && snapshot.totalCards > 0
+              ? t("desktop.buddyCredit.allHidden")
+              : t("desktop.buddyCredit.empty")}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-1">
+            {snapshot.cards.map((card) => {
+              const percent =
+                !card.unlimited && card.total > 0
+                  ? Math.min(100, Math.max(0, (card.remain / card.total) * 100))
+                  : 0;
+              return (
+                <div key={card.id} className="group rounded-ctl bg-white/[0.03] px-2 py-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="min-w-0 flex-1 truncate text-caption text-slate-200" title={card.email || card.label}>
+                      {card.label}
+                    </span>
+                    <button
+                      type="button"
+                      title={t("desktop.buddyCredit.copyAccount")}
+                      aria-label={t("desktop.buddyCredit.copyAccount")}
+                      onClick={() => copyAccount(card)}
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-ctl text-slate-500 opacity-0 transition-opacity hover:bg-white/10 hover:text-slate-200 group-hover:opacity-100"
+                    >
+                      {copiedId === card.id ? (
+                        <Check className="h-3 w-3 text-emerald-400" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                    </button>
+                    <span className="shrink-0 text-caption font-semibold tabular-nums text-slate-100">
+                      {card.unlimited
+                        ? t("desktop.buddyCredit.unlimited")
+                        : card.hasData
+                          ? formatQuotaNumber(card.remain)
+                          : "–"}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className={`h-full rounded-full ${card.remain <= 0 ? "bg-rose-400/80" : "bg-emerald-400/80"}`}
+                        style={{ width: `${percent}%` }}
+                      />
+                    </div>
+                    {card.daysLeft != null && (
+                      <span
+                        className={`shrink-0 text-micro ${
+                          card.daysLeft <= 3 ? "text-rose-300" : "text-slate-500"
+                        }`}
+                      >
+                        {t("desktop.buddyCredit.daysLeft", { days: card.daysLeft })}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

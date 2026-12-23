@@ -15,6 +15,7 @@ export default defineConfig(async () => ({
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
         screenshot: fileURLToPath(new URL("./screenshot.html", import.meta.url)),
+        desktop: fileURLToPath(new URL("./desktop.html", import.meta.url)),
       },
     },
   },

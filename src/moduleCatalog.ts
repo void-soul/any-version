@@ -31,6 +31,7 @@ import {
   Database,
   Monitor,
   Scissors,
+  LayoutGrid,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import i18n from "./i18n/index";
@@ -279,6 +280,14 @@ export const MODULE_CATALOG: ModuleMeta[] = [
     icon: Monitor,
     color: "#38bdf8",
     defaultToolbar: false,
+  },
+  // —— 桌面组件（桌面整理容器与 Kira 模块小组件，独立小窗）——
+  {
+    id: "desktop",
+    label: "桌面",
+    icon: LayoutGrid,
+    color: "#0ea5e9",
+    defaultToolbar: true,
   },
 ];
 
