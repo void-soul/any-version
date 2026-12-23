@@ -143,6 +143,8 @@ pub fn scan_start_menu() -> Vec<ScannedProgram> {
 /// 扫描 Windows 10/11 安装的 Appx / UWP 应用
 pub fn scan_appx_list() -> Vec<AppxItem> {
     let script = r#"
+[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;
+$OutputEncoding=[System.Text.Encoding]::UTF8;
 Get-AppxPackage | Where-Object { -not $_.IsFramework -and $_.NonRemovable -ne $true } | ForEach-Object {
     $manifest = Get-AppxPackageManifest $_ -ErrorAction SilentlyContinue
     $app = $manifest.Package.Applications.Application | Select-Object -First 1
@@ -168,7 +170,9 @@ Get-AppxPackage | Where-Object { -not $_.IsFramework -and $_.NonRemovable -ne $t
     let mut results = Vec::new();
     if let Ok(out) = output {
         if out.status.success() {
-            let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            let text = crate::commands::cache::decode_cp_output(&out.stdout)
+                .trim()
+                .to_string();
             if let Ok(arr) = serde_json::from_str::<Vec<serde_json::Value>>(&text) {
                 for item in arr {
                     let display_name = item["DisplayName"].as_str().unwrap_or("").to_string();

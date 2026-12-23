@@ -61,6 +61,8 @@ pub fn from_wide_ptr(ptr: *const u16) -> String {
 pub fn pick_files(multiple: bool) -> Vec<String> {
     let ps = format!(
         r#"
+[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;
+$OutputEncoding=[System.Text.Encoding]::UTF8;
 Add-Type -AssemblyName System.Windows.Forms
 $d = New-Object System.Windows.Forms.OpenFileDialog
 $d.Filter = '所有支持的文件 (*.exe;*.lnk;*.url;*.bat;*.cmd;*.ps1;*.vbs;*.js)|*.exe;*.lnk;*.url;*.bat;*.cmd;*.ps1;*.vbs;*.js|应用程序 (*.exe)|*.exe|快捷方式 (*.lnk)|*.lnk|所有文件 (*.*)|*.*'
@@ -76,7 +78,7 @@ if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ $d.FileNames
         Ok(out) => out,
         Err(_) => return Vec::new(),
     };
-    String::from_utf8_lossy(&out.stdout)
+    crate::commands::cache::decode_cp_output(&out.stdout)
         .lines()
         .map(|line| line.trim().to_string())
         .filter(|line| !line.is_empty())

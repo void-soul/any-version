@@ -34,7 +34,14 @@ pub async fn fetch_url_metadata_with_timeout(
         .send()
         .await
         .map_err(|e| format!("请求失败: {}", e))?;
-    let body = res.text().await.unwrap_or_default();
+    let content_type = res
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let bytes = res.bytes().await.unwrap_or_default();
+    let body = decode_html_bytes(&bytes, &content_type);
 
     // 解析 Title
     let title = if let Some(start) = body.to_lowercase().find("<title") {
@@ -103,4 +110,113 @@ pub async fn fetch_url_metadata_with_timeout(
         icon: icon_base64,
         url: url_str.to_string(),
     })
+}
+
+/// 从 Content-Type 里取 charset 参数（如 `text/html; charset=gb2312`）。
+fn extract_charset_label(text: &str) -> Option<String> {
+    let lower = text.to_ascii_lowercase();
+    let idx = lower.find("charset=")? + "charset=".len();
+    let rest = text[idx..].trim_start();
+    let rest = rest
+        .strip_prefix('"')
+        .or_else(|| rest.strip_prefix('\''))
+        .unwrap_or(rest);
+    let end = rest
+        .find(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_' && c != '.')
+        .unwrap_or(rest.len());
+    let label = rest[..end].trim();
+    (!label.is_empty()).then(|| label.to_string())
+}
+
+fn charset_label(content_type: &str) -> Option<String> {
+    extract_charset_label(content_type)
+}
+
+/// 从 HTML 头部（<meta charset> / <meta http-equiv content="...charset=...">）取字符集。
+fn meta_charset(bytes: &[u8]) -> Option<String> {
+    // 只看前 2 KiB：charset 声明按规范必须在头部。
+    let head = &bytes[..bytes.len().min(2048)];
+    let text = String::from_utf8_lossy(head);
+    extract_charset_label(&text)
+}
+
+/// 解码网页字节为文本。
+///
+/// 顺序：Content-Type 的 charset → BOM → HTML meta charset → UTF-8 → GBK。
+/// 背景：不少中文站点返回 GBK(936) 却不带 charset 声明，reqwest 的 `text()`
+/// 会按 UTF-8 解码，标题/正文整片变成乱码（表现为「添加网址项目时名字乱码」）。
+fn decode_html_bytes(bytes: &[u8], content_type: &str) -> String {
+    if let Some(label) = charset_label(content_type) {
+        if let Some(encoding) = encoding_rs::Encoding::for_label(label.as_bytes()) {
+            let (cow, _, _) = encoding.decode(bytes);
+            return cow.into_owned();
+        }
+    }
+    if let Some((encoding, _)) = encoding_rs::Encoding::for_bom(bytes) {
+        let (cow, _, _) = encoding.decode(bytes);
+        return cow.into_owned();
+    }
+    if let Some(label) = meta_charset(bytes) {
+        if let Some(encoding) = encoding_rs::Encoding::for_label(label.as_bytes()) {
+            let (cow, _, _) = encoding.decode(bytes);
+            return cow.into_owned();
+        }
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_string(),
+        Err(_) => {
+            let (cow, _, _) = encoding_rs::GBK.decode(bytes);
+            cow.into_owned()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_gbk_page_without_charset_header() {
+        // 「中文标题」编码为 GBK
+        let bytes = [0xD6, 0xD0, 0xCE, 0xC4, 0xB1, 0xEA, 0xCC, 0xE2];
+        assert_eq!(decode_html_bytes(&bytes, "text/html"), "中文标题");
+    }
+
+    #[test]
+    fn prefers_charset_declared_in_content_type() {
+        let bytes = [0xD6, 0xD0, 0xCE, 0xC4];
+        assert_eq!(
+            decode_html_bytes(&bytes, "text/html; charset=gb2312"),
+            "中文"
+        );
+    }
+
+    #[test]
+    fn detects_charset_from_meta_tag() {
+        let mut html = Vec::from("<html><head><meta charset=\"gbk\"><title>".as_bytes());
+        html.extend_from_slice(&[0xD6, 0xD0, 0xCE, 0xC4]);
+        assert!(decode_html_bytes(&html, "text/html").contains("中文"));
+    }
+
+    #[test]
+    fn keeps_utf8_pages_intact() {
+        let bytes = "<title>中文</title>".as_bytes();
+        assert_eq!(
+            decode_html_bytes(bytes, "text/html; charset=utf-8"),
+            "<title>中文</title>"
+        );
+    }
+
+    #[test]
+    fn parses_charset_label_from_various_headers() {
+        assert_eq!(
+            charset_label("text/html; charset=GBK").as_deref(),
+            Some("GBK")
+        );
+        assert_eq!(
+            charset_label("text/html;charset=\"utf-8\"").as_deref(),
+            Some("utf-8")
+        );
+        assert_eq!(charset_label("text/html"), None);
+    }
 }

@@ -181,6 +181,8 @@ pub fn resolve_shortcut(lnk_path: &str) -> Option<ShortcutInfo> {
     let escaped_path = lnk_path.replace('\'', "''");
     let script = format!(
         r#"
+[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;
+$OutputEncoding=[System.Text.Encoding]::UTF8;
 $sh = New-Object -ComObject WScript.Shell
 $sc = $sh.CreateShortcut('{}')
 [PSCustomObject]@{{
@@ -200,7 +202,9 @@ $sc = $sh.CreateShortcut('{}')
         .ok()?;
 
     if output.status.success() {
-        let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let text = crate::commands::cache::decode_cp_output(&output.stdout)
+            .trim()
+            .to_string();
         if let Ok(val) = serde_json::from_str::<serde_json::Value>(&text) {
             let target_path = val["Target"].as_str().unwrap_or("").to_string();
             let arguments = val["Args"].as_str().unwrap_or("").to_string();
