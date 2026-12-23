@@ -1,29 +1,36 @@
-//! 2API 出站 User-Agent 对齐（对齐参考 D `0063-ua-desktop-alignment.patch`）。
+//! WorkBuddy / CodeBuddy 出站 User-Agent 对齐。
 //!
-//! 参考侧注释原话：「UA 是渠道校验里最容易被动比对的一项」（issue #497）。
-//! reqwest 未配置 UA 时**默认不发该头** —— 我们的聊天主路径此前就是这种形态，
-//! 属于协议指纹缺失（不是 §4.3 禁止的「句式改写」）。
-//!
-//! 参考的三种形态：
-//! - chat/refresh/FetchModels 默认（desktop）：**单段** `<品牌段>/<ver>`；
-//! - `ua_style=cli`：三段式 `WorkBuddy/<ver> <品牌段>/<ver> CLI/<cliVer>`；
-//! - `/v3/config` 这类有 UA 门禁的端点：历史上只放行三段式 CLI UA（单段会被 400 code 12403 拒）。
-//!
-//! 我们目前**没有** `/v3/config` 探测（模型目录走 `/v2/enterprises/personal/models`），
-//! 所以主路径用单段；[`cli_ua_for`] 备着，将来加该端点时必须用它。
+//! 2026-12-23 对官方 WorkBuddy 5.13.2 桌面端真机抓包（Charles）结论：
+//! - 聊天 `/v2/chat/completions`、网关 `/v2/report`、`/v2/user/cloudagent/conversations`
+//!   与 `/v3/config` 一律用**三段式** `WorkBuddy/<ver> <品牌段>/<ver> CLI/<cliVer>`，
+//!   且 CLI 段是 `2.185.0`（不是旧值 `2.63.2`），不再是参考 0063 的单段桌面 UA。
+//! - 签到 `/v2/billing/meter/daily-checkin` / `checkin-activity-status` 用带 `WorkBuddy/<ver>`
+//!   的 **Electron/Chromium UA**（见 [`checkin_ua`]）。
+//! - 配额查询与账号列表用 **`axios/1.16.1`**（见 [`BILLING_QUERY_UA`]）。
+//! - Code CN（IDE 5.1.0，显示名 WorkBuddy Code CN）插件请求 UA 见 [`code_cn_ua`]。
 //!
 //! **品牌段按 realm 切换**（镜像参考 `realm.py::has_global_domain` 与上游 `IsGlobal`）：
 //! CN = `WorkBuddy`，国际版（`workbuddy.ai` 及其子域）= `WorkBuddy AI`。
 //! 参考侧明确警告：global 账号送错平台段可能触发上游 403 code 11140 "request illegal" 风控。
 //!
-//! 版本号：默认对齐官方桌面端 `5.11.3`（参考 0063 的取值），
-//! 可用环境变量 `KIRA_WORKBUDDY_CLIENT_VERSION` 覆盖 —— 上游比对升级后不必改代码。
+//! 版本号可用环境变量覆盖（`KIRA_WORKBUDDY_CLIENT_VERSION` / `KIRA_WORKBUDDY_CLI_VERSION` /
+//! `KIRA_CODEBUDDY_IDE_VERSION` / `KIRA_CODEBUDDY_AGENT_TAG`），上游升级后不必改代码。
 
-/// 默认客户端版本（参考 0063 的桌面端版本）。
-pub const DEFAULT_CLIENT_VERSION: &str = "5.11.3";
+/// 默认客户端版本（官方 WorkBuddy 桌面端 5.13.2 实测）。
+pub const DEFAULT_CLIENT_VERSION: &str = "5.13.2";
 
-/// CLI 扩展段版本（参考 `cli_version()` 的默认值）。
-pub const DEFAULT_CLI_VERSION: &str = "2.63.2";
+/// CLI 扩展段版本（官方 WorkBuddy 5.13.2 内嵌 CLI 版本实测）。
+pub const DEFAULT_CLI_VERSION: &str = "2.185.0";
+
+/// Code CN（WorkBuddy Code CN IDE）默认插件版本（genie `genieVersion` 实测）。
+pub const DEFAULT_CODE_CN_VERSION: &str = "5.1.0";
+
+/// Code CN 插件 UA 中 `Agent/CBC/<tag>` 段（5.1.0 抓包实测构建标识）。
+pub const DEFAULT_CODE_CN_AGENT_TAG: &str =
+    "0.2.0-snapshot-4575579a54041c096d63fc330e6554d271dacc5a";
+
+/// 配额查询与账号列表出站 UA（官方 axios 默认 UA，5.13.2 抓包实测）。
+pub const BILLING_QUERY_UA: &str = "axios/1.16.1";
 
 /// CN 品牌段。
 pub const CN_BRAND: &str = "WorkBuddy";
@@ -58,39 +65,70 @@ pub fn brand_for(domain: &str) -> &'static str {
     }
 }
 
-/// chat/refresh 域出站 UA（desktop）：**单段** `<品牌段>/<ver>`。
+fn env_version(key: &str, fallback: &str) -> String {
+    std::env::var(key)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| fallback.to_string())
+}
+
+/// CLI 段生效版本（环境变量 `KIRA_WORKBUDDY_CLI_VERSION` 优先）。
+pub fn cli_version() -> String {
+    env_version("KIRA_WORKBUDDY_CLI_VERSION", DEFAULT_CLI_VERSION)
+}
+
+/// Code CN 插件生效版本（环境变量 `KIRA_CODEBUDDY_IDE_VERSION` 优先）。
+pub fn code_cn_version() -> String {
+    env_version("KIRA_CODEBUDDY_IDE_VERSION", DEFAULT_CODE_CN_VERSION)
+}
+
+/// 域名是否属于 Code CN（`codebuddy.cn` 及其子域）。
+pub fn is_code_cn_domain(domain: &str) -> bool {
+    let d = domain.trim().to_ascii_lowercase();
+    d == "codebuddy.cn" || d.ends_with(".codebuddy.cn")
+}
+
+/// chat/refresh 域单段 UA（保留给 OAuth / refresh 等未改三段式的辅助端点）。
 pub fn desktop_ua_for(domain: &str) -> String {
     format!("{}/{}", brand_for(domain), client_version())
 }
 
-/// CN 出站 UA（无账号上下文时用）。
+/// CN 单段 UA（无账号上下文时用）。
 pub fn desktop_ua() -> String {
     desktop_ua_for("")
 }
 
-/// billing 域（签到 / 配额）出站 UA：**恒单段** `WorkBuddy/<ver>`，不按 realm 切品牌段。
-///
-/// 镜像参考 D `realm.py::billing_ua` —— chat/refresh 走 `headers()`（按 realm 切品牌），
-/// 而 billing/checkin/quota 单独覆写成恒定单段，global 账号也发 `WorkBuddy/<ver>`。
-pub fn billing_ua() -> String {
-    format!("{}/{}", CN_BRAND, client_version())
+/// 签到 / 签到状态出站 UA：5.13.2 实测为带 `WorkBuddy/<ver>` 的 Electron/Chromium UA。
+pub fn checkin_ua() -> String {
+    format!(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) \
+         WorkBuddy/{ver} Chrome/138.0.7204.251 Electron/37.10.3 Safari/537.36",
+        ver = client_version()
+    )
 }
 
-/// 三段式 CLI UA（只给有 UA 门禁的端点用，例如 `/v3/config`）。
-///
-/// 第一段恒为 `WorkBuddy`，第二段是按 realm 的品牌段（参考
-/// `defaultWorkBuddyUAFor` 的 cli 分支）。
+/// Code CN 插件业务请求 UA：`CodeBuddyIDE/<ver> CodeBuddy/<ver> Agent/CBC/<tag>`。
+pub fn code_cn_ua() -> String {
+    let version = code_cn_version();
+    format!(
+        "CodeBuddyIDE/{version} CodeBuddy/{version} Agent/CBC/{}",
+        env_version("KIRA_CODEBUDDY_AGENT_TAG", DEFAULT_CODE_CN_AGENT_TAG)
+    )
+}
+
+/// 三段式 UA（5.13.2 起聊天主路径实测形态）：`WorkBuddy/<ver> <品牌段>/<ver> CLI/<cliVer>`。
 pub fn cli_ua_for(domain: &str) -> String {
     let version = client_version();
     format!(
         "WorkBuddy/{ver} {brand}/{ver} CLI/{cli}",
         ver = version,
         brand = brand_for(domain),
-        cli = DEFAULT_CLI_VERSION
+        cli = cli_version()
     )
 }
 
-/// CN 三段式 CLI UA。
+/// CN 三段式 UA。
 pub fn cli_ua() -> String {
     cli_ua_for("")
 }
@@ -124,7 +162,12 @@ mod tests {
 
     #[test]
     fn global_domain_detection_mirrors_reference() {
-        for domain in ["workbuddy.ai", "www.workbuddy.ai", "api.workbuddy.ai", " WWW.WorkBuddy.AI "] {
+        for domain in [
+            "workbuddy.ai",
+            "www.workbuddy.ai",
+            "api.workbuddy.ai",
+            " WWW.WorkBuddy.AI ",
+        ] {
             assert!(is_global_domain(domain), "应判国际版：{domain}");
         }
         // CN 域、聚合网关与空值一律 CN（空值回落 CN：升级后既有行为不变）
@@ -149,7 +192,7 @@ mod tests {
             format!("WorkBuddy AI/{}", client_version()),
             "global 账号送错平台段可能触发上游 403 code 11140"
         );
-        assert_eq!(desktop_ua_for("www.codebuddy.cn"), desktop_ua());
+        assert_eq!(desktop_ua_for("www.workbuddy.cn"), desktop_ua());
     }
 
     #[test]
@@ -159,20 +202,42 @@ mod tests {
             format!(
                 "WorkBuddy/{ver} WorkBuddy AI/{ver} CLI/{cli}",
                 ver = client_version(),
-                cli = DEFAULT_CLI_VERSION
+                cli = cli_version()
             )
         );
-        assert_eq!(cli_ua_for("www.codebuddy.cn"), cli_ua());
+        assert_eq!(cli_ua_for("www.workbuddy.cn"), cli_ua());
+        assert_eq!(
+            cli_ua(),
+            format!(
+                "WorkBuddy/{ver} WorkBuddy/{ver} CLI/2.185.0",
+                ver = client_version()
+            )
+        );
     }
 
     #[test]
-    fn billing_ua_is_always_cn_single_segment() {
-        // billing/checkin/quota 不按 realm 切品牌段（参考 D `billing_ua`）
-        let ua = billing_ua();
-        assert!(ua.starts_with("WorkBuddy/"), "{}", ua);
-        assert_eq!(ua.matches('/').count(), 1, "{}", ua);
-        assert_eq!(ua, format!("WorkBuddy/{}", client_version()));
-        // 与 chat 域的 global 品牌段刻意不同
-        assert_ne!(ua, desktop_ua_for("www.workbuddy.ai"));
+    fn checkin_ua_is_electron_with_workbuddy_token() {
+        let ua = checkin_ua();
+        assert!(
+            ua.contains(&format!(" WorkBuddy/{} ", client_version())),
+            "{ua}"
+        );
+        assert!(ua.contains("Electron/37.10.3"), "{ua}");
+        assert!(ua.starts_with("Mozilla/5.0 "), "{ua}");
+    }
+
+    #[test]
+    fn code_cn_ua_matches_captured_plugin_format() {
+        let ua = code_cn_ua();
+        let v = code_cn_version();
+        assert!(
+            ua.starts_with(&format!("CodeBuddyIDE/{v} CodeBuddy/{v} Agent/CBC/")),
+            "{ua}"
+        );
+        assert_eq!(code_cn_version(), "5.1.0");
+        assert!(is_code_cn_domain("www.codebuddy.cn"));
+        assert!(is_code_cn_domain(" CodeBuddy.CN "));
+        assert!(!is_code_cn_domain("www.workbuddy.cn"));
+        assert!(!is_code_cn_domain("codebuddy.cn.evil.com"));
     }
 }

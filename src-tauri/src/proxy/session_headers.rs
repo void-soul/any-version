@@ -30,6 +30,8 @@ pub const HEADER_CONVERSATION_ID: &str = "X-Conversation-ID";
 pub const HEADER_REQUEST_ID: &str = "X-Conversation-Request-ID";
 pub const HEADER_MESSAGE_ID: &str = "X-Conversation-Message-ID";
 pub const HEADER_TRACE_ID: &str = "X-Trace-ID";
+/// 5.13.2 抓包中 `X-Request-ID` 与 `X-Conversation-Message-ID` 同值（32 位 hex）。
+pub const HEADER_X_REQUEST_ID: &str = "X-Request-ID";
 
 /// 一次客户端请求的会话标识。
 ///
@@ -63,11 +65,13 @@ impl SessionIds {
 
     /// 本次出站尝试要带的头。**调用一次就新生成一次 message / trace**。
     pub fn attempt_headers(&self) -> Vec<UpstreamHeader> {
+        let message_id = random_hex32();
         vec![
             header(HEADER_CONVERSATION_ID, self.conversation_id.clone()),
             header(HEADER_REQUEST_ID, self.request_id.clone()),
-            header(HEADER_MESSAGE_ID, random_hex32()),
+            header(HEADER_MESSAGE_ID, message_id.clone()),
             header(HEADER_TRACE_ID, random_hex32()),
+            header(HEADER_X_REQUEST_ID, message_id),
         ]
     }
 }
@@ -363,7 +367,7 @@ mod tests {
         let ids = SessionIds::from_request(&json!({}), &HeaderMap::new());
         let a = ids.attempt_headers();
         let b = ids.attempt_headers();
-        assert_eq!(a.len(), 4, "只发 4 个头（不发 X-Root-Request-ID）");
+        assert_eq!(a.len(), 5, "只发 5 个头（不发 X-Root-Request-ID）");
         let get = |hs: &[UpstreamHeader], k: &str| {
             hs.iter().find(|h| h.key == k).map(|h| h.value.clone()).unwrap()
         };
@@ -376,7 +380,9 @@ mod tests {
         // 消息级 / trace 每次不同
         assert_ne!(get(&a, HEADER_MESSAGE_ID), get(&b, HEADER_MESSAGE_ID));
         assert_ne!(get(&a, HEADER_TRACE_ID), get(&b, HEADER_TRACE_ID));
-        // 四个值互不相同
+        // X-Request-ID 与 X-Conversation-Message-ID 同值（5.13.2 抓包实测）
+        assert_eq!(get(&a, HEADER_X_REQUEST_ID), get(&a, HEADER_MESSAGE_ID));
+        // 四个基础值互不相同
         let conv = get(&a, HEADER_CONVERSATION_ID);
         for k in [HEADER_REQUEST_ID, HEADER_MESSAGE_ID, HEADER_TRACE_ID] {
             assert_ne!(conv, get(&a, k), "会话级 ID 不能与其它头复用同一个值");

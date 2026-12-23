@@ -6,7 +6,7 @@ fn account() -> credentials::Account {
         nickname: "小明".into(),
         email: "ming@example.com".into(),
         enterprise_id: "ent-1".into(),
-        domain: "www.codebuddy.cn".into(),
+        domain: "www.workbuddy.cn".into(),
         access_token: "tok-abc".into(),
         refresh_token: "ref".into(),
         expires_at_ms: 0,
@@ -90,7 +90,7 @@ fn proxy_config_carries_all_five_auth_headers() {
     assert_eq!(get("X-User-Id").as_deref(), Some("uid-1"));
     assert_eq!(get("X-Enterprise-Id").as_deref(), Some("ent-1"));
     assert_eq!(get("X-Tenant-Id").as_deref(), Some("ent-1"));
-    assert_eq!(get("X-Domain").as_deref(), Some("www.codebuddy.cn"));
+    assert_eq!(get("X-Domain").as_deref(), Some("www.workbuddy.cn"));
     // 头族本身（含 UA / X-IDE-Version）在 `headers` 模块里测；这里只钉「配置真的用了它」。
     assert!(get("User-Agent").is_some(), "UA 族必须随配置注入");
     assert!(
@@ -128,7 +128,7 @@ fn global_account_gets_international_ua_brand() {
         .find(|h| h.key.eq_ignore_ascii_case("User-Agent"))
         .map(|h| h.value.clone())
         .expect("必须带 User-Agent");
-    assert!(ua.starts_with("WorkBuddy AI/"), "{ua}");
+    assert!(ua.contains("WorkBuddy AI/"), "{ua}");
 }
 
 #[test]

@@ -71,8 +71,8 @@ pub(super) async fn fetch(account: Account) -> Result<Tokens, Failure> {
     decode(response).await
 }
 
-/// 刷新请求头：复用 `workbuddy_headers`（UA / X-IDE-Version / 身份头 / D26 设备头），
-/// 再补刷新专用头（此前刷新路径只带 UA，缺 X-IDE-Version 与设备头）。
+/// 刷新请求头：复用 `workbuddy_headers`（5.13.2 三段 UA / X-IDE-* / X-Client-* / 身份头），
+/// 再补刷新专用头 `X-Refresh-Token` / `X-Auth-Refresh-Source`。
 fn refresh_request(url: &str, account: &Account) -> reqwest::RequestBuilder {
     let mut req = reqwest::Client::new().post(url);
     for header in super::headers::workbuddy_headers(account) {
@@ -132,17 +132,19 @@ mod tests {
         policy.check("new", now).unwrap();
     }
     #[test]
-    fn refresh_request_carries_outbound_headers_including_device_fingerprint() {
+    fn refresh_request_carries_5132_outbound_headers() {
         let account = Account {
             uid: "uid-1".into(), nickname: "n".into(), email: "e".into(), enterprise_id: "ent-1".into(),
-            domain: "www.codebuddy.cn".into(), access_token: "tok".into(), refresh_token: "ref".into(), expires_at_ms: 0,
+            domain: "www.workbuddy.cn".into(), access_token: "tok".into(), refresh_token: "ref".into(), expires_at_ms: 0,
         };
         let request = refresh_request("https://example.test/refresh", &account).build().unwrap();
         let header = |name: &str| request.headers().get(name).and_then(|value| value.to_str().ok()).map(str::to_string);
         assert_eq!(header("Authorization").as_deref(), Some("Bearer tok"));
         assert!(header("X-IDE-Version").is_some());
-        assert_eq!(header("X-Machine-ID").as_deref(), Some("e1e2b867005970257bc5651cce85af96e5ee"));
-        assert_eq!(header("X-Session-ID").as_deref(), Some("4a4cd596e45a81b8a377c00532773913b19a"));
+        assert!(header("User-Agent").as_deref().is_some_and(|ua| ua.contains(" CLI/2.185.0")));
+        assert_eq!(header("X-Client-Product").as_deref(), Some("WorkBuddy"));
+        assert_eq!(header("X-Machine-ID"), None);
+        assert_eq!(header("X-Session-ID"), None);
         assert_eq!(header("X-Refresh-Token").as_deref(), Some("ref"));
     }
     #[test]
