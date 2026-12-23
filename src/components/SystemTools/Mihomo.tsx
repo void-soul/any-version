@@ -79,7 +79,8 @@ function MihomoModuleSettings() {
     try {
       await invoke("set_tray_menu_config", { value: next });
     } catch (e) {
-      console.error("保存托盘配置失败:", e);
+      setTray(tray);
+      reportInvokeError(e, { context: "set_tray_menu_config", notify: true, message: t("settings.saveFailedTryAgain") });
     }
   };
 
@@ -88,7 +89,7 @@ function MihomoModuleSettings() {
     try {
       await invoke("set_auto_start_service", { serviceId: "mihomo", enabled });
     } catch (e) {
-      console.error("保存自启设置失败:", e);
+      reportInvokeError(e, { context: "set_auto_start_service", notify: true, message: t("settings.saveFailedTryAgain") });
       setAutoStart(!enabled); // 失败回滚
     }
   };

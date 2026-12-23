@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import { createModuleLayoutSaver } from "../utils/moduleLifecycle";
 import { theamedAlert, alertError } from "./shared/ThemedAlert";
+import { reportInvokeError } from "../utils/invokeOrReport";
 import { applyDensity } from "../utils/appearance";
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
@@ -120,15 +121,25 @@ export function useAppearanceSettings() {
     return systemFonts.filter((f) => f.toLowerCase().includes(kw));
   })();
 
-  const saveModuleOrder = async (order: string[]) => {
-    setAppearance({ ...appearance, moduleOrder: order });
+  /** 先更新界面再落库；失败时只还原本次改的字段并提示，避免界面停在没保存成功的值上。 */
+  const saveAppearance = async (patch: Partial<typeof appearance>, write: () => Promise<unknown>): Promise<boolean> => {
+    const undo = Object.fromEntries(
+      Object.keys(patch).map((key) => [key, appearance[key as keyof typeof appearance]]),
+    ) as Partial<typeof appearance>;
+    setAppearance((current) => ({ ...current, ...patch }));
     try {
-      await invoke("set_module_order", { order });
+      await write();
       emit("appearance-updated");
+      return true;
     } catch (e) {
-      console.error("保存模块顺序失败", e);
+      setAppearance((current) => ({ ...current, ...undo }));
+      reportInvokeError(e, { context: "save_appearance", notify: true, message: t("settings.saveFailedTryAgain") });
+      return false;
     }
   };
+
+  const saveModuleOrder = (order: string[]) =>
+    saveAppearance({ moduleOrder: order }, () => invoke("set_module_order", { order }));
 
   // 保存模块布局（顶栏模块 + 禁用模块）
   const layoutSaver = useRef<ReturnType<typeof createModuleLayoutSaver<typeof appearance>> | null>(null);
@@ -183,59 +194,28 @@ export function useAppearanceSettings() {
   const orderSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
   const handleSetGlobalFont = async (font: string) => {
-    setAppearance({ ...appearance, globalFont: font });
-    try {
-      await invoke("set_global_font", { font });
-      emit("appearance-updated");
-    } catch (e) {
-      console.error("保存全局字体失败", e);
-    }
+    await saveAppearance({ globalFont: font }, () => invoke("set_global_font", { font }));
   };
 
   const handleSetBackgroundTexture = async (texture: string) => {
-    setAppearance({ ...appearance, backgroundTexture: texture });
-    try {
-      await invoke("set_background_texture", { texture });
-      emit("appearance-updated");
-    } catch (e) {
-      console.error("保存背景纹理失败", e);
-    }
+    await saveAppearance({ backgroundTexture: texture }, () => invoke("set_background_texture", { texture }));
   };
 
   // 动效偏好：「跟随系统」（尊重系统的「减少动效」）/「始终开启」（无视系统设置）。
   // 系统被切成「最佳性能」时 prefers-reduced-motion 会变 reduce，头像辉光闪烁等
   // 自家动效会全部停掉 —— 这里给用户一个不听系统的出口。
-  const handleSetMotionPreference = async (pref: string) => {
-    setAppearance({ ...appearance, motionPreference: pref });
-    try {
-      await invoke("set_motion_preference", { preference: pref });
-      emit("appearance-updated");
-    } catch (e) {
-      console.error("保存动效偏好失败", e);
-    }
-  };
+  const handleSetMotionPreference = (pref: string) =>
+    saveAppearance({ motionPreference: pref }, () => invoke("set_motion_preference", { preference: pref }));
 
   // 列表密度：紧凑（行更高，一屏更多）/ 舒适（默认）。
   // 后端只存 "compact" 一个开关值，具体像素由 App.css 的 --density-py 决定
   // —— 密度是纯视觉手感，不该让后端知道 8px / 4px 这种数。
-  const handleSetDensity = async (value: string) => {
-    setAppearance({ ...appearance, density: value });
-    try {
-      // 写入口与命令面板共用（utils/appearance.ts），避免两处各写一份 invoke + 广播
-      await applyDensity(value);
-    } catch (e) {
-      console.error("保存列表密度失败", e);
-    }
-  };
+  // 写入口与命令面板共用（utils/appearance.ts），避免两处各写一份 invoke + 广播
+  const handleSetDensity = (value: string) => saveAppearance({ density: value }, () => applyDensity(value));
 
   // 切换界面语言：持久化到后端，并即时切换 i18n。
   const handleSetLanguage = async (lang: string) => {
-    setAppearance({ ...appearance, language: lang });
-    try {
-      await invoke("set_language", { language: lang });
-    } catch (e) {
-      console.error("保存语言设置失败", e);
-    }
+    if (!(await saveAppearance({ language: lang }, () => invoke("set_language", { language: lang })))) return;
     try {
       const { default: i18n } = await import("i18next");
       await i18n.changeLanguage(lang || undefined);
@@ -244,34 +224,12 @@ export function useAppearanceSettings() {
     }
   };
 
-  const handleSetThemeAccent = async (color: string) => {
-    setAppearance({
-      ...appearance,
-      moduleThemeColors: { ...appearance.moduleThemeColors, [VEX_THEME_STORE_KEY]: color },
-    });
-    try {
-      await invoke("set_module_theme_color", { moduleId: VEX_THEME_STORE_KEY, color });
-      emit("appearance-updated");
-    } catch (e) {
-      console.error("保存主题色失败", e);
-    }
-  };
-
-  const handleResetThemeAccent = async () => {
-    setAppearance({
-      ...appearance,
-      moduleThemeColors: {
-        ...appearance.moduleThemeColors,
-        [VEX_THEME_STORE_KEY]: VEX_CYBER_ACCENT,
-      },
-    });
-    try {
-      await invoke("set_module_theme_color", { moduleId: VEX_THEME_STORE_KEY, color: "" });
-      emit("appearance-updated");
-    } catch (e) {
-      console.error("重置主题色失败", e);
-    }
-  };
+  const saveThemeAccent = async (shown: string, stored: string) => { await saveAppearance(
+    { moduleThemeColors: { ...appearance.moduleThemeColors, [VEX_THEME_STORE_KEY]: shown } },
+    () => invoke("set_module_theme_color", { moduleId: VEX_THEME_STORE_KEY, color: stored }),
+  ); };
+  const handleSetThemeAccent = (color: string) => saveThemeAccent(color, color);
+  const handleResetThemeAccent = () => saveThemeAccent(VEX_CYBER_ACCENT, "");
 
   const handleImportFont = async () => {
     try {

@@ -1,3 +1,4 @@
+import { startVisibleInterval } from "../../../utils/useVisibleInterval";
 import { reportInvokeError } from "../../../utils/invokeOrReport";
 // 网络信息页 —— 1:1 复刻 clash-party src/renderer/src/pages/network.tsx
 // （出口 IP 直连/经代理 · 延迟测试 · 网络拓扑 · 网卡枚举）
@@ -309,11 +310,8 @@ export default function NetworkPanel() {
       } catch (e) { reportInvokeError(e, "src/components/SystemTools/mihomo/NetworkPanel.tsx:309"); }
     };
     tick();
-    const id = setInterval(tick, CONN_REFRESH_MS);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
+    const stopPolling = startVisibleInterval(tick, CONN_REFRESH_MS);
+    return () => { alive = false; stopPolling(); };
   }, [isPaused]);
 
   const currentConnections = isPaused && frozenRef.current ? frozenRef.current : connections;

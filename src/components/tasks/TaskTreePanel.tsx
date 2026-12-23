@@ -136,7 +136,7 @@ export function TaskTreePanel({
             return (
               <div
                 key={task.id}
-                className={`group relative mb-0.5 flex items-center gap-1 rounded-ctl border pr-1.5 py-1 transition-colors ${
+                className={`group relative mb-0.5 flex h-8 items-center gap-1 rounded-ctl border pr-1.5 transition-colors ${
                   selected
                     ? "border-[var(--module-accent)]/45 bg-[var(--module-accent-soft)]"
                     : "border-transparent hover:bg-white/[0.05]"
@@ -235,7 +235,8 @@ export function TaskTreePanel({
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_META[task.status].dotClass}`} />
                 )}
 
-                <div className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
+                {/* 悬浮在行尾、不参与布局：插入式显示会撑高行并挤压标题，鼠标划过时整棵树抖动 */}
+                <div className="pointer-events-none absolute right-1 top-1/2 z-10 flex -translate-y-1/2 items-center gap-0.5 rounded-ctl bg-[var(--color-surface-panel)] opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100">
                   <button type="button" onClick={() => onAddChild(task)} title={t("taskPlan.addSubtask")} className={iconBtn}>
                     <Plus className="h-3.5 w-3.5" />
                   </button>

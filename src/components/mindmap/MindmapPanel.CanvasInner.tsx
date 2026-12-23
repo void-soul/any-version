@@ -828,7 +828,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
                       ) : null}
                     </button>
                     {/* 行尾悬浮操作：预览详细内容 / 打开编辑弹框（与日历定位行为一致） */}
-                    <span className="hidden shrink-0 items-center gap-0.5 group-hover/row:flex">
+                    <span className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100">
                       <button type="button" className="rounded p-0.5 text-slate-500 transition hover:bg-white/10 hover:text-[var(--module-accent)]"
                         onMouseEnter={(e) => hp.show({ title: x.node.name, x: e.clientX, y: e.clientY, accent: effectiveNodeColor(x.node), content: <DocumentMarkdown content={x.node.detail || t("mindmap.missingView")} /> })}
                         onMouseMove={(e) => { if (!hp.preview || hp.preview.title !== x.node.name) hp.show({ title: x.node.name, x: e.clientX, y: e.clientY, accent: effectiveNodeColor(x.node), content: <DocumentMarkdown content={x.node.detail || t("mindmap.missingView")} /> }); }}

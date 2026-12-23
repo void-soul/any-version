@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { preapplyThemeAccent } from "./utils/brand";
+import { installUnhandledInvokeReporter } from "./utils/unhandledInvoke";
 import "./App.css";
 
 // 首帧前同步预置主题色：外观配置要走 invoke 异步取，等它回来之前页面会先用默认色画一帧，
@@ -48,6 +49,7 @@ if (POPUP_KIND === "translate" || POPUP_KIND === "mindmap-node" || POPUP_KIND ==
     });
   });
 } else {
+  installUnhandledInvokeReporter();
   // 禁止 WebView 默认快捷键：F3（页面搜索）、F5（刷新）。
   // 这些是浏览器内置行为，会误触发页面搜索框或整体刷新（丢失前端状态），
   // 且可能与 Kira 的全局热键冲突，故在应用层统一拦截。

@@ -1,3 +1,4 @@
+import { HOVER_ACTIONS } from "./shared/hoverActions";
 import { reportInvokeError } from "../utils/invokeOrReport";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { theamedAlert, alertError } from "./shared/ThemedAlert";
@@ -284,7 +285,7 @@ export default function OtpPanel() {
             {categories.map((cat) => (
               <div
                 key={cat.id}
-                className={`group w-full flex items-center gap-1 px-2.5 py-1.5 rounded-ctl text-caption transition cursor-pointer ${
+                className={`group relative w-full flex items-center gap-1 px-2.5 py-1.5 rounded-ctl text-caption transition cursor-pointer ${
                   activeCategory === cat.id
                     ? "bg-[var(--module-accent)]/20 text-white"
                     : "text-slate-400 hover:bg-white/5"
@@ -294,7 +295,7 @@ export default function OtpPanel() {
                 <Folder className="w-3 h-3 flex-shrink-0" />
                 <span className="flex-1 truncate">{cat.title}</span>
                 <span className="text-micro text-slate-500">{cat.tokenIds.length}</span>
-                <span className="hidden group-hover:flex items-center gap-0.5">
+                <span className={HOVER_ACTIONS}>
                   <button
                     onClick={(e) => { e.stopPropagation(); renameCategory(cat); }}
                     className="p-0.5 text-slate-500 hover:text-white cursor-pointer"

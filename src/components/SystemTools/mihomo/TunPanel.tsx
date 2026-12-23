@@ -32,6 +32,10 @@ export default function TunPanel() {
   const { t } = useTranslation();
   const [values, originSetValues] = useState({ ...DEFAULT_TUN });
   const [changed, setChanged] = useState(false);
+  /** 读到现有配置后才允许保存，避免读取失败时把默认值写回去 */
+  const [loaded, setLoaded] = useState(false);
+  const changedRef = useRef(false);
+  changedRef.current = changed;
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState("");
   const setValues = (v: typeof values) => { originSetValues(v); setChanged(true); };
@@ -39,12 +43,17 @@ export default function TunPanel() {
   const loadedDeviceRef = useRef(DEFAULT_TUN.device);
 
   useEffect(() => {
+    if (changedRef.current) return; // 切走模块再回来会重跑，保留未保存的修改
     (async () => {
       let device = DEFAULT_TUN.device;
       try {
         const app: any = await mihomoApi.getAppConfig();
         if (app?.tun_name) device = app.tun_name;
-      } catch (e) { reportInvokeError(e, "src/components/SystemTools/mihomo/TunPanel.tsx:46"); }
+      } catch (e) {
+        reportInvokeError(e, "src/components/SystemTools/mihomo/TunPanel.tsx:46");
+        setMsg(t("settings.loadFailedTryAgain"));
+        return;
+      }
       loadedDeviceRef.current = device;
       try {
         const c: any = await mihomoApi.getControledConfig();
@@ -60,7 +69,8 @@ export default function TunPanel() {
           strictRoute: tun["strict-route"] ?? false,
           mtu: Math.min(Math.max(tun.mtu || 1500, 1), 65535),
         });
-      } catch (e) { reportInvokeError(e, "src/components/SystemTools/mihomo/TunPanel.tsx:62"); }
+        setLoaded(true);
+      } catch (e) { reportInvokeError(e, "src/components/SystemTools/mihomo/TunPanel.tsx:62"); setMsg(t("settings.loadFailedTryAgain")); }
     })();
   }, []);
 
@@ -118,7 +128,7 @@ export default function TunPanel() {
         <h3 className="text-sm font-bold text-white">{t("tun.title")}</h3>
         <div className="flex items-center gap-2">
           {msg && <span className="text-caption text-slate-400">{msg}</span>}
-          {changed && <button className={btnPrimary} onClick={onSave}>{t("common.save")}</button>}
+          {changed && loaded && <button className={btnPrimary} onClick={onSave}>{t("common.save")}</button>}
         </div>
       </div>
 

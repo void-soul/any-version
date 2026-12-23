@@ -2,7 +2,7 @@ import { reportInvokeError } from "../../../utils/invokeOrReport";
 // 嗅探页 —— 1:1 复刻 clash-party src/renderer/src/pages/sniffer.tsx
 // （开关 / 覆盖目标 / 强制 DNS 映射 / 纯 IP 解析 / HTTP·TLS·QUIC 端口 /
 //   跳过域名 / 强制嗅探域名 / 跳过目标·来源地址）
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Trash2 } from "lucide-react";
 import { mihomoApi } from "../mihomoApi";
@@ -33,11 +33,16 @@ export default function SnifferPanel() {
   const { t } = useTranslation();
   const [values, originSetValues] = useState<any>(structuredClone(DEFAULT_SNIFFER));
   const [changed, setChanged] = useState(false);
+  /** 读到现有配置后才允许保存，避免读取失败时把默认值写回去 */
+  const [loaded, setLoaded] = useState(false);
+  const changedRef = useRef(false);
+  changedRef.current = changed;
   const [controlSniff, setControlSniff] = useState(false);
   const [msg, setMsg] = useState("");
   const setValues = (v: any) => { originSetValues(v); setChanged(true); };
 
   useEffect(() => {
+    if (changedRef.current) return; // 切走模块再回来会重跑，保留未保存的修改
     (async () => {
       try {
         const [app, c]: any[] = await Promise.all([mihomoApi.getAppConfig(), mihomoApi.getControledConfig()]);
@@ -58,7 +63,8 @@ export default function SnifferPanel() {
           skipDstAddress: s["skip-dst-address"] ?? DEFAULT_SNIFFER.skipDstAddress,
           skipSrcAddress: s["skip-src-address"] ?? [],
         });
-      } catch (e) { reportInvokeError(e, "src/components/SystemTools/mihomo/SnifferPanel.tsx:60"); }
+        setLoaded(true);
+      } catch (e) { reportInvokeError(e, "src/components/SystemTools/mihomo/SnifferPanel.tsx:60"); setMsg(t("settings.loadFailedTryAgain")); }
     })();
   }, []);
 
@@ -124,7 +130,7 @@ export default function SnifferPanel() {
         <h3 className="text-sm font-bold text-white">{t("mihomo.sniffTitle")}</h3>
         <div className="flex items-center gap-2">
           {msg && <span className="text-caption text-slate-400">{msg}</span>}
-          {changed && <button className={btnPrimary} onClick={onSave}>{controlSniff ? t("mihomo.sniffSave") : t("mihomo.sniffSaveOnly")}</button>}
+          {changed && loaded && <button className={btnPrimary} onClick={onSave}>{controlSniff ? t("mihomo.sniffSave") : t("mihomo.sniffSaveOnly")}</button>}
         </div>
       </div>
 

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useKeyedLoad } from "../../utils/useKeyedLoad";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -52,12 +53,10 @@ export function CredentialDialog({
   const [saving, setSaving] = useState(false);
 
   // 打开时回显已保存的值：否则再次打开看起来像没保存过
-  useEffect(() => {
-    if (!open) return;
-    invoke<string>("fav_get_credential", { source })
-      .then((v) => setValue(v ?? ""))
-      .catch(() => setValue(""));
-  }, [open, source]);
+  useKeyedLoad(open ? source : null, async (isCurrent) => {
+    const saved = await invoke<string>("fav_get_credential", { source }).catch(() => "");
+    if (isCurrent()) setValue(saved ?? "");
+  });
 
   const persist = async () => {
     const trimmed = value.trim();

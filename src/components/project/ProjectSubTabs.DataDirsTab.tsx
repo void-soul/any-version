@@ -26,17 +26,17 @@ export function DataDirsTab({ project, def, onRefresh }: { project: ProjectStatu
   // 监听迁移进度
   useEffect(() => {
     let unlisten: (() => void) | null = null;
+    let disposed = false;
     if (workflowExecuting) {
       listen<{ stage: string; current: number; total: number; file_name: string }>(
         "migrate-storage-progress",
         (event) => {
           setWorkflowProgress(event.payload);
         }
-      ).then((u) => {
-        unlisten = u;
-      });
+      ).then((u) => { if (disposed) u(); else unlisten = u; });
     }
     return () => {
+      disposed = true;
       if (unlisten) unlisten();
     };
   }, [workflowExecuting]);

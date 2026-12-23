@@ -289,7 +289,7 @@ export default function RouteAggregate() {
     if (!headroom) return;
     const next = { ...headroom, ...patch };
     setHeadroom(next);
-    void invoke("save_headroom_config", { config: next }).catch((e) => console.error("保存压缩配置失败", e));
+    void invoke("save_headroom_config", { config: next }).catch((e) => { setHeadroom(headroom); setLogs(prev => [...prev, { phase: "config", line: `保存压缩配置失败: ${String(e)}`, level: "error" }].slice(-MAX_LOG_LINES)); });
   };
 
   useEffect(() => { void load(); }, [load]);

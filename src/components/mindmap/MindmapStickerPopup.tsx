@@ -54,6 +54,7 @@ export default function MindmapStickerPopup() {
   // （take 拉取即清空后端槽位，无新选区时返回 null，不误覆盖用户输入）。
   useEffect(() => {
     let un: (() => void) | undefined;
+    let disposed = false;
     const pull = async () => {
       try {
         const sel = await invoke<string | null>("take_mindmap_quick_selection");
@@ -62,19 +63,21 @@ export default function MindmapStickerPopup() {
     };
     void pull();
     try {
-      void getCurrentWindow().listen("tauri://focus", () => { void pull(); }).then((u) => { un = u; });
+      void getCurrentWindow().listen("tauri://focus", () => { void pull(); }).then((u) => { if (disposed) u(); else un = u; });
     } catch { /* 浏览器预览无 Tauri 窗口事件 */ }
-    return () => { un?.(); };
+    return () => { disposed = true; un?.(); };
   }, []);
 
   useEffect(() => {
     if (!docId) { setFull(null); return; }
+    let stale = false;
     void (async () => {
       try {
         const f = await mmApi.load(docId);
-        setFull(f);
-      } catch (e) { setError(String(e)); setFull(null); }
+        if (!stale) setFull(f);
+      } catch (e) { if (!stale) { setError(String(e)); setFull(null); } }
     })();
+    return () => { stale = true; };
   }, [docId]);
 
   const hide = useCallback(async () => {

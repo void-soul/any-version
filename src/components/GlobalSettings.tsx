@@ -125,13 +125,7 @@ export default function GlobalSettings() {
     }
   };
 
-  const fetchAutostart = async () => {
-    try {
-      setAutostartOn(await isAutostartEnabled());
-    } catch (e) {
-      console.error(e);
-    }
-  };
+  const fetchAutostart = () => isAutostartEnabled().then(setAutostartOn).catch((e) => console.error(e));
 
   const handleToggleAutostart = async () => {
     if (autostartGate.current) return;
@@ -334,8 +328,10 @@ export default function GlobalSettings() {
     };
   }, [recordingField]);
 
+  const pathsDirty = useRef(false);
   useEffect(() => {
-    fetchConfig();
+    // 切走再回来会重跑：已选好但未保存（或已保存待重启）的数据目录不能被旧值覆盖
+    if (!pathsDirty.current) fetchConfig();
     fetchVersion();
     fetchAutostart();
     fetchLauncherConfig();
@@ -350,6 +346,7 @@ export default function GlobalSettings() {
     const normalize = (s: string) => s.trim().replace(/[\\/]+$/, "");
     return normalize(dataDir) !== normalize(oldDataDir);
   };
+  pathsDirty.current = pathsChanged();
 
   const handleSaveClick = () => {
     if (!dataDir || !configLoaded || saveBusy.current) return;

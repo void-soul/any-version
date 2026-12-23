@@ -1,6 +1,7 @@
 // GitHub Token 设置弹框：说明为什么需要 + 三步引导（直达 Token 生成页 → 选权限 → 粘贴保存）。
 // 用 SharedModal 保持全 app 统一弹框风格（不可 Esc/遮罩关闭）。
-import { useEffect, useState } from "react";
+import { useKeyedLoad } from "../../utils/useKeyedLoad";
+import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
@@ -49,16 +50,18 @@ export function GithubTokenDialog({
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
+  useKeyedLoad(open ? getCommand : null, async (isCurrent) => {
     setLoadError(false);
-    invoke<string>(getCommand)
-      .then((v) => {
-        setValue(v ?? "");
-        setInitial(v ?? "");
-      })
-      .catch(() => setLoadError(true));
-  }, [open, getCommand]);
+    try {
+      const saved = await invoke<string>(getCommand);
+      if (!isCurrent()) return;
+      setValue(saved ?? "");
+      setInitial(saved ?? "");
+    } catch {
+      if (isCurrent()) setLoadError(true);
+      return false;
+    }
+  });
 
   const dirty = value !== initial;
   const hasSaved = !!initial.trim();

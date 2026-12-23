@@ -1,3 +1,4 @@
+import { startVisibleInterval } from "../../utils/useVisibleInterval";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -78,7 +79,7 @@ export function ServerStatusPanel({ connectionId, active, onOpenProcess, onOpenN
   useEffect(() => {
     if (!active) return;
     let disposed = false;
-    let timer: ReturnType<typeof setInterval> | null = null;
+    let stopPolling: (() => void) | null = null;
 
     const boot = async () => {
       try {
@@ -100,11 +101,13 @@ export function ServerStatusPanel({ connectionId, active, onOpenProcess, onOpenN
         }
         sessionRef.current = sid;
         const tick = async () => {
-          try { setSnap(await invoke<SysSnapshot>("ssh_monitor_sample", { sessionId: sid })); }
-          catch (e) { setError(reportInvokeError(e, "ssh_monitor_sample")); }
+          try {
+            const next = await invoke<SysSnapshot>("ssh_monitor_sample", { sessionId: sid });
+            if (!disposed) { setSnap(next); setError(""); }
+          } catch (e) { if (!disposed) setError(reportInvokeError(e, "ssh_monitor_sample")); }
         };
         await tick();
-        timer = setInterval(() => { void tick(); }, SAMPLE_MS);
+        if (!disposed) stopPolling = startVisibleInterval(() => { void tick(); }, SAMPLE_MS);
       } catch (e) {
         if (!disposed) setError(reportInvokeError(e, "ssh_monitor_open"));
       }
@@ -113,7 +116,7 @@ export function ServerStatusPanel({ connectionId, active, onOpenProcess, onOpenN
 
     return () => {
       disposed = true;
-      if (timer) clearInterval(timer);
+      stopPolling?.();
       const sid = sessionRef.current;
       sessionRef.current = "";
       if (sid) void invoke("ssh_monitor_close", { sessionId: sid })

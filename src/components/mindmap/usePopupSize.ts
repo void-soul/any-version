@@ -106,6 +106,7 @@ export function usePopupSize(opts: PopupSizeOptions): PopupSizeApi {
   // 用户拖窗口边缘 resize（非本组件发起）→ 进入手动模式并记住高度
   useEffect(() => {
     let un: (() => void) | undefined;
+    let disposed = false;
     try {
       void getCurrentWindow().listen("tauri://resize", (e) => {
         if (selfResizeRef.current) return;
@@ -114,9 +115,9 @@ export function usePopupSize(opts: PopupSizeOptions): PopupSizeApi {
         manualRef.current = h;
         setManualH(h);
         try { localStorage.setItem(lsKey, String(Math.round(h))); } catch { /* 忽略 */ }
-      }).then((f) => { un = f; });
+      }).then((f) => { if (disposed) f(); else un = f; });
     } catch { /* 浏览器预览无 Tauri 窗口事件 */ }
-    return () => { un?.(); };
+    return () => { disposed = true; un?.(); };
   }, [lsKey]);
 
   const gripHandlers: PopupSizeApi["gripHandlers"] = {

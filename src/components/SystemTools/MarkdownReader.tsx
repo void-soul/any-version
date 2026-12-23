@@ -304,7 +304,7 @@ export default function MarkdownReader() {
         await openPath(list[i], i === 0);
       }
     } catch (e) {
-      console.error(e);
+      reportInvokeError(e, { context: "open_markdown", notify: true, message: t("projsub.opFail", { err: String(e) }) });
     }
   }, [openPath]);
 

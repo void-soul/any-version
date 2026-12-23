@@ -2,7 +2,8 @@
 // 后端命令（mihomo_export_local_backup / mihomo_import_local_backup /
 // mihomo_webdav_backup|list|restore|delete）此前只封装在 mihomoApi，界面无任何入口，
 // 换机时分类、订阅、覆写都带不走。
-import { useEffect, useState } from "react";
+import { useKeyedLoad } from "../../../utils/useKeyedLoad";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Archive, CloudUpload, Download, FolderOpen, RefreshCw, Save, Trash2, Upload } from "lucide-react";
@@ -32,18 +33,23 @@ export default function BackupPanel({ running }: { running: boolean }) {
   const flash = (s: string) => { setMsg(s); setErr(""); };
   const fail = (s: string) => { setErr(s); setMsg(""); };
 
-  const loadCfg = async () => {
+  /** 没读到原配置就不允许保存，否则会把 WebDAV 账号清空 */
+  const [loaded, setLoaded] = useState(false);
+  const loadCfg = async (): Promise<boolean> => {
     try {
       const a: any = await mihomoApi.getAppConfig();
       setUrl(a?.webdav_url || "");
       setUser(a?.webdav_user || "");
       setPass(a?.webdav_pass || "");
       setDir(a?.webdavDir || "");
+      setLoaded(true);
+      return true;
     } catch (e: any) {
       fail(String(e));
+      return false;
     }
   };
-  useEffect(() => { loadCfg(); }, []);
+  useKeyedLoad("webdav", loadCfg);
 
   const saveCfg = async () => {
     setBusy("save");
@@ -238,7 +244,7 @@ export default function BackupPanel({ running }: { running: boolean }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 mt-3">
-          <button className={btnSec} onClick={saveCfg} disabled={busy === "save"}>
+          <button className={btnSec} onClick={saveCfg} disabled={busy === "save" || !loaded}>
             <span className="inline-flex items-center gap-1.5">
               <Save className="w-3.5 h-3.5" />{t("mihomobackup.save")}
             </span>

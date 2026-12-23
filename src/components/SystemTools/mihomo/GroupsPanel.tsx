@@ -1,5 +1,6 @@
 // 策略组编辑 + 简易模式（借鉴 clash-party group-editor-modal + simple/* 编译器）
-import { useCallback, useEffect, useState } from "react";
+import { useKeyedLoad } from "../../../utils/useKeyedLoad";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { Plus, Trash2, Save, RotateCcw, ArrowUp, ArrowDown, Wand2 } from "lucide-react";
@@ -30,7 +31,9 @@ export default function GroupsPanel() {
   const [busy, setBusy] = useState(false);
   const [simpleGroup, setSimpleGroup] = useState("");
 
-  const load = useCallback(async () => {
+  /** 分组是整份覆盖保存的：没读到原分组就不允许保存 */
+  const [loaded, setLoaded] = useState(false);
+  const load = useCallback(async (): Promise<boolean> => {
     try {
       const d = await invoke<any>("mihomo_get_group_editor");
       setGroups((d?.groups || []).map((g: any) => ({
@@ -44,12 +47,15 @@ export default function GroupsPanel() {
       setNodes(d?.nodes || []);
       setHasOverride(!!d?.hasOverride);
       setSimpleGroup((v) => v || (d?.groups || [])[0]?.name || "");
+      setLoaded(true);
+      return true;
     } catch (e: any) {
       setMsg({ ok: false, text: String(e) });
+      return false;
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useKeyedLoad("groups", load);
 
   const patch = (i: number, p: Partial<Group>) =>
     setGroups((gs) => gs.map((g, j) => (j === i ? { ...g, ...p } : g)));
@@ -151,7 +157,7 @@ export default function GroupsPanel() {
           )}
           <div className="flex-1" />
           <button className={btnSec} onClick={addGroup}><Plus className="w-3 h-3" />{t("groups.add")}</button>
-          <button className={btnSec} onClick={() => void save()} disabled={busy}><Save className="w-3 h-3" />{t("groups.save")}</button>
+          <button className={btnSec} onClick={() => void save()} disabled={busy || !loaded}><Save className="w-3 h-3" />{t("groups.save")}</button>
           <button className={btnSec} onClick={() => void reset()} disabled={busy}><RotateCcw className="w-3 h-3" />{t("groups.restore")}</button>
         </div>
         <div className="text-tiny text-slate-500">{t("groups.hint")}</div>

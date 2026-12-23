@@ -1,3 +1,4 @@
+import { startVisibleInterval } from "../../utils/useVisibleInterval";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Bot, Boxes, RefreshCw, Code2, Loader2, X, LayoutDashboard, Settings2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
@@ -89,13 +90,12 @@ export default function NodeManagerPanel() {
 
   useEffect(() => {
     refreshAll();
-    const timer = setInterval(() => {
+    const stopPolling = startVisibleInterval(() => {
       setProjects((prev) => {
-        for (const p of prev) refreshStatus(p.id);
-        return prev;
+        for (const p of prev) refreshStatus(p.id); return prev;
       });
     }, 4000);
-    return () => { clearInterval(timer); listRequest.current++; };
+    return () => { stopPolling(); listRequest.current++; };
   }, [refreshAll, refreshStatus]);
 
   // 监听安装/升级/启动进度；phase=done 时自动清除该项目的进度动画

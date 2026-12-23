@@ -18,6 +18,8 @@ export function LegacyTab({ projectId }: { projectId: string }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let disposed = false;
+    setLoading(true);
     invoke<{
       project_id: string;
       install_source?: string;
@@ -27,9 +29,9 @@ export function LegacyTab({ projectId }: { projectId: string }) {
       removed_path_entries: string[];
       timestamp: number;
     } | null>("get_legacy_backup", { id: projectId })
-      .then((info) => setData(info))
-      .catch(() => setData(null))
-      .finally(() => setLoading(false));
+      .catch(() => null)
+      .then((info) => { if (!disposed) { setData(info); setLoading(false); } });
+    return () => { disposed = true; };
   }, [projectId]);
 
   if (loading) {

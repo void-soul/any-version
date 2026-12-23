@@ -1,3 +1,4 @@
+import { startVisibleInterval } from "../../../utils/useVisibleInterval";
 import { reportInvokeError } from "../../../utils/invokeOrReport";
 // 订阅页（对齐 clash-party profiles.tsx + profile-item + edit-info-modal）
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -99,7 +100,6 @@ export default function SubscriptionsPanel({
   const [logs, setLogs] = useState<SubLog[]>([]);
   const [showLog, setShowLog] = useState(false);
   const logSeq = useRef(0);
-  const timerRef = useRef<any>(null);
   const [confirmBox, setConfirmBox] = useState<{ msg: string; title?: string; onOk: () => void } | null>(null);
 
   // 追加一条订阅请求日志（最多保留 100 条，最新在前）
@@ -119,8 +119,8 @@ export default function SubscriptionsPanel({
       } catch (e) { reportInvokeError(e, "src/components/SystemTools/mihomo/SubscriptionsPanel.tsx:118"); }
     };
     fetchLive();
-    const t = setInterval(fetchLive, 30_000);
-    return () => { alive = false; clearInterval(t); };
+    const stopPolling = startVisibleInterval(fetchLive, 30_000);
+    return () => { alive = false; stopPolling(); };
   }, [running]);
 
   const uiOf = (it: ProfileItem) => {
@@ -169,9 +169,7 @@ export default function SubscriptionsPanel({
   // 定时更新由后端调度器负责（对齐 clash-party profileUpdater 在主进程执行），
   // 界面只负责定期同步列表状态，避免关闭面板后不再更新、以及前后端重复下载
   useEffect(() => {
-    clearInterval(timerRef.current);
-    timerRef.current = setInterval(() => { load(); }, 60_000);
-    return () => clearInterval(timerRef.current);
+    return startVisibleInterval(() => { load(); }, 60_000);
   }, []);
 
   const flash = (s: string) => { setMsg(s); setTimeout(() => setMsg(""), 3000); };

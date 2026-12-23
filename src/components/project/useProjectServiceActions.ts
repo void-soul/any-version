@@ -1,3 +1,4 @@
+import { startVisibleInterval } from "../../utils/useVisibleInterval";
 import { reportInvokeError } from "../../utils/invokeOrReport";
 import { useEffect, useCallback } from "react";
 import { theamedAlert, alertError } from "../shared/ThemedAlert";
@@ -113,8 +114,7 @@ export function useProjectServiceActions({ pid, patch, refreshSingle, detail, se
         .then((d) => patch(pid, { detail: d }))
         .catch((e) => { reportInvokeError(e, "src/components/project/useProjectServiceActions.ts:113"); });
     };
-    const t = setInterval(poll, 3000);
-    return () => clearInterval(t);
+    return startVisibleInterval(poll, 3000);
   }, [pid, isServiceProject, patch]);
 
   // 后端在启动/停止/强制终止服务成功后主动 emit 该事件，前端即时刷新，
@@ -122,12 +122,13 @@ export function useProjectServiceActions({ pid, patch, refreshSingle, detail, se
   useEffect(() => {
     if (!pid) return;
     let unlisten: (() => void) | undefined;
+    let disposed = false;
     listen<string>("service-status-changed", (e) => {
       if (e.payload === pid) {
         refreshSingle(pid);
       }
-    }).then((u) => { unlisten = u; });
-    return () => unlisten?.();
+    }).then((u) => { if (disposed) u(); else unlisten = u; });
+    return () => { disposed = true; unlisten?.(); };
   }, [pid, refreshSingle]);
   return {
     handleServiceToggle,

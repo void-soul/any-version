@@ -1,3 +1,4 @@
+import { HOVER_ACTIONS } from "../shared/hoverActions";
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -44,30 +45,39 @@ export function SshSnippetPanel({ onRun }: { onRun: (command: string) => void })
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let disposed = false;
-    void invoke<SnippetFile>("ssh_snippets_load")
-      .then((next) => {
-        if (disposed) return;
-        setData(next);
-        setActiveId(next.folders[0]?.id ?? "");
-      })
-      .catch((e) => { if (!disposed) setError(reportInvokeError(e, "ssh_snippets_load")); });
-    return () => { disposed = true; };
-  }, []);
+  /** 快捷命令是整份覆盖保存的：没读到原数据就不允许保存 */
+  const [loaded, setLoaded] = useState(false);
 
-  const persist = useCallback(async (next: SnippetFile) => {
+  const load = useCallback(async (): Promise<boolean> => {
+    try {
+      const next = await invoke<SnippetFile>("ssh_snippets_load");
+      setData(next);
+      setActiveId((current) => current || (next.folders[0]?.id ?? ""));
+      setLoaded(true);
+      setError("");
+      return true;
+    } catch (e) {
+      setError(reportInvokeError(e, "ssh_snippets_load"));
+      return false;
+    }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const persist = useCallback(async (next: SnippetFile): Promise<boolean> => {
+    if (!loaded) { void load(); return false; }
     setBusy(true);
     try {
       await invoke("ssh_snippets_save", { data: next });
       setData(next);
       setError("");
+      return true;
     } catch (e) {
       setError(reportInvokeError(e, "ssh_snippets_save"));
+      return false;
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [loaded, load]);
 
   const active = data.folders.find((folder) => folder.id === activeId) ?? data.folders[0];
 
@@ -79,8 +89,7 @@ export function SshSnippetPanel({ onRun }: { onRun: (command: string) => void })
     if (!name?.trim()) return;
     const folder: SnippetFolder = { id: crypto.randomUUID(), name: name.trim(), items: [] };
     const next = { ...data, folders: [...data.folders, folder] };
-    await persist(next);
-    setActiveId(folder.id);
+    if (await persist(next)) setActiveId(folder.id);
   };
 
   const renameFolder = async (folder: SnippetFolder) => {
@@ -126,8 +135,7 @@ export function SshSnippetPanel({ onRun }: { onRun: (command: string) => void })
         };
       }),
     };
-    await persist(next);
-    setEditing(null);
+    if (await persist(next)) setEditing(null);
   };
 
   const removeItem = async (folder: SnippetFolder, item: SnippetItem) => {
@@ -147,7 +155,7 @@ export function SshSnippetPanel({ onRun }: { onRun: (command: string) => void })
       <aside className="flex w-40 shrink-0 flex-col rounded border border-white/10 bg-black/20 p-1">
         <div className="mb-1 flex items-center gap-1 px-1 text-micro text-slate-400">
           {t("snippets.title")}
-          <button className={`${btn} ml-auto px-1`} title={t("snippets.newFolder")} onClick={() => void addFolder()}>
+          <button className={`${btn} ml-auto px-1`} title={t("snippets.newFolder")} disabled={!loaded || busy} onClick={() => void addFolder()}>
             <FolderPlus className="h-3 w-3" />
           </button>
         </div>
@@ -155,19 +163,21 @@ export function SshSnippetPanel({ onRun }: { onRun: (command: string) => void })
           {data.folders.map((folder) => (
             <div
               key={folder.id}
-              className={`group flex items-center gap-1 rounded px-1 py-0.5 text-tiny cursor-pointer ${
+              className={`group relative flex items-center gap-1 rounded px-1 py-0.5 text-tiny cursor-pointer ${
                 active?.id === folder.id ? "bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : "text-slate-300 hover:bg-white/5"
               }`}
               onClick={() => setActiveId(folder.id)}
             >
               <span className="truncate">{folder.name}</span>
               <span className="ml-auto text-micro text-slate-500">{folder.items.length}</span>
-              <button className="hidden text-slate-500 hover:text-slate-100 group-hover:block" onClick={(e) => { e.stopPropagation(); void renameFolder(folder); }}>
+              <span className={HOVER_ACTIONS}>
+              <button className="text-slate-500 hover:text-slate-100" onClick={(e) => { e.stopPropagation(); void renameFolder(folder); }}>
                 <Pencil className="h-3 w-3" />
               </button>
-              <button className="hidden text-slate-500 hover:text-rose-300 group-hover:block" onClick={(e) => { e.stopPropagation(); void removeFolder(folder); }}>
+              <button className="text-slate-500 hover:text-rose-300" onClick={(e) => { e.stopPropagation(); void removeFolder(folder); }}>
                 <Trash2 className="h-3 w-3" />
               </button>
+              </span>
             </div>
           ))}
           {data.folders.length === 0 && (

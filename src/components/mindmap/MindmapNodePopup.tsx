@@ -61,6 +61,7 @@ export default function MindmapNodePopup() {
   // （take 拉取即清空后端槽位，无新选区时返回 null，不误覆盖用户输入）。
   useEffect(() => {
     let un: (() => void) | undefined;
+    let disposed = false;
     const pull = async () => {
       try {
         const sel = await invoke<string | null>("take_mindmap_quick_selection");
@@ -69,23 +70,26 @@ export default function MindmapNodePopup() {
     };
     void pull();
     try {
-      void getCurrentWindow().listen("tauri://focus", () => { void pull(); }).then((u) => { un = u; });
+      void getCurrentWindow().listen("tauri://focus", () => { void pull(); }).then((u) => { if (disposed) u(); else un = u; });
     } catch { /* 浏览器预览无 Tauri 窗口事件 */ }
-    return () => { un?.(); };
+    return () => { disposed = true; un?.(); };
   }, []);
 
   useEffect(() => {
     if (!docId) { setFull(null); return; }
+    let stale = false;
     setLoadingDoc(true);
     void (async () => {
       try {
         const f = await mmApi.load(docId);
+        if (stale) return;
         setFull(f);
         const roots = f?.nodes.filter((n) => !n.parentId) ?? [];
         setParentId(roots[0]?.id ?? "");
-      } catch (e) { setError(String(e)); setFull(null); }
-      finally { setLoadingDoc(false); }
+      } catch (e) { if (!stale) { setError(String(e)); setFull(null); } }
+      finally { if (!stale) setLoadingDoc(false); }
     })();
+    return () => { stale = true; };
   }, [docId]);
 
   const childTargets = useMemo(() => {

@@ -1,3 +1,4 @@
+import { startVisibleInterval } from "../../utils/useVisibleInterval";
 import { reportInvokeError } from "../../utils/invokeOrReport";
 import { useCollabRoomActions } from "./useCollabRoomActions";
 import { CollabToolPicker } from "./CollabToolPicker";
@@ -301,7 +302,7 @@ export default function CollabRoom() {
     if (!activeRoom) return;
     invoke("collab_task_action", { roomId: activeRoom.id, body: { op, task_id: taskId, by: "user" } })
       .then(() => loadTasks(activeRoom.id))
-      .catch((e) => console.error("[CollabRoom] 任务操作失败:", e));
+      .catch((e) => reportInvokeError(e, { context: "collab_task_action", notify: true, message: t("projsub.opFail", { err: String(e) }) }));
   };
   const createTask = () => {
     if (!activeRoom || !newTaskTitle.trim()) return;
@@ -321,7 +322,7 @@ export default function CollabRoom() {
         setNewTaskDesc("");
         loadTasks(activeRoom.id);
       })
-      .catch((e) => console.error("[CollabRoom] 创建任务失败:", e));
+      .catch((e) => reportInvokeError(e, { context: "collab_task_action", notify: true, message: t("projsub.opFail", { err: String(e) }) }));
   };
 
   useEffect(() => {
@@ -352,31 +353,28 @@ export default function CollabRoom() {
     setActivityMap({});
     setPromptMap({});
     setProxyMap({});
+    const previousRun = runningMsgIdRef.current; // 切走模块再回来时本 effect 会重跑，派发可能仍在进行
     runningMsgIdRef.current = null;
     runningMsgIdxRef.current = -1;
     finalizedIdsRef.current = new Set();
-    if (!activeRoom) {
-      setMessages([]);
-      setHasSnapshot(false);
-      setMsgOffset(0);
-      setMsgHasMore(false);
-      return;
-    }
+    let disposed = false;
+    const clear = () => { setMessages([]); setMsgOffset(0); setMsgHasMore(false); };
+    if (!activeRoom) { clear(); setHasSnapshot(false); return; }
     invoke<CollabMessagePage>("collab_get_messages", {
       roomId: activeRoom.id,
       tail: true,
       limit: PAGE,
     })
       .then((page) => {
+        if (disposed) return;
+        const running = page.messages.find((m) => m.id === previousRun && m.status === "running");
+        if (running) { runningMsgIdRef.current = running.id; setBusy(true); }
         setMessages(page.messages);
         setMsgOffset(Math.max(0, page.total - page.messages.length));
         setMsgHasMore(page.has_more);
       })
-      .catch(() => {
-        setMessages([]);
-        setMsgOffset(0);
-        setMsgHasMore(false);
-      });
+      .catch((e) => { if (!disposed) { clear(); reportInvokeError(e, "collab_get_messages"); } });
+    return () => { disposed = true; };
   }, [activeRoom]);
 
   // 加载 agent 在线状态
@@ -397,8 +395,7 @@ export default function CollabRoom() {
   useEffect(() => {
     if (!activeRoom) return;
     loadAgents();
-    const t = setInterval(() => loadAgents(), 3000);
-    return () => clearInterval(t);
+    return startVisibleInterval(() => void loadAgents(), 3000);
   }, [activeRoom]);
 
   // 检查快照状态（切换房间或工具时）
@@ -636,7 +633,7 @@ export default function CollabRoom() {
   const stopDispatch = () => {
     if (runningMsgIdRef.current) {
       invoke("collab_cancel_dispatch", { msgId: runningMsgIdRef.current }).catch((e) =>
-        console.error("[CollabRoom] 取消派发失败:", e)
+        reportInvokeError(e, { context: "collab_cancel_dispatch", notify: true, message: t("projsub.opFail", { err: String(e) }) })
       );
     }
   };
@@ -644,10 +641,10 @@ export default function CollabRoom() {
   const resetSession = async () => {
     if (!activeRoom || !selectedTool) return;
     if (!(await theamedConfirm(t("collab.resetCtxConfirm"), { danger: true }))) return;
-    await invoke("collab_reset_session", { roomId: activeRoom.id, toolId: selectedTool }).catch((e) =>
-      console.error("[CollabRoom] 重置会话失败:", e)
-    );
-    setHasSnapshot(false);
+    try {
+      await invoke("collab_reset_session", { roomId: activeRoom.id, toolId: selectedTool });
+      setHasSnapshot(false);
+    } catch (e) { reportInvokeError(e, { context: "collab_reset_session", notify: true, message: t("projsub.opFail", { err: String(e) }) }); }
   };
 
   const compact = async () => {

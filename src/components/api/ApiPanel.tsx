@@ -1,3 +1,4 @@
+import { useKeyedLoad } from "../../utils/useKeyedLoad";
 import { btnPrimary, btnSecondary, btnDanger } from "../shared/Button";
 import { useApiCollectionExport } from "./useApiCollectionExport";
 import { ApiResponseToolbar } from "./ApiResponseToolbar";
@@ -231,60 +232,57 @@ export default function ApiPanel() {
   }, [loadProjects]);
   useEffect(() => { void initialize(); }, [initialize]);
 
-  // 切换项目：加载环境/模块/接口/预设
-  useEffect(() => {
-    if (!activeProjectId) return;
-    (async () => {
-      const [envList, modList, epList, presetList] = await Promise.all([
-        invoke<ApiEnvironment[]>("api_list_environments", { projectId: activeProjectId }),
-        invoke<ApiModule[]>("api_list_modules", { projectId: activeProjectId }),
-        invoke<ApiEndpoint[]>("api_list_endpoints", { projectId: activeProjectId, moduleId: null }),
-        invoke<PresetHeaderSet[]>("api_list_preset_headers", { projectId: activeProjectId }),
-      ]);
-      setEnvs(envList);
-      setModules(modList);
-      setEndpoints(epList);
-      setPresetSets(presetList);
-      const project = projects.find((p) => p.id === activeProjectId);
-      // 恢复上次选中的环境与接口（模块卸载重挂载后保留工作上下文）
-      const saved = (() => { try { return JSON.parse(localStorage.getItem(API_CTX_KEY) || "null"); } catch { return null; } })();
-      const savedEnv = saved?.envId && envList.some((e) => e.id === saved.envId)
-        ? saved.envId
-        : project?.active_env_id && envList.some((e) => e.id === project.active_env_id)
-          ? project.active_env_id
-          : envList[0]?.id ?? null;
-      setActiveEnvId(savedEnv);
-      setSelectedId(saved?.endpointId && epList.some((e) => e.id === saved.endpointId) ? saved.endpointId : null);
-      setDraft(null);
-      setResponse(null);
-      loadHistory();
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeProjectId]);
+  // 切换项目：加载环境/模块/接口/预设。按 key 加载：切走模块再回来时不重置草稿（见 useKeyedLoad）
+  useKeyedLoad(activeProjectId, async (isCurrent) => {
+    const [envList, modList, epList, presetList] = await Promise.all([
+      invoke<ApiEnvironment[]>("api_list_environments", { projectId: activeProjectId }),
+      invoke<ApiModule[]>("api_list_modules", { projectId: activeProjectId }),
+      invoke<ApiEndpoint[]>("api_list_endpoints", { projectId: activeProjectId, moduleId: null }),
+      invoke<PresetHeaderSet[]>("api_list_preset_headers", { projectId: activeProjectId }),
+    ]);
+    if (!isCurrent()) return;
+    setEnvs(envList);
+    setModules(modList);
+    setEndpoints(epList);
+    setPresetSets(presetList);
+    const project = projects.find((p) => p.id === activeProjectId);
+    // 恢复上次选中的环境与接口（模块卸载重挂载后保留工作上下文）
+    const saved = (() => { try { return JSON.parse(localStorage.getItem(API_CTX_KEY) || "null"); } catch { return null; } })();
+    const savedEnv = saved?.envId && envList.some((e) => e.id === saved.envId)
+      ? saved.envId
+      : project?.active_env_id && envList.some((e) => e.id === project.active_env_id)
+        ? project.active_env_id
+        : envList[0]?.id ?? null;
+    setActiveEnvId(savedEnv);
+    setSelectedId(saved?.endpointId && epList.some((e) => e.id === saved.endpointId) ? saved.endpointId : null);
+    setDraft(null);
+    setResponse(null);
+    void loadHistory();
+  });
 
-  // 选择接口
-  useEffect(() => {
-    if (!selectedId) return;
-    (async () => {
-      const ep = await invoke<ApiEndpoint>("api_get_endpoint", { endpointId: selectedId });
-      setDraft(ep);
-      setCommentDraft(ep.response_comment ?? "");
-      const t = await invoke<UnitTest[]>("api_list_unit_tests", { endpointId: selectedId });
-      setTests(t);
-      const runs = await invoke<LoadTestRun[]>("api_list_load_runs", { endpointId: selectedId });
-      setLoadRuns(runs);
-      setResponse(null);
-      setTestResults({});
-      setExtractResults([]);
-      setHeaderFilter("");
-      // 恢复该接口上次的压测参数
-      try {
-        const raw = localStorage.getItem(`any_version_api_load_cfg_${selectedId}`);
-        if (raw) setLoadConfig(JSON.parse(raw) as LoadTestConfig);
-      } catch { /* 忽略损坏的本地配置 */ }
-      setActiveTab("request");
-    })();
-  }, [selectedId]);
+  // 选择接口：整体取齐再写入，快速切换时旧接口的结果不会盖住新接口
+  useKeyedLoad(selectedId, async (isCurrent) => {
+    const [ep, unitTests, runs] = await Promise.all([
+      invoke<ApiEndpoint>("api_get_endpoint", { endpointId: selectedId }),
+      invoke<UnitTest[]>("api_list_unit_tests", { endpointId: selectedId }),
+      invoke<LoadTestRun[]>("api_list_load_runs", { endpointId: selectedId }),
+    ]);
+    if (!isCurrent()) return;
+    setDraft(ep);
+    setCommentDraft(ep.response_comment ?? "");
+    setTests(unitTests);
+    setLoadRuns(runs);
+    setResponse(null);
+    setTestResults({});
+    setExtractResults([]);
+    setHeaderFilter("");
+    // 恢复该接口上次的压测参数
+    try {
+      const raw = localStorage.getItem(`any_version_api_load_cfg_${selectedId}`);
+      if (raw) setLoadConfig(JSON.parse(raw) as LoadTestConfig);
+    } catch { /* 忽略损坏的本地配置 */ }
+    setActiveTab("request");
+  });
 
   const updateDraft = (patch: Partial<ApiEndpoint>) => {
     setDraft((d) => (d ? { ...d, ...patch } : d));

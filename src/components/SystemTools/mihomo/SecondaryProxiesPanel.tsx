@@ -1,8 +1,9 @@
+import { startVisibleInterval } from "../../../utils/useVisibleInterval";
 import { reportInvokeError } from "../../../utils/invokeOrReport";
 // 二级代理页 —— 管理多个家庭 socks5 二级代理，选择启用哪个连接
 // 链路：网络请求 → 一级代理（在「代理」页选中） → 二级代理（本页启用） → 目标
 // 界面与「代理」页统一：网格列数可调、选中绿色背景+绿色边框、支持测速
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, Pencil, Trash2, Zap, RefreshCw, Info, Layers, Check, ChevronDown, Filter, X } from "lucide-react";
 import { mihomoApi, SecondaryProxy } from "../mihomoApi";
@@ -19,10 +20,11 @@ export default function SecondaryProxiesPanel({ running }: { running: boolean })
   const [editing, setEditing] = useState<SecondaryProxy | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** 列表是整份覆盖保存的：没读到原列表就不允许保存，否则会清空已有节点 */
+  const [loaded, setLoaded] = useState(false);
   const [msg, setMsg] = useState("");
   const [currentProxy, setCurrentProxy] = useState("");
   const [profileId, setProfileId] = useState("");
-  const timerRef = useRef<any>(null);
 
   const cols: number = Number(cfg?.proxy_cols) || 2;
   const delayUrl: string = cfg?.delayTestUrl || "http://www.gstatic.com/generate_204";
@@ -34,6 +36,7 @@ export default function SecondaryProxiesPanel({ running }: { running: boolean })
       setCfg(a || {});
       setItems((a?.secondary_proxies || []).map((s: any) => ({ ...s, port: Number(s.port) || 0 })));
       setActiveId(a?.secondary_active_id || null);
+      setLoaded(true);
       setCurrentProxy(a?.default_proxy || "");
       try {
         const pc = await mihomoApi.getProfileConfig();
@@ -53,16 +56,15 @@ export default function SecondaryProxiesPanel({ running }: { running: boolean })
   };
   useEffect(() => {
     fetchLive();
-    clearInterval(timerRef.current);
-    timerRef.current = setInterval(fetchLive, 5000);
-    return () => clearInterval(timerRef.current);
+    return running ? startVisibleInterval(fetchLive, 5000) : undefined;
   }, [running]);
 
   const genId = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const nodeName = (s: SecondaryProxy) => `二级-${s.name}`;
 
   // 保存整份列表 + 启用项
-  const persist = async (list: SecondaryProxy[], active: string | null, tip?: string) => {
+  const persist = async (list: SecondaryProxy[], active: string | null, tip?: string): Promise<boolean> => {
+    if (!loaded) { setMsg(t("settings.loadFailedTryAgain")); void load(); return false; }
     setSaving(true);
     setMsg("");
     try {
@@ -70,7 +72,8 @@ export default function SecondaryProxiesPanel({ running }: { running: boolean })
       setItems(list);
       setActiveId(active);
       if (tip) setMsg(tip);
-    } catch (e: any) { setMsg(String(e)); }
+      return true;
+    } catch (e: any) { setMsg(String(e)); return false; }
     finally { setSaving(false); }
   };
 
@@ -89,7 +92,8 @@ export default function SecondaryProxiesPanel({ running }: { running: boolean })
     } else {
       list = items.map((s) => (s.id === patch.id ? patch : s));
     }
-    await persist(list, activeId, isNew ? t("secproxy.addedMsg") : t("secproxy.savedMsg"));
+    // 保存失败时保留编辑框，避免已填内容丢失
+    if (!(await persist(list, activeId, isNew ? t("secproxy.addedMsg") : t("secproxy.savedMsg")))) return;
     setEditing(null);
     setIsNew(false);
   };

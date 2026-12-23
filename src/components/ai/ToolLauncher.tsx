@@ -7,7 +7,7 @@ import { useToolOperations } from "./useToolOperations";
 import { useToolModelConfiguration } from "./useToolModelConfiguration";
 import { useToolMarketplace } from "./useToolMarketplace";
 import { useToolSessions } from "./useToolSessions";
-import React, { Fragment, useState, useEffect, useCallback } from "react";
+import React, { Fragment, useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -163,6 +163,7 @@ export default function ToolLauncher({ onAskAssistant }: { onAskAssistant?: (que
     selectedTool,
   });
 
+  const defaultsApplied = useRef(false);
   const loadData = useCallback(async () => {
     try {
       const [t, c, term, lcs] = await Promise.all([
@@ -174,8 +175,9 @@ export default function ToolLauncher({ onAskAssistant }: { onAskAssistant?: (que
       setTools(t);
       setConfig(c);
       setTerminals(term);
-      setProjectPath(c.default_project_path || "");
       setLastLaunchConfigs(lcs);
+      if (defaultsApplied.current) return; // 切回模块时会重新加载：不覆盖用户已改的目录与开关
+      defaultsApplied.current = true; setProjectPath(c.default_project_path || "");
       // 启动页代理增强策略默认沿用全局配置
       setOptimizerEnabled(c.optimizer?.enabled !== false);
       setRectifierEnabled(c.rectifier?.enabled !== false);
@@ -192,8 +194,7 @@ export default function ToolLauncher({ onAskAssistant }: { onAskAssistant?: (que
         protocol_mismatch: c.rectifier?.protocol_mismatch !== false,
         toolcall_dialect: c.rectifier?.toolcall_dialect !== false,
       });
-    } catch (e) { console.error(e); }
-    finally { setLoading(false); }
+    } catch (e) { console.error(e); } finally { setLoading(false); }
   }, []);
 
   // 重新拉取工具列表（保存资料后刷新头像/昵称）
@@ -255,15 +256,14 @@ export default function ToolLauncher({ onAskAssistant }: { onAskAssistant?: (que
 
   useEffect(() => {
     if (!selectedTool?.installed) { setSessions([]); return; }
-    invoke<ToolSession[]>("scan_tool_sessions", { toolId: selectedTool.id })
-      .then(setSessions).catch(() => setSessions([]));
+    let stale = false;
+    invoke<ToolSession[]>("scan_tool_sessions", { toolId: selectedTool.id }).catch(() => []).then((list) => { if (!stale) setSessions(list); });
+    return () => { stale = true; };
   }, [selectedTool]);
 
   const handleBrowse = async () => {
-    try {
-      const selected = await open({ directory: true, title: t("toollaunch.pickProjectDir") });
-      if (selected) setProjectPath(selected as string);
-    } catch { /* ignore */ }
+    const selected = await open({ directory: true, title: t("toollaunch.pickProjectDir") });
+    if (selected) setProjectPath(selected as string);
   };
 
   const handleLaunch = async () => {

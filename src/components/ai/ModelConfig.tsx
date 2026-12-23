@@ -168,7 +168,7 @@ export default function ModelConfig() {
 
   const saveConfig = async (next: AiConfig) => {
     setConfig(next);
-    try { await invoke("save_ai_config", { config: next }); } catch (e) { console.error(e); }
+    try { await invoke("save_ai_config", { config: next }); } catch (e) { reportInvokeError(e, { context: "save_ai_config", notify: true, message: t("settings.saveFailedTryAgain") }); }
   };
 
   // 默认项目目录：输入期间本地缓冲，失焦时才落盘（避免每次按键都写配置文件）

@@ -8,6 +8,19 @@ import { useEffect, useRef } from "react";
  * 项目内 MusicPanel / HttpServer / useRtspServer 已有同样的手写模式，
  * 这里统一为一个 hook 供所有轮询复用。
  */
+/** 命令式版本，供条件启用的 effect 使用。不会立即执行一次，首次加载由调用方负责。 */
+export function startVisibleInterval(callback: () => void, intervalMs: number): () => void {
+  const run = () => {
+    if (!document.hidden) callback();
+  };
+  const id = window.setInterval(run, intervalMs);
+  document.addEventListener("visibilitychange", run);
+  return () => {
+    window.clearInterval(id);
+    document.removeEventListener("visibilitychange", run);
+  };
+}
+
 export function useVisibleInterval(callback: () => void, intervalMs: number): void {
   const callbackRef = useRef(callback);
   callbackRef.current = callback;

@@ -50,7 +50,7 @@ export function EndpointRow({ ep, selected, onSelect, onDelete, onToggleFavorite
       <span className="flex-1 text-body text-slate-300 truncate">{ep.name}</span>
       <button
         onClick={(e) => { e.stopPropagation(); onDelete(); }}
-        className="hidden group-hover:block p-0.5 text-slate-600 hover:text-rose-400 cursor-pointer"
+        className="shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-0.5 text-slate-600 hover:text-rose-400 cursor-pointer"
       >
         <Trash2 className="w-3 h-3" />
       </button>

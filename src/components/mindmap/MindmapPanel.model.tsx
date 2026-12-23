@@ -263,11 +263,11 @@ export const RelationEdge = memo(function RelationEdge({ id, sourceX, sourceY, t
       style={{ stroke: dim && stroke ? stroke : color, strokeWidth: width ?? (flow ? 2.2 : 1.6), strokeDasharray: flow ? undefined : "6 4", opacity: dim ? 0.4 : 1, filter: flow ? glow : undefined }} />
     <EdgeLabelRenderer>
       <div className="nodrag nopan" style={{ position: "absolute", transform: `translate(-50%,-50%) translate(${labelX}px,${labelY}px)`, pointerEvents: "all", opacity: dim ? 0.4 : 1 }}>
-        <div className="group/link flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-micro shadow backdrop-blur"
+        <div className="group/link relative flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-micro shadow backdrop-blur"
           style={{ borderColor: `${color}77`, backgroundColor: "color-mix(in srgb, var(--color-surface-panel) 92%, transparent)", color }}>
           <button type="button" className="max-w-[140px] cursor-pointer truncate hover:underline" title={t("mindmap.linkEditHint")}
             onClick={(e) => { e.stopPropagation(); onEdit?.(e); }}>{label || t("mindmap.linkMode")}</button>
-          <button type="button" className="hidden rounded-full p-0.5 text-slate-500 transition group-hover/link:block hover:bg-white/10 hover:text-red-400"
+          <button type="button" className="absolute left-full -ml-1.5 rounded-full border border-white/10 bg-[var(--color-surface-panel)] p-0.5 text-slate-500 opacity-0 transition group-hover/link:opacity-100 focus-visible:opacity-100 hover:text-red-400"
             title={t("mindmap.delete")} onClick={(e) => { e.stopPropagation(); onDelete?.(e); }}><X className="h-2.5 w-2.5" /></button>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { useKeyedLoad } from "../../utils/useKeyedLoad";
 import { reportInvokeError } from "../../utils/invokeOrReport";
 import { useProjectDetection } from "./useProjectDetection";
 import { ProjectTraySettings } from "./ProjectTraySettings";
@@ -31,8 +32,7 @@ export default function ProjectDetailPanel({
   const ui: ProjectUIState = pid ? (uiMap[pid] ?? EMPTY_UI) : EMPTY_UI;
 
   // 旧版数据（托管前的备份）相关状态 —— 必须在条件 return 之前声明
-  const [hasLegacy, setHasLegacy] = useState(false);
-  const [legacyLoaded, setLegacyLoaded] = useState(false);
+  const [legacyFor, setLegacyFor] = useState<string | null>(null); // 确认存在旧版备份的项目 id
   const [isAdmin, setIsAdmin] = useState(true);
   const [showMenuConfig, setShowMenuConfig] = useState(false);
   const [localDelegation, setLocalDelegation] = useState<ProjectDelegation | null>(null);
@@ -149,7 +149,7 @@ export default function ProjectDetailPanel({
         await refreshSingle(pid);
       }
     } catch (err) {
-      console.error("Select custom path error:", err);
+      alertError(t("projsub.opFail", { err: String(err) }));
     }
   }, [pid, refreshSingle]);
 
@@ -159,7 +159,7 @@ export default function ProjectDetailPanel({
       await invoke("project_set_custom_path", { id: pid, path: "" });
       await refreshSingle(pid);
     } catch (err) {
-      console.error("Clear custom path error:", err);
+      alertError(t("projsub.opFail", { err: String(err) }));
     }
   }, [pid, refreshSingle]);
 
@@ -335,21 +335,14 @@ export default function ProjectDetailPanel({
   }, [pid, patch, loadPackages]);
 
   // 托管后如果有旧版备份，检测是否存在 —— 必须在条件 return 之前
-  useEffect(() => {
-    if (!pid) { setHasLegacy(false); setLegacyLoaded(false); return; }
-    const current = uiMap[pid];
-    const managed = current?.detail?.status?.managed ?? false;
-    if (managed && !legacyLoaded) {
-      invoke<{ project_id: string } | null>("get_legacy_backup", { id: pid }).then((info) => {
-        setHasLegacy(info !== null);
-        setLegacyLoaded(true);
-      }).catch(() => setLegacyLoaded(true));
-    }
-    if (!managed) {
-      setHasLegacy(false);
-      setLegacyLoaded(false);
-    }
-  }, [pid, uiMap]);
+  const legacyKey = pid && uiMap[pid]?.detail?.status?.managed ? pid : null;
+  const hasLegacy = legacyKey !== null && legacyFor === legacyKey;
+  useKeyedLoad(legacyKey, async (isCurrent) => {
+    try {
+      const info = await invoke<{ project_id: string } | null>("get_legacy_backup", { id: legacyKey });
+      if (isCurrent()) setLegacyFor(info !== null ? legacyKey : null);
+    } catch (e) { reportInvokeError(e, "get_legacy_backup"); return false; }
+  });
 
   if (!pid || !project) {
     return (

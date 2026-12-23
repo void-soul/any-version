@@ -3,7 +3,7 @@ import { reportInvokeError } from "../../../utils/invokeOrReport";
 // （开关 / 增强模式 fake-ip·redir-host·normal / fake-ip 范围+过滤模式+过滤列表 /
 //   IPv6 / respect-rules / 4 组 nameserver 列表 / nameserver-policy /
 //   系统 hosts / 自定义 hosts / fallback + fallback-filter）
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Trash2 } from "lucide-react";
 import { mihomoApi } from "../mihomoApi";
@@ -57,11 +57,16 @@ export default function DnsPanel() {
     hosts: [] as KV[],
   });
   const [changed, setChanged] = useState(false);
+  /** 读到现有配置后才允许保存，避免读取失败时把默认值写回去 */
+  const [loaded, setLoaded] = useState(false);
+  const changedRef = useRef(false);
+  changedRef.current = changed;
   const [controlDns, setControlDns] = useState(false);
   const [msg, setMsg] = useState("");
   const setValues = (v: any) => { originSetValues(v); setChanged(true); };
 
   useEffect(() => {
+    if (changedRef.current) return; // 切走模块再回来会重跑，保留未保存的修改
     (async () => {
       try {
         const [app, c]: any[] = await Promise.all([mihomoApi.getAppConfig(), mihomoApi.getControledConfig()]);
@@ -91,7 +96,8 @@ export default function DnsPanel() {
           nameserverPolicy: Object.entries(app?.nameserverPolicy || {}).map(([domain, value]) => ({ domain, value })),
           hosts: Object.entries(c?.hosts || {}).map(([domain, value]) => ({ domain, value })),
         });
-      } catch (e) { reportInvokeError(e, "src/components/SystemTools/mihomo/DnsPanel.tsx:93"); }
+        setLoaded(true);
+      } catch (e) { reportInvokeError(e, "src/components/SystemTools/mihomo/DnsPanel.tsx:93"); setMsg(t("settings.loadFailedTryAgain")); }
     })();
   }, []);
 
@@ -205,7 +211,7 @@ export default function DnsPanel() {
           <h3 className="text-sm font-bold text-white">{t("mihomo.dnsTitle")}</h3>
           <div className="flex items-center gap-2">
             {msg && <span className="text-caption text-slate-400">{msg}</span>}
-            {changed && <button className={btnPrimary} onClick={onSave}>{controlDns ? t("mihomo.dnsSave") : t("mihomo.dnsSaveOnly")}</button>}
+            {changed && loaded && <button className={btnPrimary} onClick={onSave}>{controlDns ? t("mihomo.dnsSave") : t("mihomo.dnsSaveOnly")}</button>}
           </div>
         </div>
 

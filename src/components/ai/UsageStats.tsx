@@ -1,3 +1,4 @@
+import { startVisibleInterval } from "../../utils/useVisibleInterval";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
@@ -300,8 +301,7 @@ export default function UsageStats() {
   // 自动刷新：间隔 > 0 时定时拉取；切走页面 / 关闭后由 cleanup 取消
   useEffect(() => {
     if (refreshIntervalMs <= 0) return;
-    const id = setInterval(() => { load(); }, refreshIntervalMs);
-    return () => clearInterval(id);
+    return startVisibleInterval(() => void load(), refreshIntervalMs);
   }, [refreshIntervalMs, load]);
 
   const changeRefreshInterval = (next: number) => {

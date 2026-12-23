@@ -1,3 +1,4 @@
+import { HOVER_ACTIONS } from "../shared/hoverActions";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Star, ChevronDown, ChevronRight, Folder, Pencil, Plus, FolderInput, Trash2 } from "lucide-react";
@@ -52,40 +53,42 @@ const toggleExpand = (id: string) => {
           const isOpen = expanded.has(m.id);
           return (
             <div key={m.id}>
-              <div className="group flex items-center gap-1 rounded-md px-1.5 py-1 hover:bg-white/5 cursor-pointer" onClick={() => toggleExpand(m.id)}>
+              <div className="group relative flex items-center gap-1 rounded-md px-1.5 py-1 hover:bg-white/5 cursor-pointer" title={m.description || undefined} onClick={() => toggleExpand(m.id)}>
                 {isOpen ? <ChevronDown className="w-3.5 h-3.5 text-slate-500" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-500" />}
                 <Folder className="w-3.5 h-3.5 text-amber-400/80 shrink-0" />
                 <span className="flex-1 text-body text-slate-300 truncate">{m.name}</span>
-                {m.description && <span className="text-tiny text-slate-600 truncate max-w-28 hidden group-hover:block" title={m.description}>{m.description}</span>}
                 <span className="text-tiny px-1.5 py-px rounded-full bg-white/5 border border-white/5 text-slate-500 tabular-nums">{children.length}</span>
+                {/* 浮层不参与布局：悬停时名称与计数不会左右跳动 */}
+                <span className={HOVER_ACTIONS}>
                 <button
                   onClick={(e) => { e.stopPropagation(); onModuleAction("edit", m); }}
-                  className="hidden group-hover:block p-0.5 text-slate-500 hover:text-[var(--module-accent)] cursor-pointer"
+                  className="p-0.5 text-slate-500 hover:text-[var(--module-accent)] cursor-pointer"
                   title={t("api.editModuleTip")}
                 >
                   <Pencil className="w-3 h-3" />
                 </button>
                 <button
                   onClick={(e) => { e.stopPropagation(); onModuleAction("createEndpoint", m); }}
-                  className="hidden group-hover:block p-0.5 text-slate-500 hover:text-[var(--module-accent)] cursor-pointer"
+                  className="p-0.5 text-slate-500 hover:text-[var(--module-accent)] cursor-pointer"
                   title={t("api.addEndpoint")}
                 >
                   <Plus className="w-3 h-3" />
                 </button>
                 <button
                   onClick={(e) => { e.stopPropagation(); onModuleAction("move", m); }}
-                  className="hidden group-hover:block p-0.5 text-slate-500 hover:text-[var(--module-accent)] cursor-pointer"
+                  className="p-0.5 text-slate-500 hover:text-[var(--module-accent)] cursor-pointer"
                   title={t("api.moveToModule")}
                 >
                   <FolderInput className="w-3 h-3" />
                 </button>
                 <button
                   onClick={(e) => { e.stopPropagation(); onModuleAction("delete", m); }}
-                  className="hidden group-hover:block p-0.5 text-slate-500 hover:text-rose-400 cursor-pointer"
+                  className="p-0.5 text-slate-500 hover:text-rose-400 cursor-pointer"
                   title={t("api.deleteModuleTip")}
                 >
                   <Trash2 className="w-3 h-3" />
                 </button>
+                </span>
               </div>
               {/* 折叠动画容器（grid-rows 过渡） */}
               <div

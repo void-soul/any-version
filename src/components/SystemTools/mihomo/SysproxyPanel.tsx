@@ -1,7 +1,7 @@
 import { reportInvokeError } from "../../../utils/invokeOrReport";
 // 系统代理页 —— 1:1 复刻 clash-party src/renderer/src/pages/sysproxy.tsx
 // （代理主机 / 手动·PAC 模式 / UWP 工具 / PAC 脚本编辑 / bypass 列表编辑 / 保存即生效）
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Trash2 } from "lucide-react";
 import { mihomoApi } from "../mihomoApi";
@@ -35,6 +35,10 @@ export default function SysproxyPanel() {
     enable: false, host: "", mode: "manual", bypass: defaultBypass, pacScript: defaultPacScript,
   });
   const [changed, setChanged] = useState(false);
+  /** 读到现有配置后才允许保存，避免读取失败时把默认值写回去 */
+  const [loaded, setLoaded] = useState(false);
+  const changedRef = useRef(false);
+  changedRef.current = changed;
   const [pacOpen, setPacOpen] = useState(false);
   const [pacDraft, setPacDraft] = useState("");
   const [msg, setMsg] = useState("");
@@ -42,6 +46,7 @@ export default function SysproxyPanel() {
   const setValues = (v: SysProxyValues) => { originSetValues(v); setChanged(true); };
 
   useEffect(() => {
+    if (changedRef.current) return; // 切走模块再回来会重跑，保留未保存的修改
     (async () => {
       try {
         const cfg: any = await mihomoApi.getAppConfig();
@@ -53,7 +58,8 @@ export default function SysproxyPanel() {
           bypass: Array.isArray(sp.bypass) ? sp.bypass : defaultBypass,
           pacScript: sp.pacScript || defaultPacScript,
         });
-      } catch (e) { reportInvokeError(e, "src/components/SystemTools/mihomo/SysproxyPanel.tsx:55"); }
+        setLoaded(true);
+      } catch (e) { reportInvokeError(e, "src/components/SystemTools/mihomo/SysproxyPanel.tsx:55"); setMsg(t("settings.loadFailedTryAgain")); }
     })();
   }, []);
 
@@ -96,7 +102,7 @@ export default function SysproxyPanel() {
           <h3 className="text-sm font-bold text-white">{t("sysproxy.title")}</h3>
           <div className="flex items-center gap-2">
             {msg && <span className="text-caption text-slate-400">{msg}</span>}
-            {changed && <button className={btnPrimary} onClick={onSave}>{t("common.save")}</button>}
+            {changed && loaded && <button className={btnPrimary} onClick={onSave}>{t("common.save")}</button>}
           </div>
         </div>
 

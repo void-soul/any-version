@@ -192,6 +192,7 @@ export default function RssReader() {
   // Configuration modal state
   const [showConfig, setShowConfig] = useState<boolean>(false);
   const [editSources, setEditSources] = useState<RssSource[]>([]);
+  const [configLoaded, setConfigLoaded] = useState(false); // 整份覆盖保存，读到原列表前不能打开编辑
   const [newSourceUrl, setNewSourceUrl] = useState<string>("");
   const [newSourceName, setNewSourceName] = useState<string>("");
   const [testStatus, setTestStatus] = useState<Record<string, "testing" | "success" | "error">>({});
@@ -278,7 +279,7 @@ export default function RssReader() {
       const res = await invoke<RssConfig>("get_rss_config");
       if (refreshGeneration.current !== generation) return [];
       setSources(res.sources);
-      setEditSources(res.sources);
+      setConfigLoaded(true);
       return res.sources;
     } catch (err: any) {
       if (refreshGeneration.current === generation) setError(t("rss.loadCfgFail", { err: err.message || err }));
@@ -549,10 +550,8 @@ export default function RssReader() {
           {t("rss.refresh")}
         </button>
         <button
-          onClick={() => {
-            setEditSources(sources);
-            setShowConfig(true);
-          }}
+          disabled={!configLoaded}
+          onClick={() => { setEditSources(sources); setShowConfig(true); }}
           className="px-2.5 py-1 rounded-md text-tiny font-semibold text-slate-400 hover:text-slate-200 hover:bg-white/5 transition-all flex items-center gap-1 cursor-pointer"
         >
           <Settings2 className="w-3 h-3" />

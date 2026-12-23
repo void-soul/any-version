@@ -317,7 +317,7 @@ export function AgentWorkbench(props: AgentWorkbenchProps) {
             {/* 从这条分叉：复制该条及之前的历史到新会话（原会话不动） */}
             {onForkSession && m.dbId && !loading && (
               <button type="button" onClick={() => onForkSession(m.dbId as string)}
-                className="hidden shrink-0 cursor-pointer rounded border border-white/10 bg-white/[0.04] p-0.5 text-slate-500 transition hover:border-[var(--module-accent-ring)] hover:text-[var(--module-accent)] group-hover:inline-flex"
+                className="inline-flex shrink-0 cursor-pointer opacity-0 focus-visible:opacity-100 rounded border border-white/10 bg-white/[0.04] p-0.5 text-slate-500 transition hover:border-[var(--module-accent-ring)] hover:text-[var(--module-accent)] group-hover:opacity-100"
                 title={t("agent.forkHereTip")}>
                 <GitFork className="h-2.5 w-2.5" />
               </button>

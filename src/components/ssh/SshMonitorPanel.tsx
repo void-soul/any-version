@@ -1,3 +1,4 @@
+import { startVisibleInterval } from "../../utils/useVisibleInterval";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -104,8 +105,7 @@ export function SshMonitorPanel({ connectionId, view, title, onClose }: {
     if (!sessionId) return;
     void refresh();
     // 进程/网络比状态采样重，5 秒一次足够
-    const timer = setInterval(() => void refresh(), 5000);
-    return () => clearInterval(timer);
+    return startVisibleInterval(() => void refresh(), 5000);
   }, [sessionId, refresh]);
 
   const sortedProcesses = useMemo(() => {

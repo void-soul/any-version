@@ -1,3 +1,5 @@
+import { useKeyedLoad } from "../../../utils/useKeyedLoad";
+import { startVisibleInterval } from "../../../utils/useVisibleInterval";
 import { reportInvokeError } from "../../../utils/invokeOrReport";
 // 规则页 —— 1:1 复刻 clash-party src/renderer/src/pages/rules.tsx
 // （过滤持久化，匹配 payload/type/proxy；含规则集 provider 更新入口）
@@ -50,22 +52,26 @@ function RuleOverrideEditor({
   const [noResolve, setNoResolve] = useState(false);
   const [offset, setOffset] = useState("");
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const d = await mihomoApi.getRuleOverride(profileId);
-        setData({
-          prepend: (d.prepend || []).map(String),
-          append: (d.append || []).map(String),
-          delete: (d.delete || []).map(String),
-        });
-      } catch (e: any) {
-        setErr(String(e));
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [profileId]);
+  /** 读取失败时禁止保存：此时列表是空的，保存会清空已有规则 */
+  const [loadFailed, setLoadFailed] = useState(false);
+  useKeyedLoad(profileId, async (isCurrent) => {
+    setLoading(true);
+    setLoadFailed(false);
+    try {
+      const d = await mihomoApi.getRuleOverride(profileId);
+      if (!isCurrent()) return;
+      setData({
+        prepend: (d.prepend || []).map(String),
+        append: (d.append || []).map(String),
+        delete: (d.delete || []).map(String),
+      });
+    } catch (e: any) {
+      if (isCurrent()) { setErr(String(e)); setLoadFailed(true); }
+      return false;
+    } finally {
+      if (isCurrent()) setLoading(false);
+    }
+  });
 
   const add = () => {
     const needPayload = !NO_PAYLOAD_TYPES.includes(type);
@@ -129,7 +135,7 @@ function RuleOverrideEditor({
       footer={
         <>
           <button className={btnSec} disabled={saving} onClick={onClose}>{t("rules.cancel")}</button>
-          <button className={btnPrimary} disabled={saving || loading} onClick={save}>
+          <button className={btnPrimary} disabled={saving || loading || loadFailed} onClick={save}>
             {saving ? t("rules.saving") : t("rules.saveReload")}
           </button>
         </>
@@ -229,8 +235,8 @@ export default function RulesPanel({ running }: { running: boolean; onNavigate?:
     refresh();
     const t1 = setTimeout(refresh, 600);
     const t2 = setTimeout(refresh, 1500);
-    const t = setInterval(refresh, 10000);
-    return () => { clearTimeout(t1); clearTimeout(t2); clearInterval(t); };
+    const stopPolling = startVisibleInterval(refresh, 10000);
+    return () => { clearTimeout(t1); clearTimeout(t2); stopPolling(); };
   }, [running]);
 
   // 订阅列表中切换当前订阅后立即刷新规则（核心重载为异步，做延迟兜底）

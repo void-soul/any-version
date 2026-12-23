@@ -1,5 +1,6 @@
+import { useKeyedLoad } from "../../utils/useKeyedLoad";
 import { parseServicePort } from "./servicePort";
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { Note } from "../shared/Note";
@@ -33,13 +34,12 @@ export function DockerConfigDialog({
   const [port2, setPort2] = useState("");
   const [hasPort2, setHasPort2] = useState(false);
 
-  useEffect(() => {
-    let disposed = false;
+  useKeyedLoad(`${project.id}:${reload}`, (isCurrent) => {
     setLoaded(false);
     setMsg(null);
-    void invoke<DockerServiceConfig>("docker_service_config", { projectId: project.id })
+    return invoke<DockerServiceConfig>("docker_service_config", { projectId: project.id })
       .then((c) => {
-        if (disposed) return;
+        if (!isCurrent()) return;
         setLoaded(true);
         setDir(c.dir);
         setPort(String(c.port));
@@ -49,9 +49,8 @@ export function DockerConfigDialog({
         setPort2(c.port2 > 0 ? String(c.port2) : "");
         setPg(c.pgPassword);
       })
-      .catch((e) => { if (!disposed) setMsg({ ok: false, text: String(e) }); });
-    return () => { disposed = true; };
-  }, [project.id, reload]);
+      .catch((e) => { if (isCurrent()) setMsg({ ok: false, text: String(e) }); return false; });
+  });
 
   const save = async () => {
     if (!loaded || inFlight.current) return;

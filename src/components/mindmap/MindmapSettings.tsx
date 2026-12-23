@@ -77,6 +77,8 @@ export function MindmapModuleSettings() {
       await invoke("mm_save_explorer_settings", { settings: next });
     } catch (e) {
       console.error("保存思维导图设置失败:", e);
+      setExplorer(explorer);
+      toast(t("settings.saveFailedTryAgain"), "err");
     }
   };
 

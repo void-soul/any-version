@@ -1,4 +1,5 @@
 // SSID 感知：按当前 Wi-Fi 名称自动切换订阅配置（抄 clash-party sys/ssid.ts）
+import { useKeyedLoad } from "../../../utils/useKeyedLoad";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
@@ -24,25 +25,37 @@ export default function SsidPanel() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const refresh = useCallback(async () => {
+  /** 规则是整份覆盖保存的：没读到原规则就不允许保存 */
+  const [loaded, setLoaded] = useState(false);
+
+  const loadRules = useCallback(async (): Promise<boolean> => {
     try {
-      const [c, p] = await Promise.all([
-        mihomoApi.getAppConfig().catch(() => null),
-        mihomoApi.getProfileConfig().catch(() => null),
-      ]);
+      const [c, p] = await Promise.all([mihomoApi.getAppConfig(), mihomoApi.getProfileConfig()]);
       setProfiles((p?.items || []).map((i: ProfileItem) => ({ id: i.id, name: i.name })));
       setEnabled(!!c?.ssid_switch_enabled);
       setRules(c?.ssid_rules || []);
-    } catch { /* ignore */ }
+      setLoaded(true);
+      setMsg(null);
+      return true;
+    } catch (e) {
+      setMsg({ ok: false, text: String(e) });
+      return false;
+    }
+  }, []);
+
+  const refreshSsid = useCallback(async () => {
     try {
-      const s = await invoke<string | null>("mihomo_get_ssid");
-      setSsid(s ?? null);
+      setSsid((await invoke<string | null>("mihomo_get_ssid")) ?? null);
     } catch {
       setSsid(null);
     }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  const refresh = () => Promise.all([loadRules(), refreshSsid()]);
+
+  // 规则按 key 加载，切走模块再回来保留未保存的规则；当前 SSID 每次都重新读
+  useKeyedLoad("ssid", loadRules);
+  useEffect(() => { void refreshSsid(); }, [refreshSsid]);
 
   const save = async (nextEnabled: boolean, nextRules: SsidRule[]) => {
     setBusy(true);
@@ -83,7 +96,7 @@ export default function SsidPanel() {
         <Toggle
           label={t("ssid.enable")}
           v={enabled}
-          onChange={(v) => void save(v, rules)}
+          onChange={(v) => { if (loaded) void save(v, rules); }}
         />
       </div>
 
@@ -94,7 +107,7 @@ export default function SsidPanel() {
           <button className={btnSec} onClick={addRule} disabled={!profiles.length}>
             <Plus className="w-3 h-3" /> {t("ssid.add")}
           </button>
-          <button className={btnSec} onClick={() => void save(enabled, rules)} disabled={busy}>
+          <button className={btnSec} onClick={() => void save(enabled, rules)} disabled={busy || !loaded}>
             <Check className="w-3 h-3" /> {t("ssid.save")}
           </button>
         </div>

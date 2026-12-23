@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useKeyedLoad } from "../../utils/useKeyedLoad";
+import { useState } from "react";
 import { theamedAlert, alertError } from "../shared/ThemedAlert";
 import { useTranslation } from "react-i18next";
 import MonacoEditor from "../shared/MonacoEditor";
@@ -18,23 +19,24 @@ export function ConfigTab({ project, def, onRefresh }: { project: ProjectStatus;
   const port = svc?.port || def?.default_port || null;
 
   // 加载配置文件内容
-  const loadConfigContent = async () => {
-    if (!configPath) return;
+  const loadConfigContent = async (isCurrent: () => boolean = () => true) => {
+    if (!configPath) return false;
     setLoadingConfig(true);
     setErrorMessage(null);
     try {
       const content = await invoke<string>("read_service_config", { name: project.id });
-      setConfigContent(content);
+      if (isCurrent()) setConfigContent(content);
+      return true;
     } catch (e: any) {
-      setErrorMessage(e.toString());
+      if (isCurrent()) setErrorMessage(e.toString());
+      return false;
     } finally {
-      setLoadingConfig(false);
+      if (isCurrent()) setLoadingConfig(false);
     }
   };
 
-  useEffect(() => {
-    loadConfigContent();
-  }, [project.id, configPath]);
+  // 按 key 加载：切走模块再回来不会用磁盘内容覆盖未保存的编辑
+  useKeyedLoad(configPath ? `${project.id}:${configPath}` : null, loadConfigContent);
 
   const handleSaveConfig = async () => {
     setSavingConfig(true);
@@ -245,7 +247,7 @@ export function ConfigTab({ project, def, onRefresh }: { project: ProjectStatus;
             <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-200 text-body rounded-card space-y-2">
               <p>{t("projsub.loadConfigFail", { err: errorMessage })}</p>
               <button
-                onClick={loadConfigContent}
+                onClick={() => void loadConfigContent()}
                 className="px-2.5 py-1 bg-white/5 hover:bg-white/10 border border-white/5 text-slate-300 rounded text-caption cursor-pointer"
               >
                 {t("projsub.retryLoad")}

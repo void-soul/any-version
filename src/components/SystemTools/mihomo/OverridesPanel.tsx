@@ -1,3 +1,4 @@
+import { useKeyedLoad } from "../../../utils/useKeyedLoad";
 import { reportInvokeError } from "../../../utils/invokeOrReport";
 // 覆写页 —— 1:1 复刻 clash-party src/renderer/src/pages/override.tsx
 // （URL 导入(剪贴板粘贴) / 打开本地文件 / 新建 YAML·JS / 卡片：远程更新+编辑信息+
@@ -281,9 +282,18 @@ function EditOverrideFileModal({ item, onClose }: any) {
   const [content, setContent] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    mihomoApi.getOverride(item.id).then((s: string) => { setContent(s); setLoaded(true); }).catch(() => setLoaded(true));
-  }, [item.id]);
+  const [loadError, setLoadError] = useState("");
+  useKeyedLoad(item.id, async (isCurrent) => {
+    setLoadError("");
+    try {
+      const saved: string = await mihomoApi.getOverride(item.id);
+      if (isCurrent()) { setContent(saved); setLoaded(true); }
+    } catch (e) {
+      // 不能当作空文件打开：此时保存会把原内容清空
+      if (isCurrent()) setLoadError(String(e));
+      return false;
+    }
+  });
   const save = async () => {
     setSaving(true);
     try {
@@ -301,7 +311,7 @@ function EditOverrideFileModal({ item, onClose }: any) {
       footer={
         <>
           <button className={btnSec} disabled={saving} onClick={onClose}>{t("overrides.cancel")}</button>
-          <button className={btnPrimary} disabled={saving} onClick={save}>{t("overrides.save")}</button>
+          <button className={btnPrimary} disabled={saving || !loaded} onClick={save}>{t("overrides.save")}</button>
         </>
       }>
       {loaded ? (
@@ -315,7 +325,7 @@ function EditOverrideFileModal({ item, onClose }: any) {
             options={{ minimap: { enabled: false }, fontSize: 12, scrollBeyondLastLine: false, wordWrap: "on", automaticLayout: true }}
           />
         </div>
-      ) : <div className="text-body text-slate-400 p-4">{t("overrides.loading")}</div>}
+      ) : <div className={`text-body p-4 ${loadError ? "text-rose-400" : "text-slate-400"}`}>{loadError || t("overrides.loading")}</div>}
     </Modal>
   );
 }

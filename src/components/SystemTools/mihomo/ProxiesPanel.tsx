@@ -1,3 +1,4 @@
+import { startVisibleInterval } from "../../../utils/useVisibleInterval";
 import { reportInvokeError } from "../../../utils/invokeOrReport";
 // 代理页 —— 1:1 复刻 clash-party src/renderer/src/pages/proxies.tsx 行为
 import { useEffect, useRef, useState } from "react";
@@ -102,10 +103,9 @@ export default function ProxiesPanel({ running }: { running: boolean }) {
         .catch((e) => { reportInvokeError(e, "src/components/SystemTools/mihomo/ProxiesPanel.tsx:101"); });
       // 切换订阅后核心经 PATCH /configs 异步重载，需稍候再拉取；挂载时做「即时 + 两次延迟」刷新
       refresh();
-      const t1 = setTimeout(refresh, 600);
-      const t2 = setTimeout(refresh, 1500);
-      const t = setInterval(refresh, 5000); // 对齐 clash-party SWR 轮询
-      return () => { clearTimeout(t1); clearTimeout(t2); clearInterval(t); };
+      const timers = [600, 1500].map((ms) => setTimeout(refresh, ms));
+      const stopPolling = startVisibleInterval(refresh, 5000); // 对齐 clash-party SWR 轮询
+      return () => { timers.forEach(clearTimeout); stopPolling(); };
     }
     setProfiles([]); setCurProfile(""); setGroups([]);
   }, [running]);
