@@ -320,6 +320,6 @@ pub fn tasks_delete(id: String) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
         Ok(paths)
     })?;
-    remove_stored_files(&paths);
+    remove_stored_files(&id, &paths);
     Ok(())
 }

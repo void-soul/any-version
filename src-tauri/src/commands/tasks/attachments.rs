@@ -37,6 +37,15 @@ pub(crate) fn list_attachments(
     conn: &Connection,
     task_id: &str,
 ) -> Result<Vec<TaskAttachment>, String> {
+    list_attachments_in(conn, task_id, &attachments_root())
+}
+
+/// 列出附件，并把路径定位到当前附件目录 `base`。
+pub(crate) fn list_attachments_in(
+    conn: &Connection,
+    task_id: &str,
+    base: &Path,
+) -> Result<Vec<TaskAttachment>, String> {
     let mut stmt = conn
         .prepare(&format!(
             "{ATTACHMENT_SELECT} WHERE task_id = ?1 ORDER BY created_at DESC"
@@ -45,8 +54,35 @@ pub(crate) fn list_attachments(
     let rows = stmt
         .query_map([task_id], map_attachment)
         .map_err(|e| e.to_string())?;
-    rows.collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(|e| e.to_string())
+    let mut items = rows
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|e| e.to_string())?;
+    for item in &mut items {
+        item.file_path = resolve_path(base, task_id, &item.file_path);
+    }
+    Ok(items)
+}
+
+/// 副本在当前附件目录下的位置：`base/<任务 id>/<存储文件名>`。
+///
+/// 数据库里的 `file_path` 是添加附件时的绝对路径，更换数据目录或从备份恢复后，
+/// 其目录部分会失效，因此只取文件名，目录一律以当前配置为准。
+fn managed_path(base: &Path, task_id: &str, stored: &str) -> Option<PathBuf> {
+    let name = stored.rsplit(['/', '\\']).next()?;
+    if matches!(name, "" | "." | "..") {
+        return None;
+    }
+    Some(base.join(task_id).join(name))
+}
+
+/// 优先使用当前目录下的副本；它不存在而原记录路径仍有效时，才沿用原记录路径。
+fn resolve_path(base: &Path, task_id: &str, stored: &str) -> String {
+    match managed_path(base, task_id, stored) {
+        Some(path) if path.is_file() || !Path::new(stored).is_file() => {
+            path.to_string_lossy().into_owned()
+        }
+        _ => stored.to_string(),
+    }
 }
 
 fn clean_file_name(name: &str) -> String {
@@ -61,11 +97,31 @@ fn clean_file_name(name: &str) -> String {
         .collect()
 }
 
+/// 执行会复制文件的操作；失败（含事务提交失败）时删除本次已复制的副本。
+/// 数据库会回滚，文件不会，不清理就会留下没有记录的孤儿文件。
+pub(crate) fn with_copy_cleanup<T>(
+    f: impl FnOnce(&mut Vec<PathBuf>) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut copied = Vec::new();
+    let result = f(&mut copied);
+    if result.is_err() {
+        for path in &copied {
+            let _ = std::fs::remove_file(path);
+            // 只有目录已空时才会成功，不影响该任务原有的附件。
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::remove_dir(dir);
+            }
+        }
+    }
+    result
+}
+
 pub(crate) fn add_attachments_from(
     conn: &Connection,
     task_id: &str,
     base_dir: &Path,
     paths: &[String],
+    copied: &mut Vec<PathBuf>,
 ) -> Result<Vec<TaskAttachment>, String> {
     get_task(conn, task_id)?;
     let dir = base_dir.join(task_id);
@@ -82,6 +138,8 @@ pub(crate) fn add_attachments_from(
             .unwrap_or_else(|| "file".to_string());
         let id = new_id("att");
         let dest = dir.join(format!("{id}_{}", clean_file_name(&file_name)));
+        // 先登记再复制：复制到一半失败也会留下不完整的文件。
+        copied.push(dest.clone());
         std::fs::copy(src, &dest).map_err(|e| format!("复制附件「{file_name}」失败: {e}"))?;
         let size_bytes = std::fs::metadata(&dest)
             .map(|m| m.len() as i64)
@@ -105,17 +163,16 @@ pub(crate) fn add_attachments_from(
 }
 
 /// 仅删除存储在任务附件目录下的副本，绝不触碰用户原始文件。
-fn remove_managed_file(base: &Path, file_path: &str) {
-    let path = PathBuf::from(file_path);
-    if path.starts_with(base) {
+pub(crate) fn remove_managed_file(base: &Path, task_id: &str, stored: &str) {
+    if let Some(path) = managed_path(base, task_id, stored) {
         let _ = std::fs::remove_file(path);
     }
 }
 
-pub(crate) fn remove_stored_files(file_paths: &[String]) {
+pub(crate) fn remove_stored_files(task_id: &str, file_paths: &[String]) {
     let base = attachments_root();
     for file_path in file_paths {
-        remove_managed_file(&base, file_path);
+        remove_managed_file(&base, task_id, file_path);
     }
 }
 
@@ -134,7 +191,9 @@ pub fn tasks_add_attachments(
         return Ok(Vec::new());
     }
     let base = attachments_root();
-    with_transaction(|conn| add_attachments_from(conn, &task_id, &base, &paths))
+    with_copy_cleanup(|files| {
+        with_transaction(|c| add_attachments_from(c, &task_id, &base, &paths, files))
+    })
 }
 
 #[tauri::command]
@@ -151,6 +210,6 @@ pub fn tasks_remove_attachment(id: String) -> Result<(), String> {
         )?;
         Ok(old)
     })?;
-    remove_managed_file(&attachments_root(), &removed.file_path);
+    remove_managed_file(&attachments_root(), &removed.task_id, &removed.file_path);
     Ok(())
 }

@@ -213,6 +213,7 @@ fn attachments_are_copied_and_cascade_cleaned_with_task() {
         &task.id,
         &base,
         &[src_file.to_string_lossy().into_owned()],
+        &mut Vec::new(),
     )
     .unwrap();
     assert_eq!(added.len(), 1);
@@ -227,6 +228,81 @@ fn attachments_are_copied_and_cascade_cleaned_with_task() {
         .unwrap()
         .is_empty());
     assert!(src_file.is_file());
+
+    std::fs::remove_dir_all(&root).ok();
+}
+
+fn task_with_source(conn: &Connection, tag: &str) -> (String, PathBuf, String) {
+    let task = commands::insert_task(
+        conn,
+        &CreateTaskInput {
+            title: "附件任务".into(),
+            parent_id: None,
+            scheduled_date: None,
+        },
+    )
+    .unwrap();
+    let root = temp_dir(tag);
+    let src = root.join("a.txt");
+    std::fs::write(&src, b"content").unwrap();
+    (task.id, root, src.to_string_lossy().into_owned())
+}
+
+#[test]
+fn attachments_follow_the_data_directory_after_migration() {
+    let conn = setup();
+    let (task_id, root, src) = task_with_source(&conn, "move");
+    let (old_base, new_base) = (root.join("old"), root.join("new"));
+    let added =
+        attachments::add_attachments_from(&conn, &task_id, &old_base, &[src], &mut Vec::new())
+            .unwrap();
+    let old_file = PathBuf::from(&added[0].file_path);
+    let new_file = new_base.join(&task_id).join(old_file.file_name().unwrap());
+    let listed = || {
+        let items = attachments::list_attachments_in(&conn, &task_id, &new_base).unwrap();
+        PathBuf::from(&items[0].file_path)
+    };
+
+    // 新目录里还没有副本：沿用仍然有效的旧路径。
+    assert_eq!(listed(), old_file);
+
+    // 迁移会复制文件并保留旧目录：此时应使用新目录，删除旧目录后依然有效。
+    std::fs::create_dir_all(new_file.parent().unwrap()).unwrap();
+    std::fs::copy(&old_file, &new_file).unwrap();
+    assert_eq!(listed(), new_file);
+    std::fs::remove_dir_all(&old_base).unwrap();
+    assert_eq!(listed(), new_file);
+
+    // 记录里仍是旧路径，移除附件时也要清理新目录中的副本。
+    attachments::remove_managed_file(&new_base, &task_id, &added[0].file_path);
+    assert!(!new_file.exists());
+
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn failed_batch_removes_only_its_own_copies() {
+    let conn = setup();
+    let (task_id, root, src) = task_with_source(&conn, "partial");
+    let base = root.join("attachments");
+    let missing = root.join("missing.txt").to_string_lossy().into_owned();
+    let add = |paths: Vec<String>| {
+        attachments::with_copy_cleanup(|copied| {
+            attachments::add_attachments_from(&conn, &task_id, &base, &paths, copied)
+        })
+    };
+
+    // 首批就失败：副本与新建的空目录都不留。
+    assert!(add(vec![src.clone(), missing.clone()]).is_err());
+    assert!(!base.join(&task_id).exists());
+
+    // 已有附件时失败：原有附件与用户的源文件都不受影响。
+    let kept = add(vec![src.clone()]).unwrap();
+    assert!(add(vec![src.clone(), missing]).is_err());
+    let files = std::fs::read_dir(base.join(&task_id)).unwrap().count();
+    assert_eq!(files, 1);
+    assert!(PathBuf::from(&kept[0].file_path).is_file());
+    assert!(PathBuf::from(&src).is_file());
 
     std::fs::remove_dir_all(&root).ok();
 }
