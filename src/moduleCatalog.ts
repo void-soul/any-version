@@ -27,7 +27,7 @@ import {
   Music,
   Music2,
   Star,
-  CalendarDays,
+  ListTree,
   Database,
   Monitor,
   Scissors,
@@ -257,11 +257,11 @@ export const MODULE_CATALOG: ModuleMeta[] = [
     color: "#ec4899",
     defaultToolbar: false,
   },
-  // —— 任务计划（全屏日历；独立库 tasks.db，与思维导图解耦）——
+  // —— 任务计划（一句话 + 父子大纲；独立库 tasks.db）——
   {
     id: "tasks",
     label: "任务计划",
-    icon: CalendarDays,
+    icon: ListTree,
     color: "#f59e0b",
     defaultToolbar: false,
   },

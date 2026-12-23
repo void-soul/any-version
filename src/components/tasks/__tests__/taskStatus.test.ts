@@ -1,35 +1,90 @@
 import { describe, expect, it } from "vitest";
-import {
-  ACTIVE_STATUSES, STATUS_META, STATUS_ORDER, progressForStatus, statusFromProgress,
-} from "../types";
+import { STATUS_META, STATUS_ORDER, type TaskItem, type TaskStatus } from "../types";
+import { buildVisibleRows, candidateParentOptions, matchesFilter } from "../taskTree";
 
-describe("task status and progress", () => {
-  it("derives the three active statuses from progress", () => {
-    expect(statusFromProgress(0)).toBe("not_started");
-    expect(statusFromProgress(1)).toBe("in_progress");
-    expect(statusFromProgress(99)).toBe("in_progress");
-    expect(statusFromProgress(100)).toBe("completed");
-  });
+function item(id: string, overrides: Partial<TaskItem> = {}): TaskItem {
+  return {
+    id,
+    title: id,
+    status: "not_started",
+    parentId: null,
+    scheduledDate: null,
+    sortOrder: 0,
+    createdAt: `2026-12-${id.replace(/\D/g, "").padStart(2, "0") || "01"}T00:00:00Z`,
+    updatedAt: "2026-12-01T00:00:00Z",
+    completedAt: null,
+    ...overrides,
+  };
+}
 
-  it("clamps progress when an explicit status is chosen", () => {
-    expect(progressForStatus("not_started", 70)).toBe(0);
-    expect(progressForStatus("completed", 20)).toBe(100);
-    expect(progressForStatus("in_progress", 100)).toBe(1);
-    expect(progressForStatus("in_progress", 0)).toBe(1);
-    expect(progressForStatus("in_progress", 45)).toBe(45);
-  });
-
-  it("freezes progress for deleted and abandoned tasks", () => {
-    expect(progressForStatus("deleted", 35)).toBe(35);
-    expect(progressForStatus("abandoned", 80)).toBe(80);
-    expect(ACTIVE_STATUSES).not.toContain("deleted");
-    expect(ACTIVE_STATUSES).not.toContain("abandoned");
-  });
-
-  it("exposes i18n keys for all five statuses", () => {
-    expect(STATUS_ORDER).toHaveLength(5);
-    for (const status of STATUS_ORDER) {
-      expect(STATUS_META[status].key).toMatch(/^taskPlan\./);
+describe("three task statuses", () => {
+  it("only exposes not_started, completed, archived with i18n metadata", () => {
+    expect(STATUS_ORDER).toEqual(["not_started", "completed", "archived"]);
+    for (const s of STATUS_ORDER) {
+      expect(STATUS_META[s as TaskStatus].key).toMatch(/^taskPlan\.status/);
     }
+  });
+
+  it("filters archived out by default while other filters match exactly", () => {
+    expect(matchesFilter("archived", "default")).toBe(false);
+    expect(matchesFilter("not_started", "default")).toBe(true);
+    expect(matchesFilter("completed", "completed")).toBe(true);
+    expect(matchesFilter("not_started", "completed")).toBe(false);
+  });
+});
+
+describe("outline tree", () => {
+  const tree = [
+    item("1", { title: "父任务", sortOrder: 1 }),
+    item("2", { title: "子任务A", parentId: "1", sortOrder: 2 }),
+    item("3", { title: "孙任务", parentId: "2", sortOrder: 3 }),
+    item("4", { title: "已完成根任务", status: "completed", sortOrder: 4 }),
+    item("5", { title: "归档任务", status: "archived", sortOrder: 5 }),
+  ];
+
+  it("builds hierarchy with depth and collapses children", () => {
+    const rows = buildVisibleRows(tree, { filter: "default" });
+    expect(rows.map((r) => [r.task.id, r.depth])).toEqual([
+      ["1", 0],
+      ["2", 1],
+      ["3", 2],
+      ["4", 0],
+    ]);
+    expect(rows[0].hasChildren).toBe(true);
+    expect(rows[0].childCount).toBe(1);
+
+    const collapsed = buildVisibleRows(tree, {
+      filter: "default",
+      collapsedIds: new Set(["1"]),
+    });
+    expect(collapsed.map((r) => r.task.id)).toEqual(["1", "4"]);
+  });
+
+  it("keeps ancestor context when a child matches search or status filter", () => {
+    const searched = buildVisibleRows(tree, { filter: "default", search: "孙任务" });
+    expect(searched.map((r) => r.task.id)).toEqual(["1", "2", "3"]);
+    expect(searched[0].contextOnly).toBe(true);
+    expect(searched[2].contextOnly).toBe(false);
+
+    const completed = buildVisibleRows(tree, { filter: "completed" });
+    expect(completed.map((r) => r.task.id)).toEqual(["4"]);
+  });
+
+  it("never infinite-loops on cyclic data and never drops orphan tasks", () => {
+    const cyclic = [
+      item("a", { parentId: "b" }),
+      item("b", { parentId: "a" }),
+      item("c", { parentId: "ghost" }),
+    ];
+    const rows = buildVisibleRows(cyclic, { filter: "all" });
+    expect(rows.map((r) => r.task.id).sort()).toEqual(["a", "b", "c"]);
+  });
+
+  it("candidateParentOptions excludes self and descendants", () => {
+    const opts = candidateParentOptions(tree, "1").map((o) => o.task.id);
+    expect(opts).not.toContain("1");
+    expect(opts).not.toContain("2");
+    expect(opts).not.toContain("3");
+    expect(opts).toContain("4");
   });
 });

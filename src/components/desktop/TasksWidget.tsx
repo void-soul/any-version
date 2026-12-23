@@ -2,40 +2,14 @@ import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, CircleAlert, Plus, RefreshCw } from "lucide-react";
 import { desktopApi } from "./desktopApi";
-import {
-  tasksApi,
-  todayStr,
-  type TaskItem,
-  type TaskPriority,
-} from "../tasks/types";
+import { tasksApi, todayStr, type TaskItem } from "../tasks/types";
 import { useVisibleInterval } from "../../utils/useVisibleInterval";
 import { reportInvokeError } from "../../utils/invokeOrReport";
 
 type TaskView = "today" | "all";
 
-const PRIORITY_RANK: Record<TaskPriority, number> = {
-  urgent: 0,
-  high: 1,
-  medium: 2,
-  low: 3,
-};
-
-const PRIORITY_CLASS: Record<TaskPriority, string> = {
-  urgent: "bg-rose-500/20 text-rose-300",
-  high: "bg-amber-500/20 text-amber-300",
-  medium: "bg-sky-500/20 text-sky-300",
-  low: "bg-slate-500/20 text-slate-400",
-};
-
-const PRIORITY_KEY: Record<TaskPriority, string> = {
-  urgent: "desktop.tasks.priorityUrgent",
-  high: "desktop.tasks.priorityHigh",
-  medium: "desktop.tasks.priorityMedium",
-  low: "desktop.tasks.priorityLow",
-};
-
 function isActiveTask(task: TaskItem): boolean {
-  return task.status !== "deleted" && task.status !== "abandoned" && !task.archived;
+  return task.status !== "archived";
 }
 
 /** 任务小组件：展示今日/全部任务与逾期项，支持勾选完成与快速新增。 */
@@ -67,8 +41,7 @@ export default function TasksWidget() {
   useVisibleInterval(refresh, 20000);
 
   const compare = useCallback(
-    (a: TaskItem, b: TaskItem) =>
-      PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.sortOrder - b.sortOrder,
+    (a: TaskItem, b: TaskItem) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt),
     [],
   );
 
@@ -102,11 +75,11 @@ export default function TasksWidget() {
     setBusyId(task.id);
     const done = task.status === "completed";
     tasksApi
-      .setProgress(task.id, { progress: done ? 0 : 100 })
+      .setStatus(task.id, done ? "not_started" : "completed")
       .then(() => refresh())
       .catch((err) =>
         reportInvokeError(err, {
-          context: "desktop.tasks.setProgress",
+          context: "desktop.tasks.setStatus",
           notify: true,
           message: t("desktop.tasks.updateFailed"),
         }),
@@ -119,7 +92,7 @@ export default function TasksWidget() {
     if (!title || creating) return;
     setCreating(true);
     tasksApi
-      .create({ title, scheduledDate: today, priority: "medium" })
+      .create({ title, scheduledDate: today })
       .then(() => {
         setNewTitle("");
         refresh();
@@ -142,7 +115,6 @@ export default function TasksWidget() {
 
   const renderTask = (task: TaskItem, showDate: boolean) => {
     const done = task.status === "completed";
-    const inProgress = task.status === "in_progress" && task.progress > 0 && task.progress < 100;
     return (
       <div
         key={task.id}
@@ -170,21 +142,11 @@ export default function TasksWidget() {
         >
           {task.title}
         </span>
-        {inProgress && (
-          <span className="shrink-0 text-micro tabular-nums text-[var(--module-accent,#ff2d95)]">
-            {task.progress}%
-          </span>
-        )}
         {showDate && (
           <span className="shrink-0 rounded bg-white/5 px-1 text-micro tabular-nums text-slate-400">
             {task.scheduledDate || t("desktop.tasks.noDate")}
           </span>
         )}
-        <span
-          className={`shrink-0 rounded px-1 text-micro ${PRIORITY_CLASS[task.priority] ?? PRIORITY_CLASS.low}`}
-        >
-          {t(PRIORITY_KEY[task.priority] ?? PRIORITY_KEY.low)}
-        </span>
       </div>
     );
   };

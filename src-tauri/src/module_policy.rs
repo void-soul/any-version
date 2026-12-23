@@ -117,6 +117,7 @@ fn owners() -> &'static HashMap<&'static str, &'static str> {
         for source in [
             include_str!("app_commands.rs"),
             include_str!("commands/desktop/registry.rs"),
+            include_str!("commands/tasks/registry.rs"),
         ] {
             for token in
                 source.split(|c: char| c.is_whitespace() || c == ',' || c == '[' || c == ']')
@@ -180,6 +181,8 @@ mod tests {
             ("mm_ai_from_text", "mindmap"),
             ("dbd_ai_generate", "dbdesigner"),
             ("buddy_oauth_start", "buddy"),
+            ("tasks_set_status", "tasks"),
+            ("tasks_add_note", "tasks"),
             ("music_play", "music"),
             ("ws_connect", "wsDebugger"),
         ] {

@@ -1,14 +1,15 @@
-// 任务模块：任务计划 + 每日复盘日志。
-// 数据存储使用独立的 SQLite 数据库（~/.any-version/tasks.db）。
-//
-// 核心设计约定（借鉴 Daily Log）：
-// 以 progress（0-100）作为完成度的唯一真相来源，status 由 progress 派生，
-// 任何写进度的路径都必须经过 apply_progress()，禁止外部直接设置 status/completed_at。
+// 任务模块：一句话任务 + 父子大纲 + 三态（未开始/完成/归档）。
+// 子表：日记备注、联系人（要找谁/谁负责）、附件、操作日志。
+// 数据存储使用独立 SQLite（~/.any-version/tasks.db），旧库首次打开直接重建。
 
-pub mod db;
-pub mod models;
+pub mod attachments;
 pub mod commands;
-pub mod migrate;
+pub mod contacts;
+pub mod db;
+pub mod logs;
+pub mod models;
+pub mod notes;
+pub mod registry;
 
 pub use commands::*;
 

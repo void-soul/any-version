@@ -5,9 +5,10 @@
 //! 命令名以 `desktop_` 开头的 Invoke 交给本模块生成的 handler，其余继续走原 handler。
 use tauri::{ipc::Invoke, Wry};
 
-pub fn route(
-    base: fn(Invoke<Wry>) -> bool,
-) -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
+pub fn route<F>(base: F) -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static
+where
+    F: Fn(Invoke<Wry>) -> bool + Send + Sync + 'static,
+{
     let desktop_dispatch: fn(Invoke<Wry>) -> bool = tauri::generate_handler![
         crate::commands::desktop::desktop_get_layout,
         crate::commands::desktop::desktop_get_screen_bounds,
