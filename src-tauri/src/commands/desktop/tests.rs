@@ -42,7 +42,6 @@ fn sample_widget(id: &str, kind: &str) -> DesktopWidget {
     DesktopWidget {
         id: id.to_string(),
         kind: kind.to_string(),
-        module_id: None,
         x: 100,
         y: 100,
         width,
@@ -139,18 +138,11 @@ fn normalize_drops_invalid_and_duplicate_widgets() {
             sample_widget("w-1", KIND_TASKS),
             sample_widget("w-2", "unknown-kind"),
             DesktopWidget {
-                module_id: None,
-                ..sample_widget("w-3", KIND_MODULE_CARD)
-            },
-            DesktopWidget {
-                module_id: Some("music".into()),
                 config: serde_json::json!("oops"),
-                ..sample_widget("w-4", KIND_MODULE_CARD)
+                ..sample_widget("w-4", KIND_TASKS)
             },
-            DesktopWidget {
-                module_id: Some("desktop".into()),
-                ..sample_widget("w-5", KIND_MODULE_CARD)
-            },
+            // 通用模块卡已移除：旧布局里的 module-card 视为未知类型丢弃
+            sample_widget("w-5", "module-card"),
         ],
     };
     normalize_layout(&mut layout);
@@ -158,7 +150,19 @@ fn normalize_drops_invalid_and_duplicate_widgets() {
     let ids: Vec<&str> = layout.widgets.iter().map(|w| w.id.as_str()).collect();
     assert_eq!(ids, vec!["w-1", "w-4"]);
     assert_eq!(layout.widgets[0].kind, KIND_MUSIC);
+    assert_eq!(layout.widgets[1].kind, KIND_TASKS);
     assert!(layout.widgets[1].config.is_object());
+}
+
+#[test]
+fn same_widget_detection_is_unique_per_kind() {
+    let layout = DesktopLayout {
+        version: LAYOUT_VERSION,
+        enabled: true,
+        widgets: vec![sample_widget("w-1", KIND_MUSIC)],
+    };
+    assert!(has_same_widget(&layout, KIND_MUSIC));
+    assert!(!has_same_widget(&layout, KIND_TASKS));
 }
 
 #[test]
@@ -261,6 +265,8 @@ fn kind_metadata_is_complete() {
         );
     }
     assert!(!is_valid_kind("unknown"));
+    assert!(!is_valid_kind("module-card"));
+    assert_eq!(module_of_kind("module-card"), None);
     assert_eq!(module_of_kind(KIND_MUSIC), Some("music"));
     assert_eq!(module_of_kind(KIND_BUDDY_CREDIT), Some("buddy"));
     assert_eq!(module_of_kind(KIND_BUDDY_2API), Some("buddy"));
@@ -280,7 +286,6 @@ fn kind_metadata_is_complete() {
     assert_eq!(module_of_kind(KIND_AI_USAGE), Some("ai"));
     assert_eq!(module_of_kind(KIND_NEWS), Some("news"));
     assert_eq!(module_of_kind(KIND_DESKTOP_CONTAINER), None);
-    assert_eq!(module_of_kind(KIND_MODULE_CARD), None);
 }
 
 #[test]

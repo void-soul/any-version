@@ -6,7 +6,6 @@ pub const WIDGET_LABEL_PREFIX: &str = "desktop-widget-";
 pub const LAYOUT_VERSION: u32 = 3;
 
 pub const KIND_DESKTOP_CONTAINER: &str = "desktop-container";
-pub const KIND_MODULE_CARD: &str = "module-card";
 pub const KIND_MUSIC: &str = "music";
 pub const KIND_TASKS: &str = "tasks";
 pub const KIND_FAVORITES: &str = "favorites";
@@ -31,7 +30,6 @@ pub const KIND_NEWS: &str = "news";
 
 pub const WIDGET_KINDS: &[&str] = &[
     KIND_DESKTOP_CONTAINER,
-    KIND_MODULE_CARD,
     KIND_MUSIC,
     KIND_TASKS,
     KIND_FAVORITES,
@@ -57,6 +55,11 @@ pub const WIDGET_KINDS: &[&str] = &[
 
 pub fn is_valid_kind(kind: &str) -> bool {
     WIDGET_KINDS.contains(&kind)
+}
+
+/// 布局中是否已有同一类型的组件（每种组件只允许添加一个）。
+pub fn has_same_widget(layout: &DesktopLayout, kind: &str) -> bool {
+    layout.widgets.iter().any(|w| w.kind == kind)
 }
 
 /// 模块组件 kind 对应的所属模块；通用模块卡返回 None（由 moduleId 决定）。
@@ -90,7 +93,6 @@ pub fn module_of_kind(kind: &str) -> Option<&'static str> {
 pub fn default_size(kind: &str) -> (u32, u32) {
     match kind {
         KIND_DESKTOP_CONTAINER => (440, 380),
-        KIND_MODULE_CARD => (220, 132),
         KIND_MUSIC => (340, 148),
         KIND_TASKS => (320, 340),
         KIND_FAVORITES => (340, 300),
@@ -120,7 +122,6 @@ pub fn default_size(kind: &str) -> (u32, u32) {
 pub fn min_size(kind: &str) -> (u32, u32) {
     match kind {
         KIND_DESKTOP_CONTAINER => (280, 220),
-        KIND_MODULE_CARD => (160, 104),
         KIND_MUSIC => (260, 112),
         KIND_TASKS => (240, 180),
         KIND_FAVORITES => (260, 180),
@@ -182,8 +183,6 @@ fn empty_config() -> Value {
 pub struct DesktopWidget {
     pub id: String,
     pub kind: String,
-    #[serde(default)]
-    pub module_id: Option<String>,
     #[serde(default)]
     pub x: i32,
     #[serde(default)]

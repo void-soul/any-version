@@ -35,26 +35,23 @@ pub fn desktop_get_layout(app: AppHandle) -> Result<DesktopLayout, String> {
     Ok(load_and_persist_clamped(&bounds))
 }
 
+/// 主显示器工作区（物理像素）：前端拖动组件时用于吸附到屏幕边缘/中线。
 #[tauri::command]
-pub async fn desktop_add_widget(
-    app: AppHandle,
-    kind: String,
-    module_id: Option<String>,
-) -> Result<DesktopLayout, String> {
+pub fn desktop_get_screen_bounds(app: AppHandle) -> ScreenBounds {
+    windows::primary_bounds(&app)
+}
+
+#[tauri::command]
+pub async fn desktop_add_widget(app: AppHandle, kind: String) -> Result<DesktopLayout, String> {
     if !is_valid_kind(&kind) {
         return Err(format!("未知组件类型：{kind}"));
-    }
-    let mut resolved_module: Option<String> = None;
-    if kind == KIND_MODULE_CARD {
-        let module = module_id.unwrap_or_default();
-        if !crate::module_policy::MODULE_IDS.contains(&module.as_str()) || module == "desktop" {
-            return Err("请选择有效的模块".into());
-        }
-        resolved_module = Some(module);
     }
     let (layout, widget) = mutate_and_save(&app, |layout, bounds| {
         if !layout.enabled {
             return Err("桌面组件功能已关闭".into());
+        }
+        if has_same_widget(layout, &kind) {
+            return Err("该组件已添加，无需重复添加".into());
         }
         let id = generate_widget_id(layout);
         let (width, height) = default_size(&kind);
@@ -62,7 +59,6 @@ pub async fn desktop_add_widget(
         let mut widget = DesktopWidget {
             id,
             kind: kind.clone(),
-            module_id: resolved_module.clone(),
             x,
             y,
             width,

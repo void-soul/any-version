@@ -94,14 +94,6 @@ pub fn normalize_layout(layout: &mut DesktopLayout) {
         if !widget.config.is_object() {
             widget.config = serde_json::json!({});
         }
-        if widget.kind == KIND_MODULE_CARD {
-            let Some(module_id) = widget.module_id.as_deref() else {
-                return false;
-            };
-            if !crate::module_policy::MODULE_IDS.contains(&module_id) || module_id == "desktop" {
-                return false;
-            }
-        }
         true
     });
 }

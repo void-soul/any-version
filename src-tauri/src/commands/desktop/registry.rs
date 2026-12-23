@@ -10,6 +10,7 @@ pub fn route(
 ) -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
     let desktop_dispatch: fn(Invoke<Wry>) -> bool = tauri::generate_handler![
         crate::commands::desktop::desktop_get_layout,
+        crate::commands::desktop::desktop_get_screen_bounds,
         crate::commands::desktop::desktop_add_widget,
         crate::commands::desktop::desktop_remove_widget,
         crate::commands::desktop::desktop_update_widget_rect,
