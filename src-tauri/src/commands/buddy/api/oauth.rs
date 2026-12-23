@@ -48,7 +48,10 @@ pub async fn oauth_start(platform: BuddyPlatform) -> Result<OAuthStartResponse, 
 
     let resp = client
         .post(&url)
-        .header("User-Agent", chat_user_agent(""))
+        .header(
+            "User-Agent",
+            request_headers::platform_chat_user_agent(platform, None),
+        )
         .header("X-No-Authorization", "true")
         .header("X-No-User-Id", "true")
         .header("X-No-Enterprise-Id", "true")
@@ -148,7 +151,10 @@ pub(super) async fn fetch_account_info(
 
     let mut req = client
         .get(&url)
-        .header("User-Agent", chat_user_agent(domain.unwrap_or("")))
+        .header(
+            "User-Agent",
+            request_headers::platform_chat_user_agent(platform, domain),
+        )
         .header("Authorization", format!("Bearer {}", access_token))
         .header("X-No-User-Id", "true")
         .header("X-No-Enterprise-Id", "true")
@@ -243,7 +249,10 @@ pub async fn oauth_complete(
             Some(data) => Ok(json!({"code":0,"data":data})),
             None => match client
                 .get(&url)
-                .header("User-Agent", chat_user_agent(""))
+                .header(
+                    "User-Agent",
+                    request_headers::platform_chat_user_agent(platform, None),
+                )
                 .header("X-No-Authorization", "true")
                 .header("X-No-User-Id", "true")
                 .header("X-No-Enterprise-Id", "true")

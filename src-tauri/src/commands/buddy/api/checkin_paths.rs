@@ -4,7 +4,10 @@
 //! （只许收缩），2026-12-05 新增的「多路径回退」不能继续堆在它里面（AUDIT-049）。
 
 use super::checkin::{checkin_transport_error, decode_checkin_response, CheckinResponse};
-use super::{billing_user_agent, build_client, CODEBUDDY_CN_API_ENDPOINT};
+use super::request_headers::{
+    attach_client_headers, attach_enterprise_headers, attach_user_and_domain, checkin_user_agent,
+};
+use super::{build_client, BuddyPlatform, CODEBUDDY_CN_API_ENDPOINT};
 use serde_json::json;
 
 /// 签到路径候选（对齐 WorkDaddy `checkin-result.js::CHECKIN_PATHS`）。
@@ -38,24 +41,18 @@ pub async fn perform_checkin(
         let is_last = index + 1 == CHECKIN_PATHS.len();
         let url = format!("{}{}", CODEBUDDY_CN_API_ENDPOINT, path);
 
-        let mut req = client
+        // 5.13.2 实测签到头族：Electron UA + X-Client-* + X-Request-ID + X-User-Id，
+        // 不发 X-Machine-ID / X-Session-ID，企业头仅在非空时发送。
+        let req = client
             .post(&url)
-            .header("User-Agent", billing_user_agent())
+            .header("User-Agent", checkin_user_agent())
             .header("Authorization", format!("Bearer {}", access_token))
             .header("Accept", "application/json")
             .header("Content-Type", "application/json")
             .json(&json!({}));
-
-        if let Some(u) = uid {
-            req = super::super::device_headers::attach(req.header("X-User-Id", u), u);
-        }
-        if let Some(eid) = enterprise_id {
-            req = req.header("X-Enterprise-Id", eid);
-            req = req.header("X-Tenant-Id", eid);
-        }
-        if let Some(d) = domain {
-            req = req.header("X-Domain", d);
-        }
+        let req = attach_client_headers(req, BuddyPlatform::Workbuddy);
+        let req = attach_user_and_domain(req, uid, domain, BuddyPlatform::Workbuddy);
+        let req = attach_enterprise_headers(req, enterprise_id);
 
         let resp = match req.send().await {
             Ok(resp) => resp,

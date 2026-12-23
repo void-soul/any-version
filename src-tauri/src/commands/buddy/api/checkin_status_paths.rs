@@ -17,7 +17,10 @@ use super::checkin::{
     checkin_transport_error, combine_checkin_status_errors, decode_checkin_status_response,
     CheckinStatusResponse,
 };
-use super::{billing_user_agent, build_client, CODEBUDDY_CN_API_ENDPOINT};
+use super::request_headers::{
+    attach_client_headers, attach_enterprise_headers, attach_user_and_domain, checkin_user_agent,
+};
+use super::{build_client, BuddyPlatform, CODEBUDDY_CN_API_ENDPOINT};
 use serde_json::json;
 
 /// 签到状态路径候选（顺序即优先级）：主路径 → 回退路径。
@@ -59,24 +62,16 @@ async fn fetch_status_from(
     let client = build_client()?;
     let url = format!("{}{}", CODEBUDDY_CN_API_ENDPOINT, path);
 
-    let mut req = client
+    let req = client
         .post(&url)
-        .header("User-Agent", billing_user_agent())
+        .header("User-Agent", checkin_user_agent())
         .header("Authorization", format!("Bearer {}", access_token))
         .header("Accept", "application/json")
         .header("Content-Type", "application/json")
         .json(&json!({}));
-
-    if let Some(u) = uid {
-        req = super::super::device_headers::attach(req.header("X-User-Id", u), u);
-    }
-    if let Some(eid) = enterprise_id {
-        req = req.header("X-Enterprise-Id", eid);
-        req = req.header("X-Tenant-Id", eid);
-    }
-    if let Some(d) = domain {
-        req = req.header("X-Domain", d);
-    }
+    let req = attach_client_headers(req, BuddyPlatform::Workbuddy);
+    let req = attach_user_and_domain(req, uid, domain, BuddyPlatform::Workbuddy);
+    let req = attach_enterprise_headers(req, enterprise_id);
 
     let resp = req
         .send()

@@ -28,7 +28,7 @@ const PLATFORM_CODEBUDDY_CN: &str = "ide";
 const PLATFORM_WORKBUDDY: &str = "workbuddy";
 /// 客户端默认 UA：现在只剩「行程 / 成长中心」在用 —— 参考 D 没有这两个域的实现
 /// （WorkDaddy 走页面上下文），无对齐依据就保持原样。
-/// 签到 / 配额走 [`billing_user_agent`]，OAuth / 刷新 / 账号列表走 [`chat_user_agent`]。
+/// 签到 / 配额 UA 见 `request_headers`（Electron UA / axios UA），OAuth / 刷新按平台走 [`chat_user_agent`] 或 Code CN 插件 UA。
 const HTTP_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const OAUTH_TIMEOUT_SECONDS: u64 = 600;
 const OAUTH_POLL_INTERVAL_MS: u64 = 1500;
@@ -70,18 +70,7 @@ fn build_client_with_timeout(secs: u64) -> Result<reqwest::Client, String> {
 
 // ─── 出站 UA（对齐参考 D `realm.py`） ───
 
-/// billing 域（签到 / 配额）出站 UA：**恒单段** `WorkBuddy/<ver>`。
-///
-/// 参考 D 的 `billing_ua()` 不按 realm 切品牌段（global 账号也发 `WorkBuddy/<ver>`），
-/// 只有 chat / refresh / OAuth 才按 realm 切（见 [`chat_user_agent`]）。
-pub(super) fn billing_user_agent() -> String {
-    let ua = super::twoapi::outbound_ua::billing_ua();
-    // 真机核对用：每个签到/配额请求打一行，确认发出去的是单段 UA 而不是浏览器 UA
-    eprintln!("[Buddy UA] billing 域出站 UA={}", ua);
-    ua
-}
-
-/// chat / refresh / OAuth 域出站 UA：按 realm 单段（CN `WorkBuddy`，国际版 `WorkBuddy AI`）。
+/// WorkBuddy chat / refresh / OAuth 辅助端点出站 UA：按 realm 单段（CN `WorkBuddy`，国际版 `WorkBuddy AI`）。
 pub(super) fn chat_user_agent(domain: &str) -> String {
     let ua = super::twoapi::outbound_ua::desktop_ua_for(domain);
     eprintln!(
@@ -317,23 +306,21 @@ pub async fn refresh_token(
         API_PREFIX
     );
 
-    let mut req = client
+    let req = client
         .post(&url)
-        .header("User-Agent", chat_user_agent(domain.unwrap_or("")))
+        .header(
+            "User-Agent",
+            request_headers::platform_chat_user_agent(platform, domain),
+        )
         .header("Authorization", format!("Bearer {}", access_token))
         .header("X-Refresh-Token", refresh_token)
         .header("X-Auth-Refresh-Source", "ide-main")
         .header(
             "X-IDE-Version",
-            super::twoapi::outbound_ua::client_version(),
+            request_headers::platform_ide_version(platform),
         );
 
-    if let Some(u) = uid {
-        req = super::device_headers::attach(req, u);
-    }
-    if let Some(d) = domain {
-        req = req.header("X-Domain", d);
-    }
+    let req = request_headers::attach_user_and_domain(req, uid, domain, platform);
 
     let resp = req
         .send()
@@ -413,6 +400,7 @@ pub use travel::*;
 mod checkin;
 mod checkin_paths;
 mod checkin_status_paths;
+mod request_headers;
 pub use checkin::*;
 
 mod checkin_execution;

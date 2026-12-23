@@ -431,7 +431,10 @@ pub async fn build_payload_from_token(
 
     let resp = client
         .get(&url)
-        .header("User-Agent", chat_user_agent(""))
+        .header(
+            "User-Agent",
+            request_headers::platform_chat_user_agent(platform, None),
+        )
         .header("Authorization", format!("Bearer {}", access_token))
         .send()
         .await

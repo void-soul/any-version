@@ -17,22 +17,17 @@ pub async fn fetch_dosage_notify(
         api_endpoint(platform)
     );
 
-    let mut req = client
+    // 5.13.2 计费查询头族：axios UA + X-Client-*（WorkBuddy）+ X-Request-ID，企业头仅非空发送。
+    let req = client
         .post(&url)
-        .header("User-Agent", billing_user_agent())
+        .header("User-Agent", request_headers::billing_query_user_agent())
+        .header("Accept", "application/json")
+        .header("Accept-Language", "zh")
         .header("Authorization", format!("Bearer {}", access_token))
         .header("Content-Type", "application/json");
-
-    if let Some(u) = uid {
-        req = super::super::device_headers::attach(req.header("X-User-Id", u), u);
-    }
-    if let Some(eid) = enterprise_id {
-        req = req.header("X-Enterprise-Id", eid);
-        req = req.header("X-Tenant-Id", eid);
-    }
-    if let Some(d) = domain {
-        req = req.header("X-Domain", d);
-    }
+    let req = request_headers::attach_client_headers(req, platform);
+    let req = request_headers::attach_user_and_domain(req, uid, domain, platform);
+    let req = request_headers::attach_enterprise_headers(req, enterprise_id);
 
     let resp = req
         .send()
@@ -60,22 +55,17 @@ pub async fn fetch_payment_type(
         api_endpoint(platform)
     );
 
-    let mut req = client
+    // 5.13.2 计费查询头族：axios UA + X-Client-*（WorkBuddy）+ X-Request-ID，企业头仅非空发送。
+    let req = client
         .post(&url)
-        .header("User-Agent", billing_user_agent())
+        .header("User-Agent", request_headers::billing_query_user_agent())
+        .header("Accept", "application/json")
+        .header("Accept-Language", "zh")
         .header("Authorization", format!("Bearer {}", access_token))
         .header("Content-Type", "application/json");
-
-    if let Some(u) = uid {
-        req = super::super::device_headers::attach(req.header("X-User-Id", u), u);
-    }
-    if let Some(eid) = enterprise_id {
-        req = req.header("X-Enterprise-Id", eid);
-        req = req.header("X-Tenant-Id", eid);
-    }
-    if let Some(d) = domain {
-        req = req.header("X-Domain", d);
-    }
+    let req = request_headers::attach_client_headers(req, platform);
+    let req = request_headers::attach_user_and_domain(req, uid, domain, platform);
+    let req = request_headers::attach_enterprise_headers(req, enterprise_id);
 
     let resp = req
         .send()
@@ -95,7 +85,7 @@ pub(super) async fn post_user_resource(
     access_token: &str,
     uid: Option<&str>,
     enterprise_id: Option<&str>,
-    _domain: Option<&str>,
+    domain: Option<&str>,
     body: Value,
 ) -> Result<Value, String> {
     let client = build_client()?;
@@ -104,21 +94,16 @@ pub(super) async fn post_user_resource(
         api_endpoint(platform)
     );
 
-    let mut req = client
+    let req = client
         .post(&url)
-        .header("User-Agent", billing_user_agent())
-        .header("Accept", "application/json, text/plain, */*")
-        .header("Accept-Language", "zh-CN,zh;q=0.9")
+        .header("User-Agent", request_headers::billing_query_user_agent())
+        .header("Accept", "application/json")
+        .header("Accept-Language", "zh")
         .header("Authorization", format!("Bearer {}", access_token))
         .header("Content-Type", "application/json");
-
-    if let Some(u) = uid {
-        req = super::super::device_headers::attach(req.header("X-User-Id", u), u);
-    }
-    if let Some(eid) = enterprise_id {
-        req = req.header("X-Enterprise-Id", eid);
-        req = req.header("X-Tenant-Id", eid);
-    }
+    let req = request_headers::attach_client_headers(req, platform);
+    let req = request_headers::attach_user_and_domain(req, uid, domain, platform);
+    let req = request_headers::attach_enterprise_headers(req, enterprise_id);
 
     let resp = req
         .json(&body)
@@ -195,21 +180,16 @@ pub async fn fetch_enterprise_user_usage(
         api_endpoint(platform)
     );
 
-    let mut req = client
+    let req = client
         .post(&url)
-        .header("User-Agent", billing_user_agent())
-        .header("Accept", "application/json, text/plain, */*")
-        .header("Accept-Language", "zh-CN,zh;q=0.9")
+        .header("User-Agent", request_headers::billing_query_user_agent())
+        .header("Accept", "application/json")
+        .header("Accept-Language", "zh")
         .header("Authorization", format!("Bearer {}", access_token))
-        .header("Content-Type", "application/json")
-        .header("X-Enterprise-Id", enterprise_id)
-        .header("X-Tenant-Id", enterprise_id);
-    if let Some(uid) = uid {
-        req = super::super::device_headers::attach(req.header("X-User-Id", uid), uid);
-    }
-    if let Some(domain) = domain {
-        req = req.header("X-Domain", domain);
-    }
+        .header("Content-Type", "application/json");
+    let req = request_headers::attach_client_headers(req, platform);
+    let req = request_headers::attach_user_and_domain(req, uid, domain, platform);
+    let req = request_headers::attach_enterprise_headers(req, Some(enterprise_id));
 
     let resp = req
         .json(&json!({}))

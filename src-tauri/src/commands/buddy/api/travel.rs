@@ -165,10 +165,7 @@ pub(super) async fn travel_request_once(
     if let Some(u) = uid {
         req = super::super::device_headers::attach(req.header("X-User-Id", u), u);
     }
-    if let Some(eid) = enterprise_id {
-        req = req.header("X-Enterprise-Id", eid);
-        req = req.header("X-Tenant-Id", eid);
-    }
+    req = request_headers::attach_enterprise_headers(req, enterprise_id);
     if let Some(d) = domain {
         req = req.header("X-Domain", d);
     }
@@ -275,10 +272,7 @@ async fn travel_request_once_raw(
     if let Some(u) = uid {
         req = super::super::device_headers::attach(req.header("X-User-Id", u), u);
     }
-    if let Some(eid) = enterprise_id {
-        req = req.header("X-Enterprise-Id", eid);
-        req = req.header("X-Tenant-Id", eid);
-    }
+    req = request_headers::attach_enterprise_headers(req, enterprise_id);
     if let Some(d) = domain {
         req = req.header("X-Domain", d);
     }
