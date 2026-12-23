@@ -1,7 +1,6 @@
 // 桌面小组件静态元数据（纯数据 + 纯函数，便于单测；组件实现映射在 registry.tsx）。
 import {
   Activity,
-  AppWindow,
   Bookmark,
   Bot,
   Boxes,
@@ -49,16 +48,6 @@ export const WIDGET_META: Record<WidgetKind, WidgetKindMeta> = {
     defaultHeight: 380,
     minWidth: 280,
     minHeight: 220,
-  },
-  "module-card": {
-    kind: "module-card",
-    moduleId: null,
-    icon: AppWindow,
-    titleKey: "desktop.kindModuleCard",
-    defaultWidth: 220,
-    defaultHeight: 132,
-    minWidth: 160,
-    minHeight: 104,
   },
   music: {
     kind: "music",
@@ -275,7 +264,6 @@ export const WIDGET_META: Record<WidgetKind, WidgetKindMeta> = {
 /** 面板选择器展示顺序。 */
 export const WIDGET_KIND_ORDER: WidgetKind[] = [
   "desktop-container",
-  "module-card",
   "music",
   "tasks",
   "favorites",
@@ -299,24 +287,26 @@ export const WIDGET_KIND_ORDER: WidgetKind[] = [
   "news",
 ];
 
-/** 组件所属模块（固定模块组件或通用模块卡的目标模块）。 */
-export function moduleOfWidget(widget: Pick<DesktopWidget, "kind" | "moduleId">): string | null {
-  if (widget.kind === "module-card") return widget.moduleId;
+/** 组件所属模块（桌面整理容器无固定模块）。 */
+export function moduleOfWidget(widget: Pick<DesktopWidget, "kind">): string | null {
   return WIDGET_META[widget.kind]?.moduleId ?? null;
 }
 
-/** 组件所属模块是否被禁用（容器与通用模块卡无固定模块，恒可用）。 */
+/** 组件所属模块是否被禁用（容器无固定模块，恒可用）。 */
 export function isWidgetModuleDisabled(
-  widget: Pick<DesktopWidget, "kind" | "moduleId">,
+  widget: Pick<DesktopWidget, "kind">,
   disabledModules: string[],
 ): boolean {
   const moduleId = moduleOfWidget(widget);
   return !!moduleId && disabledModules.includes(moduleId);
 }
 
-/** 通用模块卡可选的模块 id（排除桌面模块本身，且排除被禁用的模块由调用处判断）。 */
-export function moduleCardCandidates(allModuleIds: string[]): string[] {
-  return allModuleIds.filter((id) => id !== "desktop");
+/** 判断同类型组件是否已添加（每种组件只允许添加一个）。 */
+export function isWidgetAdded(
+  widgets: Pick<DesktopWidget, "kind">[],
+  kind: WidgetKind,
+): boolean {
+  return widgets.some((w) => w.kind === kind);
 }
 
 /** 重置组件位置时的初始坐标（与后端首个添加位置一致）。 */

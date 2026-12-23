@@ -3,10 +3,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import { ExternalLink, Lock, Unlock, X } from "lucide-react";
-import { desktopApi, type DesktopLayout, type DesktopWidget } from "./desktopApi";
+import {
+  desktopApi,
+  type DesktopLayout,
+  type DesktopWidget,
+  type ScreenBounds,
+} from "./desktopApi";
 import { moduleLabel } from "../../moduleCatalog";
 import { WIDGET_META, isWidgetModuleDisabled, moduleOfWidget } from "./widgetMeta";
 import { WIDGET_COMPONENTS } from "./registry";
+import { SNAP_THRESHOLD, snapWidgetMove } from "./widgetSnap";
 import { reportInvokeError } from "../../utils/invokeOrReport";
 
 const BUTTON_CLASS =
@@ -44,6 +50,7 @@ export default function DesktopWidgetShell({
   const { t } = useTranslation();
   const meta = WIDGET_META[widget.kind];
   const [disabledModules, setDisabledModules] = useState<string[]>([]);
+  const [screenBounds, setScreenBounds] = useState<ScreenBounds | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const frameRef = useRef<number | null>(null);
   const previewTargetRef = useRef<WidgetRectState | null>(null);
@@ -76,6 +83,13 @@ export default function DesktopWidgetShell({
       unlisten?.();
     };
   }, [refreshDisabled]);
+
+  useEffect(() => {
+    desktopApi
+      .getScreenBounds()
+      .then((bounds) => setScreenBounds(bounds))
+      .catch((err) => reportInvokeError(err, "desktop.shell.screenBounds"));
+  }, []);
 
   useEffect(
     () => () => {
@@ -154,7 +168,10 @@ export default function DesktopWidgetShell({
     const dy = Math.round((event.screenY - drag.startScreenY) * drag.scale);
     let next: WidgetRectState;
     if (drag.mode === "move") {
-      next = { ...drag.start, x: drag.start.x + dx, y: drag.start.y + dy };
+      const raw = { ...drag.start, x: drag.start.x + dx, y: drag.start.y + dy };
+      const others = layout.widgets.filter((item) => item.id !== widget.id && item.visible);
+      const snapped = snapWidgetMove(raw, others, screenBounds, SNAP_THRESHOLD * drag.scale);
+      next = { ...raw, x: snapped.x, y: snapped.y };
     } else {
       const minWidth = meta?.minWidth ?? 200;
       const minHeight = meta?.minHeight ?? 140;
@@ -236,14 +253,12 @@ export default function DesktopWidgetShell({
     openModule();
   };
 
-  const title = widget.kind === "module-card"
-    ? moduleLabel(widget.moduleId ?? "")
-    : t(WIDGET_META[widget.kind]?.titleKey ?? "desktop.kindModuleCard");
+  const title = meta ? t(meta.titleKey) : widget.kind;
   const Icon = meta?.icon;
   const WidgetComponent = WIDGET_COMPONENTS[widget.kind];
 
   return (
-    <div className="relative flex h-screen w-screen flex-col overflow-hidden rounded-panel border border-white/10 bg-[var(--color-surface-panel)] font-sans text-slate-200">
+    <div className="relative flex h-screen w-screen flex-col overflow-hidden rounded-none border border-white/10 bg-[var(--color-surface-panel)] font-sans text-slate-200">
       <div
         onPointerDown={onTitlePointerDown}
         onPointerMove={onDragPointerMove}

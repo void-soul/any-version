@@ -3,7 +3,6 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type WidgetKind =
   | "desktop-container"
-  | "module-card"
   | "music"
   | "tasks"
   | "favorites"
@@ -29,7 +28,6 @@ export type WidgetKind =
 export interface DesktopWidget {
   id: string;
   kind: WidgetKind;
-  moduleId: string | null;
   x: number;
   y: number;
   width: number;
@@ -37,6 +35,13 @@ export interface DesktopWidget {
   visible: boolean;
   locked: boolean;
   config: Record<string, unknown>;
+}
+
+export interface ScreenBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface DesktopLayout {
@@ -71,8 +76,8 @@ export interface WidgetProps {
 
 export const desktopApi = {
   getLayout: () => invoke<DesktopLayout>("desktop_get_layout"),
-  addWidget: (kind: WidgetKind, moduleId?: string | null) =>
-    invoke<DesktopLayout>("desktop_add_widget", { kind, moduleId: moduleId ?? null }),
+  getScreenBounds: () => invoke<ScreenBounds>("desktop_get_screen_bounds"),
+  addWidget: (kind: WidgetKind) => invoke<DesktopLayout>("desktop_add_widget", { kind }),
   removeWidget: (id: string) => invoke<DesktopLayout>("desktop_remove_widget", { id }),
   updateWidgetRect: (id: string, x: number, y: number, width: number, height: number) =>
     invoke<DesktopLayout>("desktop_update_widget_rect", { id, x, y, width, height }),

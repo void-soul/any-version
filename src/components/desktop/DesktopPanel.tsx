@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import {
+  Check,
   Eye,
   EyeOff,
   FolderOpen,
@@ -14,7 +15,7 @@ import {
   Unlock,
 } from "lucide-react";
 import { btnPrimary, btnSecondary } from "../shared/Button";
-import { MODULE_CATALOG, moduleLabel } from "../../moduleCatalog";
+import { moduleLabel } from "../../moduleCatalog";
 import {
   desktopApi,
   LAYOUT_UPDATED_EVENT,
@@ -25,8 +26,8 @@ import {
 import {
   WIDGET_KIND_ORDER,
   WIDGET_META,
+  isWidgetAdded,
   isWidgetModuleDisabled,
-  moduleCardCandidates,
   resetWidgetPosition,
 } from "./widgetMeta";
 import { reportInvokeError } from "../../utils/invokeOrReport";
@@ -41,12 +42,6 @@ export default function DesktopPanel() {
   const [disabledModules, setDisabledModules] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [selectedModule, setSelectedModule] = useState("");
-
-  const moduleCandidates = useMemo(
-    () => moduleCardCandidates(MODULE_CATALOG.map((meta) => meta.id)),
-    [],
-  );
 
   const loadAppearance = useCallback(() => {
     invoke<{ disabledModules?: string[] }>("get_appearance_config")
@@ -95,25 +90,17 @@ export default function DesktopPanel() {
     };
   }, [loadLayout, loadAppearance]);
 
-  // 默认选中第一个可用模块（通用模块卡）
-  useEffect(() => {
-    if (selectedModule) return;
-    const first = moduleCandidates.find((id) => !disabledModules.includes(id));
-    if (first) setSelectedModule(first);
-  }, [moduleCandidates, disabledModules, selectedModule]);
-
   const failMessage = useCallback(
     (context: string, message: string) => (err: unknown) =>
       reportInvokeError(err, { context, notify: true, message }),
     [],
   );
 
-  const addWidget = (kind: WidgetKind, moduleId?: string | null) => {
+  const addWidget = (kind: WidgetKind) => {
     if (busy) return;
-    const key = `${kind}:${moduleId ?? ""}`;
-    setBusy(key);
+    setBusy(kind);
     desktopApi
-      .addWidget(kind, moduleId)
+      .addWidget(kind)
       .then((next) => setLayout(next))
       .catch(failMessage("desktop.panel.addWidget", t("desktop.addFailed")))
       .finally(() => setBusy(null));
@@ -183,7 +170,6 @@ export default function DesktopPanel() {
 
   const widgets = layout?.widgets ?? [];
   const featureEnabled = !!layout?.enabled;
-  const moduleCardDisabled = !selectedModule || disabledModules.includes(selectedModule);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-4">
@@ -271,66 +257,20 @@ export default function DesktopPanel() {
             const meta = WIDGET_META[kind];
             const Icon = meta.icon;
             const kindDisabled = !!meta.moduleId && disabledModules.includes(meta.moduleId);
-            if (kind === "module-card") {
-              return (
-                <div
-                  key={kind}
-                  className="flex items-center gap-2 rounded-card border border-white/10 bg-white/[0.02] px-3 py-2"
-                >
-                  <Icon className="h-4 w-4 shrink-0 text-slate-300" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-caption font-medium text-slate-200">
-                      {t("desktop.kindModuleCard")}
-                    </div>
-                    <div className="mt-1 flex items-center gap-1.5">
-                      <select
-                        value={selectedModule}
-                        onChange={(event) => setSelectedModule(event.target.value)}
-                        className="ui-input h-7 min-w-0 flex-1 px-1.5 text-tiny"
-                      >
-                        <option value="">{t("desktop.moduleCardPick")}</option>
-                        {moduleCandidates.map((id) => (
-                          <option key={id} value={id} disabled={disabledModules.includes(id)}>
-                            {moduleLabel(id)}
-                            {disabledModules.includes(id) ? ` (${t("desktop.moduleDisabled")})` : ""}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        className={`${btnPrimary} h-7 px-2 text-tiny`}
-                        disabled={
-                          !featureEnabled ||
-                          moduleCardDisabled ||
-                          busy === `module-card:${selectedModule}`
-                        }
-                        onClick={() => addWidget("module-card", selectedModule)}
-                        title={
-                          !featureEnabled
-                            ? t("desktop.featureAddDisabled")
-                            : moduleCardDisabled
-                              ? t("desktop.disabledHint")
-                              : t("desktop.add")
-                        }
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            }
+            const kindAdded = isWidgetAdded(widgets, kind);
             return (
               <button
                 key={kind}
                 type="button"
-                disabled={!featureEnabled || kindDisabled || busy === `${kind}:`}
+                disabled={!featureEnabled || kindDisabled || kindAdded || busy === kind}
                 title={
                   !featureEnabled
                     ? t("desktop.featureAddDisabled")
                     : kindDisabled
                       ? t("desktop.disabledHint")
-                      : t("desktop.add")
+                      : kindAdded
+                        ? t("desktop.alreadyAddedHint")
+                        : t("desktop.add")
                 }
                 onClick={() => addWidget(kind)}
                 className="flex items-center gap-2 rounded-card border border-white/10 bg-white/[0.02] px-3 py-2 text-left transition-colors hover:border-white/20 hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-45"
@@ -343,14 +283,20 @@ export default function DesktopPanel() {
                     {t(meta.titleKey)}
                   </span>
                   <span className="block truncate text-tiny text-slate-500">
-                    {kindDisabled
-                      ? t("desktop.disabledHint")
-                      : meta.moduleId
-                        ? moduleLabel(meta.moduleId)
-                        : t("desktop.kindContainerHint")}
+                    {kindAdded
+                      ? t("desktop.alreadyAdded")
+                      : kindDisabled
+                        ? t("desktop.disabledHint")
+                        : meta.moduleId
+                          ? moduleLabel(meta.moduleId)
+                          : t("desktop.kindContainerHint")}
                   </span>
                 </span>
-                <Plus className="h-4 w-4 shrink-0 text-slate-400" />
+                {kindAdded ? (
+                  <Check className="h-4 w-4 shrink-0 text-emerald-400" />
+                ) : (
+                  <Plus className="h-4 w-4 shrink-0 text-slate-400" />
+                )}
               </button>
             );
           })}
@@ -373,9 +319,7 @@ export default function DesktopPanel() {
             {widgets.map((widget, index) => {
               const meta = WIDGET_META[widget.kind];
               const Icon = meta?.icon;
-              const title = widget.kind === "module-card"
-                ? moduleLabel(widget.moduleId ?? "")
-                : t(meta?.titleKey ?? "desktop.kindModuleCard");
+              const title = meta ? t(meta.titleKey) : widget.kind;
               const moduleDisabled = isWidgetModuleDisabled(widget, disabledModules);
               return (
                 <div

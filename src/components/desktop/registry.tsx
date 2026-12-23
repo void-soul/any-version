@@ -1,6 +1,5 @@
 import type { ComponentType } from "react";
 import type { WidgetKind, WidgetProps } from "./desktopApi";
-import ModuleCardWidget from "./ModuleCardWidget";
 import MusicWidget from "./MusicWidget";
 import TasksWidget from "./TasksWidget";
 import FavoritesWidget from "./FavoritesWidget";
@@ -27,7 +26,6 @@ import NewsWidget from "./NewsWidget";
 /** 组件类型 → 渲染组件映射（元数据在 widgetMeta.ts，便于纯函数单测）。 */
 export const WIDGET_COMPONENTS: Record<WidgetKind, ComponentType<WidgetProps>> = {
   "desktop-container": DesktopContainerWidget,
-  "module-card": ModuleCardWidget,
   music: MusicWidget,
   tasks: TasksWidget,
   favorites: FavoritesWidget,

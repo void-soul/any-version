@@ -969,7 +969,7 @@ select option,
   stroke-dasharray: none;
 }
 
-/* ─── 桌面组件独立窗口（desktop.html）：透明圆角小窗 ─── */
+/* ─── 桌面组件独立窗口（desktop.html）：透明方形小窗 ─── */
 html.desktop-widget-window,
 html.desktop-widget-window body,
 html.desktop-widget-window #root {

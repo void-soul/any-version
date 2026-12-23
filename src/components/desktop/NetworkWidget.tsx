@@ -31,6 +31,22 @@ interface RatePoint {
   tx: number;
 }
 
+interface PortOwner {
+  port: string;
+  pid: string;
+  processName: string;
+  selfOwned?: boolean;
+}
+
+interface PortStatus {
+  port: number;
+  free: boolean;
+  reserved: boolean;
+  protected?: boolean;
+  occupied: boolean;
+  owner: PortOwner | null;
+}
+
 const HISTORY_SIZE = 24;
 
 function sumBytes(sample: TrafficSample): { rx: number; tx: number } {
@@ -63,7 +79,50 @@ export default function NetworkWidget() {
   const [history, setHistory] = useState<RatePoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [portInput, setPortInput] = useState("");
+  const [portStatus, setPortStatus] = useState<PortStatus | null>(null);
+  const [portError, setPortError] = useState("");
+  const [portChecking, setPortChecking] = useState(false);
   const prevRef = useRef<{ ts: number; rx: number; tx: number } | null>(null);
+
+  const checkPort = () => {
+    const port = Number(portInput.trim());
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      setPortStatus(null);
+      setPortError(t("desktop.network.portInvalid"));
+      return;
+    }
+    setPortChecking(true);
+    setPortError("");
+    invoke<PortStatus>("check_port_status", { portStr: String(port) })
+      .then((status) => {
+        setPortStatus(status);
+        setPortError("");
+      })
+      .catch((err) => {
+        setPortStatus(null);
+        setPortError(String(err));
+        reportInvokeError(err, "desktop.network.portQuery");
+      })
+      .finally(() => setPortChecking(false));
+  };
+
+  const describePort = (status: PortStatus): { text: string; tone: string } => {
+    if (status.occupied) {
+      const owner = status.owner;
+      const name = owner
+        ? `${owner.processName || t("desktop.network.unknownProcess")}${
+            owner.pid ? ` (PID ${owner.pid})` : ""
+          }`
+        : "";
+      return {
+        text: name ? t("portscan.occupiedBy", { name }) : t("portscan.occupiedBadge"),
+        tone: "text-amber-300",
+      };
+    }
+    if (status.reserved) return { text: t("portscan.reserved"), tone: "text-amber-300" };
+    return { text: t("portscan.free"), tone: "text-emerald-300" };
+  };
 
   const refreshAdapters = useCallback(() => {
     invoke<NetAdapter[]>("net_adapters")
@@ -173,6 +232,45 @@ export default function NetworkWidget() {
             strokeLinejoin="round"
           />
         </svg>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1 py-0.5">
+        <input
+          value={portInput}
+          onChange={(event) => setPortInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") checkPort();
+          }}
+          placeholder={t("desktop.network.portPlaceholder")}
+          inputMode="numeric"
+          aria-label={t("desktop.network.portQuery")}
+          className="ui-input h-6 w-16 shrink-0 px-1.5 text-tiny"
+        />
+        <button
+          type="button"
+          onClick={checkPort}
+          disabled={portChecking}
+          className="h-6 shrink-0 rounded-ctl px-1.5 text-tiny text-slate-300 hover:bg-white/10 disabled:opacity-50"
+        >
+          {portChecking ? t("portscan.checking") : t("desktop.network.portCheck")}
+        </button>
+        <span
+          className={`min-w-0 flex-1 truncate text-tiny ${
+            portError
+              ? "text-rose-300"
+              : portStatus
+                ? describePort(portStatus).tone
+                : "text-slate-500"
+          }`}
+          title={
+            portError ||
+            (portStatus
+              ? `${t("portscan.portLabel", { n: portStatus.port })} · ${describePort(portStatus).text}`
+              : "")
+          }
+        >
+          {portError || (portStatus ? describePort(portStatus).text : "")}
+        </span>
       </div>
 
       <div className="desktop-widget-scroll mt-0.5 min-h-0 flex-1 overflow-y-auto pr-0.5">

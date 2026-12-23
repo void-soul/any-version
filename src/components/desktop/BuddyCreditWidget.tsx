@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { Check, Copy, Eye, EyeOff, RefreshCw } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, Loader2, LogIn, RefreshCw } from "lucide-react";
 import { desktopApi, type WidgetProps } from "./desktopApi";
 import {
-  PLATFORMS,
   accountCreditSegments,
   parseQuotaItems,
   summarizeQuota,
@@ -21,7 +20,12 @@ import { useVisibleInterval } from "../../utils/useVisibleInterval";
 import { reportInvokeError } from "../../utils/invokeOrReport";
 import { copyTextSafely } from "./widgetUtils";
 
-const DEFAULT_PLATFORM = "codebuddy-cn";
+/** 顶部选项卡：Work（WorkBuddy）与 Code（CodeBuddy CN），值与后端平台 id 一致。 */
+const PLATFORM_TABS = [
+  { id: "workbuddy", labelKey: "desktop.buddyCredit.tabWork" },
+  { id: "codebuddy-cn", labelKey: "desktop.buddyCredit.tabCode" },
+] as const;
+const DEFAULT_PLATFORM = "workbuddy";
 
 interface AccountCard {
   id: string;
@@ -34,13 +38,17 @@ interface AccountCard {
   daysLeft: number | null;
 }
 
-/** Buddy 积分小组件：可切换平台与账号，展示剩余积分与最早到期天数。 */
+/** Buddy 账号小组件：顶部选项卡切换 Work/Code，点击账号列表直接切换当前账号并展示积分。 */
 export default function BuddyCreditWidget({ widget }: WidgetProps) {
   const { t } = useTranslation();
   const savedPlatform =
     typeof widget.config.platform === "string" ? widget.config.platform : "";
-  const [platform, setPlatform] = useState(savedPlatform || DEFAULT_PLATFORM);
-  const [accountId, setAccountId] = useState("");
+  const initialPlatform = PLATFORM_TABS.some((tab) => tab.id === savedPlatform)
+    ? savedPlatform
+    : DEFAULT_PLATFORM;
+  const [platform, setPlatform] = useState<string>(initialPlatform);
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [switchingId, setSwitchingId] = useState<string | null>(null);
   const hideZero = widget.config.hideZero === true;
   const [accounts, setAccounts] = useState<BuddyAccount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,31 +57,34 @@ export default function BuddyCreditWidget({ widget }: WidgetProps) {
   const [refreshing, setRefreshing] = useState(false);
   // 平台连切时丢弃过期响应，避免慢请求覆盖新平台的数据
   const requestSeq = useRef(0);
+  const platformRef = useRef(platform);
+  platformRef.current = platform;
 
-  const refresh = useCallback(
-    (target?: string) => {
-      const next = target ?? platform;
-      const seq = ++requestSeq.current;
-      setRefreshing(true);
-      invoke<BuddyAccount[]>("buddy_list_accounts", { platform: next })
-        .then((list) => {
-          if (seq !== requestSeq.current) return;
-          setAccounts(list);
-          setError("");
-        })
-        .catch((err) => {
-          if (seq !== requestSeq.current) return;
-          setError(String(err));
-          reportInvokeError(err, "desktop.buddyCredit.listAccounts");
-        })
-        .finally(() => {
-          if (seq !== requestSeq.current) return;
-          setLoading(false);
-          setRefreshing(false);
-        });
-    },
-    [platform],
-  );
+  const refresh = useCallback((target?: string) => {
+    const next = target ?? platformRef.current;
+    const seq = ++requestSeq.current;
+    setRefreshing(true);
+    Promise.all([
+      invoke<BuddyAccount[]>("buddy_list_accounts", { platform: next }),
+      invoke<string | null>("buddy_get_current_account_id", { platform: next }),
+    ])
+      .then(([list, current]) => {
+        if (seq !== requestSeq.current) return;
+        setAccounts(list);
+        setCurrentId(current);
+        setError("");
+      })
+      .catch((err) => {
+        if (seq !== requestSeq.current) return;
+        setError(String(err));
+        reportInvokeError(err, "desktop.buddyCredit.listAccounts");
+      })
+      .finally(() => {
+        if (seq !== requestSeq.current) return;
+        setLoading(false);
+        setRefreshing(false);
+      });
+  }, []);
 
   useVisibleInterval(() => refresh(), 60000);
 
@@ -86,8 +97,9 @@ export default function BuddyCreditWidget({ widget }: WidgetProps) {
   // 布局事件带回的配置优先（面板侧改动、其它窗口改动都能同步）
   useEffect(() => {
     if (!savedPlatform || savedPlatform === platform) return;
+    if (!PLATFORM_TABS.some((tab) => tab.id === savedPlatform)) return;
     setPlatform(savedPlatform);
-    setAccountId("");
+    setCurrentId(null);
     setAccounts([]);
     setLoading(true);
     refresh(savedPlatform);
@@ -96,7 +108,7 @@ export default function BuddyCreditWidget({ widget }: WidgetProps) {
   const switchPlatform = (next: string) => {
     if (!next || next === platform) return;
     setPlatform(next);
-    setAccountId("");
+    setCurrentId(null);
     setAccounts([]);
     setLoading(true);
     setError("");
@@ -112,12 +124,29 @@ export default function BuddyCreditWidget({ widget }: WidgetProps) {
     refresh(next);
   };
 
-  // 账号被删除后自动回到「全部账号」
-  useEffect(() => {
-    if (accountId && !accounts.some((account) => account.id === accountId)) {
-      setAccountId("");
-    }
-  }, [accounts, accountId]);
+  const switchAccount = (accountId: string) => {
+    if (!accountId || accountId === currentId || switchingId) return;
+    const targetPlatform = platform;
+    setSwitchingId(accountId);
+    invoke<[string, unknown]>("buddy_switch_account", {
+      platform: targetPlatform,
+      accountId,
+    })
+      .then(() => invoke<string | null>("buddy_get_current_account_id", { platform: targetPlatform }))
+      .then((current) => {
+        if (platformRef.current !== targetPlatform) return;
+        setCurrentId(current);
+        refresh(targetPlatform);
+      })
+      .catch((err) =>
+        reportInvokeError(err, {
+          context: "desktop.buddyCredit.switchAccount",
+          notify: true,
+          message: t("desktop.buddyCredit.switchFailed"),
+        }),
+      )
+      .finally(() => setSwitchingId(null));
+  };
 
   const toggleHideZero = () => {
     desktopApi
@@ -150,16 +179,11 @@ export default function BuddyCreditWidget({ widget }: WidgetProps) {
     desktopApi.openModule("buddy").catch((err) => reportInvokeError(err, "desktop.buddyCredit.open"));
   };
 
-  const scopedAccounts = useMemo(
-    () => (accountId ? accounts.filter((account) => account.id === accountId) : accounts),
-    [accounts, accountId],
-  );
-
   const snapshot = useMemo(() => {
     const cards: AccountCard[] = [];
     const allSegments = [];
     let unlimitedAny = false;
-    for (const account of scopedAccounts) {
+    for (const account of accounts) {
       const summary = summarizeQuota(parseQuotaItems(account.quotaRaw));
       const segments = sortCreditSegments(
         mergeCreditSegments(accountCreditSegments(account)),
@@ -189,7 +213,7 @@ export default function BuddyCreditWidget({ widget }: WidgetProps) {
       totalCapacity: merged.total,
       unlimitedAny,
     };
-  }, [scopedAccounts, accounts.length, hideZero]);
+  }, [accounts, hideZero]);
 
   const totalPercent =
     !snapshot.unlimitedAny && snapshot.totalCapacity > 0
@@ -199,32 +223,24 @@ export default function BuddyCreditWidget({ widget }: WidgetProps) {
   return (
     <div className="flex h-full min-h-0 flex-col px-2.5 pb-2">
       <div className="flex shrink-0 items-center gap-1.5 py-1.5">
-        <select
-          aria-label={t("desktop.buddyCredit.platform")}
-          value={platform}
-          onChange={(event) => switchPlatform(event.target.value)}
-          className="ui-input h-6 w-[38%] shrink-0 px-1 text-tiny"
-        >
-          {PLATFORMS.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.emoji} {item.label}
-            </option>
+        <div className="flex h-6 shrink-0 items-center gap-0.5 rounded-ctl bg-white/5 p-0.5">
+          {PLATFORM_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              aria-pressed={platform === tab.id}
+              onClick={() => switchPlatform(tab.id)}
+              className={`h-5 rounded-ctl px-2 text-tiny transition-colors ${
+                platform === tab.id
+                  ? "bg-white/15 text-slate-100"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              {t(tab.labelKey)}
+            </button>
           ))}
-        </select>
-        <select
-          aria-label={t("desktop.buddyCredit.account")}
-          value={accountId}
-          onChange={(event) => setAccountId(event.target.value)}
-          disabled={accounts.length === 0}
-          className="ui-input h-6 min-w-0 flex-1 px-1 text-tiny disabled:opacity-50"
-        >
-          <option value="">{t("desktop.buddyCredit.allAccounts")}</option>
-          {accounts.map((account) => (
-            <option key={account.id} value={account.id}>
-              {account.remark || account.nickname || account.email || account.id}
-            </option>
-          ))}
-        </select>
+        </div>
+        <div className="min-w-0 flex-1" />
         <button
           type="button"
           aria-pressed={hideZero}
@@ -301,17 +317,60 @@ export default function BuddyCreditWidget({ widget }: WidgetProps) {
                 !card.unlimited && card.total > 0
                   ? Math.min(100, Math.max(0, (card.remain / card.total) * 100))
                   : 0;
+              const isCurrent = card.id === currentId;
+              const isSwitching = card.id === switchingId;
+              const switchable = !isCurrent && !switchingId;
               return (
-                <div key={card.id} className="group rounded-ctl bg-white/[0.03] px-2 py-1.5">
+                <div
+                  key={card.id}
+                  role="button"
+                  tabIndex={switchable ? 0 : -1}
+                  aria-disabled={!switchable}
+                  title={
+                    isCurrent
+                      ? t("desktop.buddyCredit.current")
+                      : isSwitching
+                        ? t("desktop.buddyCredit.switching")
+                        : t("desktop.buddyCredit.switchHint")
+                  }
+                  onClick={() => switchAccount(card.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      switchAccount(card.id);
+                    }
+                  }}
+                  className={`group rounded-ctl px-2 py-1.5 transition-colors ${
+                    isCurrent
+                      ? "bg-emerald-500/[0.08] ring-1 ring-inset ring-emerald-400/50"
+                      : "cursor-pointer bg-white/[0.03] hover:bg-white/[0.07]"
+                  }`}
+                >
                   <div className="flex items-center gap-1.5">
-                    <span className="min-w-0 flex-1 truncate text-caption text-slate-200" title={card.email || card.label}>
+                    <span
+                      className="min-w-0 flex-1 truncate text-caption text-slate-200"
+                      title={card.email || card.label}
+                    >
                       {card.label}
                     </span>
+                    {isCurrent ? (
+                      <span className="flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1 text-micro text-emerald-300">
+                        <Check className="h-2.5 w-2.5" />
+                        {t("desktop.buddyCredit.current")}
+                      </span>
+                    ) : isSwitching ? (
+                      <Loader2 className="h-3 w-3 shrink-0 animate-spin text-slate-400" />
+                    ) : (
+                      <LogIn className="h-3 w-3 shrink-0 text-slate-500 opacity-0 transition-opacity group-hover:opacity-100" />
+                    )}
                     <button
                       type="button"
                       title={t("desktop.buddyCredit.copyAccount")}
                       aria-label={t("desktop.buddyCredit.copyAccount")}
-                      onClick={() => copyAccount(card)}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        copyAccount(card);
+                      }}
                       className="flex h-5 w-5 shrink-0 items-center justify-center rounded-ctl text-slate-500 opacity-0 transition-opacity hover:bg-white/10 hover:text-slate-200 group-hover:opacity-100"
                     >
                       {copiedId === card.id ? (

@@ -3,8 +3,8 @@ import type { WidgetKind } from "./desktopApi";
 import {
   WIDGET_KIND_ORDER,
   WIDGET_META,
+  isWidgetAdded,
   isWidgetModuleDisabled,
-  moduleCardCandidates,
   moduleOfWidget,
   resetWidgetPosition,
 } from "./widgetMeta";
@@ -23,9 +23,8 @@ describe("WIDGET_META", () => {
     }
   });
 
-  it("固定模块组件映射到对应模块，容器与模块卡无固定模块", () => {
+  it("固定模块组件映射到对应模块，容器无固定模块", () => {
     expect(WIDGET_META["desktop-container"].moduleId).toBeNull();
-    expect(WIDGET_META["module-card"].moduleId).toBeNull();
     expect(WIDGET_META.music.moduleId).toBe("music");
     expect(WIDGET_META.tasks.moduleId).toBe("tasks");
     expect(WIDGET_META.favorites.moduleId).toBe("favorites");
@@ -51,26 +50,15 @@ describe("WIDGET_META", () => {
 });
 
 describe("组件模块归属", () => {
-  it("moduleOfWidget 对模块卡取 moduleId，其余取元数据", () => {
-    expect(moduleOfWidget({ kind: "module-card", moduleId: "translate" })).toBe("translate");
-    expect(moduleOfWidget({ kind: "module-card", moduleId: null })).toBeNull();
-    expect(moduleOfWidget({ kind: "picky", moduleId: null })).toBe("picky");
-    expect(moduleOfWidget({ kind: "desktop-container", moduleId: null })).toBeNull();
+  it("moduleOfWidget 从元数据读取所属模块", () => {
+    expect(moduleOfWidget({ kind: "picky" })).toBe("picky");
+    expect(moduleOfWidget({ kind: "desktop-container" })).toBeNull();
   });
 
   it("isWidgetModuleDisabled 仅当所属模块被禁用时为真", () => {
-    expect(isWidgetModuleDisabled({ kind: "music", moduleId: null }, ["music"])).toBe(true);
-    expect(isWidgetModuleDisabled({ kind: "music", moduleId: null }, ["tasks"])).toBe(false);
-    expect(isWidgetModuleDisabled({ kind: "desktop-container", moduleId: null }, ["music"])).toBe(
-      false,
-    );
-    expect(isWidgetModuleDisabled({ kind: "module-card", moduleId: "picky" }, ["picky"])).toBe(
-      true,
-    );
-  });
-
-  it("moduleCardCandidates 排除桌面模块自身", () => {
-    expect(moduleCardCandidates(["music", "desktop", "tasks"])).toEqual(["music", "tasks"]);
+    expect(isWidgetModuleDisabled({ kind: "music" }, ["music"])).toBe(true);
+    expect(isWidgetModuleDisabled({ kind: "music" }, ["tasks"])).toBe(false);
+    expect(isWidgetModuleDisabled({ kind: "desktop-container" }, ["music"])).toBe(false);
   });
 
   it("resetWidgetPosition 使用与后端一致的阶梯坐标并在 10 个槽位后回绕", () => {
@@ -78,5 +66,15 @@ describe("组件模块归属", () => {
     expect(resetWidgetPosition(2)).toEqual({ x: 80, y: 80 });
     expect(resetWidgetPosition(10)).toEqual({ x: 24, y: 24 });
     expect(resetWidgetPosition(-1)).toEqual({ x: 24, y: 24 });
+  });
+});
+
+describe("组件唯一性", () => {
+  const existing = [{ kind: "music" as const }];
+
+  it("按 kind 判断是否已添加", () => {
+    expect(isWidgetAdded(existing, "music")).toBe(true);
+    expect(isWidgetAdded(existing, "tasks")).toBe(false);
+    expect(isWidgetAdded(existing, "desktop-container")).toBe(false);
   });
 });
