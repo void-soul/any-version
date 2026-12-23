@@ -1,8 +1,9 @@
 import { listen } from "@tauri-apps/api/event";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { Item, ItemCheckResult } from "./types";
+import { applyCheckResults } from "./itemChecks";
 import { theamedConfirm } from "../shared/ThemedAlert";
 import type { Dispatch, SetStateAction } from "react";
 
@@ -22,24 +23,21 @@ export function useLauncherItemChecks({ allItems, showToast, setAllItems }: {
 
   const [missingCount, setMissingCount] = useState(0);
 
+  // 本轮检测是否被用户停止
+  const stoppedRef = useRef(false);
+
   // 检测进度：null 表示不在检测中
   const [checkProgress, setCheckProgress] = useState<{ done: number; total: number; name: string } | null>(null);
 
 
-  // 从持久化的检测结果恢复红框标识（data.exists 为 false 的项目）
+  // 从持久化的检测结果恢复红框标识（data.exists 为 false 的项目）。
+  // 检测过程中不恢复：网页项更新图标会改动 allItems，此时按旧值恢复会把刚检出的红框清掉。
   useEffect(() => {
-    if (allItems.length === 0) return;
-    const restored: Record<number, { exists: boolean }> = {};
-    let missing = 0;
-    for (const it of allItems) {
-      if (it.data.exists === false) {
-        restored[it.id] = { exists: false };
-        missing++;
-      }
-    }
-    setCheckResults(restored);
-    setMissingCount(missing);
-  }, [allItems]);
+    if (checking) return;
+    const missing = allItems.filter((it) => it.data.exists === false);
+    setCheckResults(Object.fromEntries(missing.map((it) => [it.id, { exists: false }])));
+    setMissingCount(missing.length);
+  }, [allItems, checking]);
 
 
   // 停止检测
@@ -76,6 +74,7 @@ export function useLauncherItemChecks({ allItems, showToast, setAllItems }: {
   // 检测所有项目是否存在（网页类刷新图标，其余红框标识缺失）
   const runCheck = async () => {
     if (allItems.length === 0) return;
+    stoppedRef.current = false;
     setChecking(true);
     setCheckProgress({ done: 0, total: allItems.length, name: "" });
     setMissingCount(0);
@@ -84,15 +83,10 @@ export function useLauncherItemChecks({ allItems, showToast, setAllItems }: {
       const results = await invoke<ItemCheckResult[]>("launcher_check_items", {
         items: allItems,
       });
-      // 兜底：一次性同步所有结果（兼容未收到部分事件的情形）
-      const newResults: Record<number, { exists: boolean }> = {};
-      let missing = 0;
-      for (const r of results) {
-        newResults[r.itemId] = { exists: r.exists };
-        if (!r.exists) missing++;
-      }
-      setCheckResults(newResults);
-      setMissingCount(missing);
+      // 合并进项目列表：清理数量、「只显示有效项目」与红框都以 data.exists 为准
+      setAllItems((prev) => applyCheckResults(prev, results));
+      if (stoppedRef.current) return; // 停止时已提示过，不再报「检测完成」
+      const missing = results.filter((r) => !r.exists).length;
       showToast(t("launcher.checkDone", { detail: missing > 0 ? t("launcher.checkDoneMissing", { count: missing }) : t("launcher.checkDoneOk") }));
     } catch (e) {
       console.error("检测失败", e);
@@ -106,9 +100,10 @@ export function useLauncherItemChecks({ allItems, showToast, setAllItems }: {
 
   // 监听检测进度事件（后端每完成一项 emit 一次，实时逐项呈现结果）
   useEffect(() => {
+    let disposed = false;
     let unlisten: (() => void) | undefined;
     const setup = async () => {
-      unlisten = await listen<{
+      const stop = await listen<{
         done: number;
         total: number;
         itemId: number;
@@ -123,7 +118,7 @@ export function useLauncherItemChecks({ allItems, showToast, setAllItems }: {
 
         // 用户停止：结束检测
         if (p.stopped) {
-          setChecking(false);
+          stoppedRef.current = true;
           setCheckProgress(null);
           showToast(t("launcher.checkStopped"));
           return;
@@ -150,9 +145,13 @@ export function useLauncherItemChecks({ allItems, showToast, setAllItems }: {
           );
         }
       });
+      // 注册完成前面板已卸载：立即注销，否则监听器会一直残留
+      if (disposed) stop();
+      else unlisten = stop;
     };
-    setup();
+    setup().catch((e) => console.error("监听检测进度失败:", e));
     return () => {
+      disposed = true;
       if (unlisten) unlisten();
     };
   }, []);

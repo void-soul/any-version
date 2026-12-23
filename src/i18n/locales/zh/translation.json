@@ -999,6 +999,8 @@
     "newCatName": "请输入新分类名称",
     "missingSuffix": "（不存在）",
     "launchFail": "启动失败: {{err}}",
+    "loadFail": "读取启动项失败：{{err}}",
+    "viewSettingsSaveFail": "保存视图设置失败：{{err}}",
     "catSaved": "分类已保存",
     "catDeleted": "分类已删除",
     "deleteFail": "删除失败: {{err}}",
@@ -6806,6 +6808,7 @@
     "addFailed": "添加组件失败",
     "remove": "移除组件",
     "removeFailed": "移除组件失败",
+    "removeConfirm": "移除「{{name}}」会一并删除它的组件设置（如分组、折叠状态），重新添加也无法恢复。确定移除？",
     "saveFailed": "保存桌面组件设置失败",
     "widgetErrors": "{{count}} 个组件窗口打开失败：{{first}}",
     "widgetsHiddenHint": "已隐藏全部桌面组件，可在桌面组件面板点「全部显示」恢复",
@@ -7076,7 +7079,8 @@
       "fileSearchFailed": "搜索本机文件失败",
       "fileSearching": "搜索本机文件中…",
       "openUrl": "打开网址",
-      "toggleGroup": "折叠 / 展开类目"
+      "toggleGroup": "折叠 / 展开类目",
+      "showRest": "显示其余 {{count}} 项"
     },
     "rdp": {
       "searchPlaceholder": "搜索连接…",

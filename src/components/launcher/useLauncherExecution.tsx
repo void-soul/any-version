@@ -2,6 +2,7 @@ import { useEffect, useRef, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ignoreInvokeError } from "../../utils/invokeOrReport";
 import { useTranslation } from "react-i18next";
 import { Classification, Item } from "./types";
 import { comboFromKeyboardEvent, normalizeCombo } from "./hotkey";
@@ -44,9 +45,16 @@ export function useLauncherExecution({ loadData, showToast, classificationMap, s
   };
 
 
+  // 分类数据还没加载完就收到的定位请求：先记下，等分类到了再切
+  const pendingFocusRef = useRef<number | null>(null);
+
   /** 切到某个分类所在的顶级分类（分类快捷键 / 聚合分类跳转共用）。 */
   const focusCategoryById = useCallback(
     (id: number) => {
+      if (classificationMap.size === 0) {
+        pendingFocusRef.current = id;
+        return;
+      }
       if (!classificationMap.has(id)) return;
       setActiveParentId(topAncestorId(classifications, id));
       setIsSearchOpen(false);
@@ -55,30 +63,46 @@ export function useLauncherExecution({ loadData, showToast, classificationMap, s
     [classificationMap, classifications]
   );
 
+  const focusCategoryRef = useRef(focusCategoryById);
 
-  // 分类全局快捷键：后端唤起窗口后通知前端定位；面板重挂载时再取一次 pending 兜底
+  useEffect(() => {
+    focusCategoryRef.current = focusCategoryById;
+    const pending = pendingFocusRef.current;
+    if (pending === null || classificationMap.size === 0) return;
+    pendingFocusRef.current = null;
+    focusCategoryById(pending);
+  }, [focusCategoryById, classificationMap]);
+
+
+  // 分类全局快捷键：后端唤起窗口后通知前端定位；面板重挂载时再取一次 pending 兜底。
+  // 只在挂载时注册一次：随分类数据反复重注册，会在空档期漏掉事件。
   useEffect(() => {
     if (getCurrentWindow().label !== "main") return;
     let cancelled = false;
     let unlisten: (() => void) | undefined;
     const setup = async () => {
-      try {
-        const pending = await invoke<number | null>("launcher_take_focus_category");
-        if (!cancelled && pending != null) focusCategoryById(pending);
-      } catch {
-        /* 忽略：没有 pending 分类 */
-      }
-      unlisten = await listen<number>("launcher-focus-category", (event) => {
+      const stop = await listen<number>("launcher-focus-category", (event) => {
         const id = Number(event.payload);
-        if (Number.isFinite(id)) focusCategoryById(id);
+        if (Number.isFinite(id)) focusCategoryRef.current(id);
+        // 事件已处理，清掉后端同一份 pending，否则下次进入面板会再跳一次
+        invoke("launcher_take_focus_category").catch((e) =>
+          ignoreInvokeError(e, "清理已处理的 pending 分类，失败只影响下次进入时的定位"),
+        );
       });
+      if (cancelled) {
+        stop();
+        return;
+      }
+      unlisten = stop;
+      const pending = await invoke<number | null>("launcher_take_focus_category");
+      if (!cancelled && pending != null) focusCategoryRef.current(pending);
     };
     setup().catch((e) => console.error("监听分类快捷键失败:", e));
     return () => {
       cancelled = true;
       unlisten?.();
     };
-  }, [focusCategoryById]);
+  }, []);
 
 
   // 窗口内快捷键（未勾选「全局」的项目/分类快捷键）

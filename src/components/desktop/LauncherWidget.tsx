@@ -6,6 +6,7 @@ import {
   Box,
   ChevronDown,
   ChevronRight,
+  FileText,
   Folder,
   Globe,
   Layers,
@@ -29,11 +30,10 @@ import {
   itemSubPath,
   readCollapsedGroups,
   toggleCollapsedGroup,
+  visibleGroupItems,
 } from "./launcherSearch";
 
 const MAX_RESULTS = 40;
-/** 浏览态最多渲染的启动项条数（防止极端情况下 DOM 过大）。 */
-const MAX_BROWSE_ITEMS = 200;
 /** 本机文件搜索防抖（毫秒）。 */
 const FILE_SEARCH_DEBOUNCE = 250;
 
@@ -71,6 +71,8 @@ export default function LauncherWidget({ widget }: WidgetProps) {
   const [collapsed, setCollapsed] = useState<string[]>(() =>
     readCollapsedGroups(widget.config),
   );
+  // 本次会话里点过「显示其余」的分组
+  const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
   const [fileHits, setFileHits] = useState<FileHit[]>([]);
   const [fileSearchBusy, setFileSearchBusy] = useState(false);
   const [fileSearchError, setFileSearchError] = useState("");
@@ -103,7 +105,7 @@ export default function LauncherWidget({ widget }: WidgetProps) {
   const keyword = query.trim();
 
   const groups = useMemo(
-    () => groupItemsByCategory(items.slice(0, MAX_BROWSE_ITEMS), classificationMap),
+    () => groupItemsByCategory(items, classificationMap),
     [items, classificationMap],
   );
 
@@ -123,6 +125,7 @@ export default function LauncherWidget({ widget }: WidgetProps) {
       return;
     }
     const req = ++fileReqRef.current;
+    setFileSearchError("");
     setFileSearchBusy(true);
     const timer = window.setTimeout(() => {
       invoke<FileHit[]>("file_search_query", buildFileSearchOptions(q))
@@ -215,7 +218,11 @@ export default function LauncherWidget({ widget }: WidgetProps) {
         className="flex w-full items-center gap-2 rounded-ctl px-1.5 py-1 text-left transition-colors hover:bg-white/5 disabled:opacity-50"
       >
         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-white/5 text-slate-300">
-          <Icon className="h-3.5 w-3.5" />
+          {item.data.icon ? (
+            <img src={item.data.icon} className="h-4 w-4 object-contain" alt="" />
+          ) : (
+            <Icon className="h-3.5 w-3.5" />
+          )}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-caption text-slate-200">{item.name}</span>
@@ -230,6 +237,13 @@ export default function LauncherWidget({ widget }: WidgetProps) {
   const urlCandidate = keyword && looksLikeUrl(keyword) ? normalizeUrl(keyword) : "";
   const searching = Boolean(keyword);
 
+  /** 回车打开第一条结果；顺序与列表展示一致。文件结果还在查询时可能是旧的，不能打开。 */
+  const openFirstResult = () => {
+    if (urlCandidate) openUrlDirect(urlCandidate);
+    else if (matchedItems[0]) launch(matchedItems[0]);
+    else if (!fileSearchBusy && fileHits[0]) openFileHit(fileHits[0]);
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-1.5 px-2.5 pb-2">
       <div className="flex shrink-0 items-center gap-1.5 pt-1.5">
@@ -238,6 +252,11 @@ export default function LauncherWidget({ widget }: WidgetProps) {
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return; // 输入法选词的回车
+              if (event.key === "Enter") openFirstResult();
+              else if (event.key === "Escape") setQuery("");
+            }}
             placeholder={t("desktop.launcher.searchPlaceholder")}
             title={t("desktop.launcher.advancedSearchHint")}
             className="ui-input h-7 w-full pl-7 pr-2 text-tiny"
@@ -324,7 +343,11 @@ export default function LauncherWidget({ widget }: WidgetProps) {
                     className="flex w-full items-center gap-2 rounded-ctl px-1.5 py-1 text-left transition-colors hover:bg-white/5"
                   >
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-white/5 text-slate-300">
-                      <Folder className="h-3.5 w-3.5" />
+                      {hit.isDir ? (
+                        <Folder className="h-3.5 w-3.5" />
+                      ) : (
+                        <FileText className="h-3.5 w-3.5" />
+                      )}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-caption text-slate-200">
@@ -350,6 +373,7 @@ export default function LauncherWidget({ widget }: WidgetProps) {
               const isCollapsed = collapsed.includes(group.key);
               const label =
                 group.label || t("desktop.launcher.categoryUncategorized");
+              const shown = visibleGroupItems(group, expandedGroups.includes(group.key));
               const Chevron = isCollapsed ? ChevronRight : ChevronDown;
               return (
                 <div key={group.key} className="flex flex-col">
@@ -375,7 +399,16 @@ export default function LauncherWidget({ widget }: WidgetProps) {
                           {t("desktop.launcher.categoryEmpty")}
                         </div>
                       ) : (
-                        group.items.map((item) => renderItemButton(item))
+                        shown.items.map((item) => renderItemButton(item))
+                      )}
+                      {shown.hidden > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedGroups((prev) => [...prev, group.key])}
+                          className="rounded-ctl px-1.5 py-1 text-left text-micro text-slate-500 transition-colors hover:bg-white/5 hover:text-slate-300"
+                        >
+                          {t("desktop.launcher.showRest", { count: shown.hidden })}
+                        </button>
                       )}
                     </div>
                   )}

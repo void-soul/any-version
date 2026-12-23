@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useTranslation } from "react-i18next";
+import { reportInvokeError } from "../../utils/invokeOrReport";
 import { Classification, Item, LauncherSetting } from "./types";
 import type { Dispatch, SetStateAction, RefObject } from "react";
 
@@ -8,6 +10,7 @@ export function useLauncherCatalog({ collapseInitRef, setCollapsedGroups }: {
   collapseInitRef: RefObject<boolean>;
   setCollapsedGroups: Dispatch<SetStateAction<Set<number>>>;
 }) {
+  const { t } = useTranslation();
 
   const [classifications, setClassifications] = useState<Classification[]>([]);
 
@@ -46,42 +49,50 @@ export function useLauncherCatalog({ collapseInitRef, setCollapsedGroups }: {
   }, [classifications]);
 
 
+  // 只认最后一次加载：启动、保存、导入都会触发重载，慢的旧响应不能盖掉新数据
+  const loadSeqRef = useRef(0);
+
   // Load Data
   const loadData = async () => {
+    const seq = ++loadSeqRef.current;
+    // 设置单独兜底：读取设置失败时用默认外观，不能连累项目列表也显示不出来
+    const settingsRequest = invoke<LauncherSetting>("launcher_get_settings").catch((e) => {
+      reportInvokeError(e, "launcher.loadSettings");
+      return null;
+    });
     try {
-      const clsList = await invoke<Classification[]>("launcher_get_classifications");
+      const [clsList, items, loadedSettings] = await Promise.all([
+        invoke<Classification[]>("launcher_get_classifications"),
+        invoke<Item[]>("launcher_get_all_items"),
+        settingsRequest,
+      ]);
+      if (seq !== loadSeqRef.current) return;
       setClassifications(clsList);
+      setAllItems(items);
+      if (loadedSettings) setSettings(loadedSettings);
 
       // 首次加载：按各分类「默认收缩全部子分组」设置初始化折叠状态
       if (!collapseInitRef.current && clsList.length > 0) {
-        const defaults = new Set<number>();
-        for (const c of clsList) {
-          if (c.data?.defaultCollapsed) {
-            for (const child of clsList) {
-              if (child.parentId === c.id) defaults.add(child.id);
-            }
-          }
-        }
-        if (defaults.size > 0) {
-          setCollapsedGroups(defaults);
-        }
+        const collapsedParents = new Set(clsList.filter((c) => c.data?.defaultCollapsed).map((c) => c.id));
+        const defaults = clsList.filter((c) => c.parentId != null && collapsedParents.has(c.parentId));
+        if (defaults.length > 0) setCollapsedGroups(new Set(defaults.map((c) => c.id)));
         collapseInitRef.current = true;
       }
 
-      const items = await invoke<Item[]>("launcher_get_all_items");
-      setAllItems(items);
-
-      const loadedSettings = await invoke<LauncherSetting>("launcher_get_settings");
-      setSettings(loadedSettings);
-
-      // Default active parent category (first top-level classification)
+      // 当前分类仍存在就保持不动，否则回到第一个顶级分类。
+      // 必须用函数式更新：加载期间用户可能已切换分类，闭包里的旧值会把界面跳回去。
       if (clsList.length > 0) {
-        if (!activeParentId || !clsList.some((c) => c.id === activeParentId)) {
-          setActiveParentId(clsList[0].id);
-        }
+        setActiveParentId((prev) =>
+          prev !== null && clsList.some((c) => c.id === prev) ? prev : clsList[0].id,
+        );
       }
     } catch (e) {
-      console.error("加载启动器数据失败:", e);
+      if (seq !== loadSeqRef.current) return;
+      reportInvokeError(e, {
+        context: "launcher.loadData",
+        notify: true,
+        message: t("launcher.loadFail", { err: String(e) }),
+      });
     }
   };
 

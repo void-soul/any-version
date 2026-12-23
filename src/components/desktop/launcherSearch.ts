@@ -8,7 +8,7 @@
  * - 高级搜索复用启动模块的拼音匹配（matchPinyin）：名称/备注/目标路径都参与，
  *   被标记 excludeSearch 的类目（及其子类目）整体排除。
  */
-import { matchPinyin } from "../launcher/pinyin";
+import { launcherMatchRank, rankLauncherItems } from "../launcher/searchRank";
 import type { Classification, Item } from "../launcher/types";
 
 /** 找不到所属分类时的分组键（未归类）。 */
@@ -106,17 +106,11 @@ export function sortLauncherItems(items: Item[]): Item[] {
 
 /** 单条目是否命中关键词（名称/目标/备注，名称与备注支持拼音首字母）。 */
 export function matchesItemQuery(item: Item, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return (
-    matchPinyin(item.name, q) ||
-    (item.data.target ?? "").toLowerCase().includes(q) ||
-    matchPinyin(item.data.remark ?? "", q)
-  );
+  return !query.trim() || launcherMatchRank(item, query) !== null;
 }
 
 /**
- * 按关键词过滤启动项：排除 excludeSearch 类目，再按命中筛选。
+ * 按关键词过滤启动项：排除 excludeSearch 类目，再按匹配程度排序（与启动模块同一套规则）。
  * 空关键词时返回按最近使用排序的全部条目（不做 excludeSearch 过滤——
  * excludeSearch 只约束「搜索」，不影响正常浏览）。
  */
@@ -127,12 +121,9 @@ export function filterItemsByQuery(
 ): Item[] {
   const q = query.trim();
   if (!q) return sortLauncherItems(items);
-  return sortLauncherItems(
-    items.filter(
-      (item) =>
-        !isExcludedFromSearch(item.classificationId, map) &&
-        matchesItemQuery(item, q),
-    ),
+  return rankLauncherItems(
+    items.filter((item) => !isExcludedFromSearch(item.classificationId, map)),
+    q,
   );
 }
 
@@ -167,6 +158,21 @@ export function groupItemsByCategory(
     return orderA - orderB || a.label.localeCompare(b.label);
   });
   return groups;
+}
+
+/** 每个分组默认渲染的条数：超出部分由「显示其余」按需展开，不静默丢弃。 */
+export const GROUP_PREVIEW_LIMIT = 40;
+
+/** 取分组当前应渲染的条目与剩余条数（组内已按最近使用排序，留下的是最常用的）。 */
+export function visibleGroupItems(
+  group: LauncherGroup,
+  expanded: boolean,
+): { items: Item[]; hidden: number } {
+  if (expanded || group.items.length <= GROUP_PREVIEW_LIMIT) return { items: group.items, hidden: 0 };
+  return {
+    items: group.items.slice(0, GROUP_PREVIEW_LIMIT),
+    hidden: group.items.length - GROUP_PREVIEW_LIMIT,
+  };
 }
 
 /** 从组件配置里读出被折叠的分组键列表。 */

@@ -25,9 +25,12 @@ import { LauncherUsageStats } from "./LauncherUsageStats";
 import { LauncherAggregateItems } from "./LauncherAggregateItems";
 import { LauncherCategorySidebar } from "./LauncherCategorySidebar";
 import { LauncherViewSettings } from "./LauncherViewSettings";
+import { selectAggregateItems, groupChildCategories } from "./catalogView";
+import { toast } from "../shared/Toast";
+import { reportInvokeError } from "../../utils/invokeOrReport";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { patchAppSettings } from "../../services/appSettings";
-import { Search, Plus, Check, ChevronRight, BarChart3, RefreshCw, Download, Upload } from "lucide-react";
+import { Search, Plus, ChevronRight, BarChart3, RefreshCw, Download, Upload } from "lucide-react";
 import { DndContext, DragOverlay } from "@dnd-kit/core";
 import { SortableContext, horizontalListSortingStrategy } from "@dnd-kit/sortable";
 import { useTranslation } from "react-i18next";
@@ -104,12 +107,8 @@ export default function LauncherPanel({ searchOnly = false, searchFocus = 0, onS
   };
   const isGroupCollapsed = (catId: number) => collapsedGroups.has(catId);
 
-  // Toast / notification
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 2500);
-  };
+  // 统一走全局 Toast：原来的单槽 state + 裸定时器会让上一条的定时器提前关掉下一条
+  const showToast = (msg: string) => toast(msg, "info");
 
   // Load Data
   const {
@@ -167,30 +166,10 @@ export default function LauncherPanel({ searchOnly = false, searchFocus = 0, onS
   }, [visibleItems]);
 
   // 聚合分类：跨全部分类挑选项目，按启动次数 / 最近启动 / 名称排序后取前 N 个
-  const aggregateItems = useMemo(() => {
-    if (!isAggregateCategory) return [] as Item[];
-    const limit = Math.max(1, activeTopCategory?.data?.aggregateItemCount ?? 20);
-    const sort = activeTopCategory?.data?.aggregateSort || "openNumber";
-    // 「最常打开 / 最近启动」只聚合真正启动过的项目；按名称排序时展示全部
-    const list = visibleItems.filter(
-      (it) =>
-        sort === "name" ||
-        (it.data.openNumber ?? 0) > 0 ||
-        (it.data.lastOpen ?? 0) > 0
-    );
-    if (sort === "name") {
-      list.sort((a, b) => a.name.localeCompare(b.name, "zh-Hans-CN"));
-    } else if (sort === "lastOpen") {
-      list.sort((a, b) => (b.data.lastOpen ?? 0) - (a.data.lastOpen ?? 0));
-    } else {
-      list.sort(
-        (a, b) =>
-          (b.data.openNumber ?? 0) - (a.data.openNumber ?? 0) ||
-          (b.data.lastOpen ?? 0) - (a.data.lastOpen ?? 0)
-      );
-    }
-    return list.slice(0, limit);
-  }, [isAggregateCategory, visibleItems, activeTopCategory]);
+  const aggregateItems = useMemo(
+    () => (isAggregateCategory ? selectAggregateItems(visibleItems, activeTopCategory) : []),
+    [isAggregateCategory, visibleItems, activeTopCategory],
+  );
 
   // 关联文件夹分类：扫描结果转成只读卡片（id 为负数，仅用于渲染 key）
   const {
@@ -362,7 +341,7 @@ export default function LauncherPanel({ searchOnly = false, searchFocus = 0, onS
     try {
       setSettings(await patchAppSettings(patch));
     } catch (e) {
-      console.error("保存视图设置失败", e);
+      reportInvokeError(e, { context: "launcher.viewSettings", notify: true, message: t("launcher.viewSettingsSaveFail", { err: String(e) }) });
     }
   };
 
@@ -407,10 +386,12 @@ export default function LauncherPanel({ searchOnly = false, searchFocus = 0, onS
     itemView,
   } = appearance;
 
+  const childCategories = useMemo(() => groupChildCategories(classifications), [classifications]);
+
   // 递归渲染分组：支持多级子分类（如浏览器收藏夹导入后的层级结构）
   const renderGroup = (cat: Classification): React.ReactNode => {
     const groupItems = itemsByClassification.get(cat.id) || [];
-    const childGroups = classifications.filter((c) => c.parentId === cat.id);
+    const childGroups = childCategories.get(cat.id) ?? [];
     const isGroupHovered = targetDragSubId === cat.id;
 
     return (
@@ -954,14 +935,6 @@ export default function LauncherPanel({ searchOnly = false, searchFocus = 0, onS
           setMoveItemsTarget={setMoveItemsTarget}
           handleMoveItemsConfirm={handleMoveItemsConfirm}
         />
-      )}
-
-      {/* Toast Notification */}
-      {toastMsg && (
-        <div className="fixed bottom-6 right-6 z-[300] bg-[var(--module-accent)] text-white text-body px-4 py-2.5 rounded-card shadow-[0_0_14px_color-mix(in_srgb,var(--module-accent)_48%,transparent),0_0_36px_color-mix(in_srgb,var(--module-accent)_26%,transparent)] flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <Check className="w-4 h-4" />
-          <span>{toastMsg}</span>
-        </div>
       )}
 
       {/* Category Modal */}

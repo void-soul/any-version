@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { WebSearchSource } from "./types";
 import type { SearchQuickAction } from "./LauncherPanel.model";
 import { Search, Folder, Globe, Shield, FileText, X, Link2, ArrowUpRight } from "lucide-react";
@@ -35,6 +36,11 @@ interface LauncherSearchOverlayProps {
 /** Pure LauncherSearchOverlay view; its owning panel retains side effects and state. */
 export function LauncherSearchOverlay({ searchInputRef, searchQuery, setSearchQuery, setSearchSelectedIndex, searchTotal, searchSelectedIndex, searchQuickActions, launchVirtual, closeSearch, searchResults, handleExecuteItem, effectiveFileHits, openFileHit, fileQueryError, fileSearchBusy, fileScope, setFileScope, refreshFiles, webSources, classificationMap }: LauncherSearchOverlayProps) {
   const { t } = useTranslation();
+  const listRef = useRef<HTMLDivElement>(null);
+  // 方向键选到可视区外时跟着滚动，否则高亮项看不见，回车就成了盲选
+  useEffect(() => {
+    listRef.current?.querySelector('[data-search-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [searchSelectedIndex, searchQuery]);
   return (
 <div className="absolute inset-0 z-40 bg-surface-splash/80 backdrop-blur-md flex flex-col items-center p-6 animate-in fade-in zoom-in-95 duration-100">
             <div className="w-full max-w-[600px] h-full flex flex-col">
@@ -52,6 +58,8 @@ export function LauncherSearchOverlay({ searchInputRef, searchQuery, setSearchQu
                   }}
                   onKeyDown={(e) => {
                     e.stopPropagation();
+                    // 输入法选词时的回车/方向键属于输入法，不能当成启动或移动选中项
+                    if (e.nativeEvent.isComposing) return;
                     if (e.key === "ArrowDown") {
                       e.preventDefault();
                       setSearchSelectedIndex((prev) => (prev + 1) % (searchTotal || 1));
@@ -106,13 +114,14 @@ export function LauncherSearchOverlay({ searchInputRef, searchQuery, setSearchQu
               {fileSearchBusy && <p role="status" className="text-caption text-slate-400 mb-2">{t("common.loading")}</p>}
 
               {/* Search Results List */}
-              <div className="flex-1 min-h-0 overflow-y-auto space-y-1 pr-1" aria-busy={fileSearchBusy}>
+              <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto space-y-1 pr-1" aria-busy={fileSearchBusy}>
               {searchQuickActions.map((action, idx) => {
                 const isSelected = idx === searchSelectedIndex;
                 return (
                   <button
                     type="button"
                     key={action.key}
+                    data-search-selected={isSelected}
                     onClick={() => {
                       launchVirtual(action.title, action.url, 2);
                       closeSearch();
@@ -152,6 +161,7 @@ export function LauncherSearchOverlay({ searchInputRef, searchQuery, setSearchQu
                   return (
                     <div
                       key={item.id}
+                      data-search-selected={isSelected}
                       onClick={() => {
                         handleExecuteItem(item);
                         closeSearch();
@@ -209,6 +219,7 @@ export function LauncherSearchOverlay({ searchInputRef, searchQuery, setSearchQu
                     return (
                       <div
                         key={hit.path}
+                        data-search-selected={isSelected}
                         onClick={() => {
                           void openFileHit(hit).then((opened) => { if (opened) closeSearch(); });
                         }}

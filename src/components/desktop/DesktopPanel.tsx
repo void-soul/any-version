@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { btnPrimary, btnSecondary } from "../shared/Button";
 import { toast } from "../shared/Toast";
+import { theamedConfirm } from "../shared/ThemedAlert";
 import { moduleLabel } from "../../moduleCatalog";
 import {
   desktopApi,
@@ -137,40 +138,55 @@ export default function DesktopPanel() {
       .finally(() => setBusy(null));
   };
 
-  const toggleVisible = (widget: DesktopWidget) => {
-    desktopApi
-      .setWidgetVisible(widget.id, !widget.visible)
+  /** 单个组件的操作：执行期间锁住该行，避免连点把「隐藏/显示」来回翻。 */
+  const runOnWidget = (
+    widget: DesktopWidget,
+    action: Promise<DesktopLayout>,
+    context: string,
+    fallback: string,
+  ) => {
+    setBusy(widget.id);
+    action
       .then((next) => setLayout(next))
-      .catch(failMessage("desktop.panel.setVisible", t("desktop.saveFailed")));
+      .catch(failMessage(context, fallback))
+      .finally(() => setBusy(null));
+  };
+
+  const toggleVisible = (widget: DesktopWidget) => {
+    if (busy) return;
+    const action = desktopApi.setWidgetVisible(widget.id, !widget.visible);
+    runOnWidget(widget, action, "desktop.panel.setVisible", t("desktop.saveFailed"));
   };
 
   const toggleLocked = (widget: DesktopWidget) => {
-    desktopApi
-      .setWidgetLocked(widget.id, !widget.locked)
-      .then((next) => setLayout(next))
-      .catch(failMessage("desktop.panel.setLocked", t("desktop.saveFailed")));
+    if (busy) return;
+    const action = desktopApi.setWidgetLocked(widget.id, !widget.locked);
+    runOnWidget(widget, action, "desktop.panel.setLocked", t("desktop.saveFailed"));
   };
 
-  const removeWidget = (widget: DesktopWidget) => {
-    desktopApi
-      .removeWidget(widget.id)
-      .then((next) => setLayout(next))
-      .catch(failMessage("desktop.panel.removeWidget", t("desktop.removeFailed")));
+  const removeWidget = async (widget: DesktopWidget, title: string) => {
+    if (busy) return;
+    // 组件内的设置（分组、折叠状态等）随组件一起删除且无法恢复：有设置才需要确认
+    if (Object.keys(widget.config ?? {}).length > 0) {
+      const ok = await theamedConfirm(t("desktop.removeConfirm", { name: title }), { danger: true });
+      if (!ok) return;
+    }
+    const action = desktopApi.removeWidget(widget.id);
+    runOnWidget(widget, action, "desktop.panel.removeWidget", t("desktop.removeFailed"));
   };
 
   const resetPosition = (widget: DesktopWidget, index: number) => {
+    if (busy) return;
     const meta = WIDGET_META[widget.kind];
     const position = resetWidgetPosition(index);
-    desktopApi
-      .updateWidgetRect(
-        widget.id,
-        position.x,
-        position.y,
-        meta?.defaultWidth ?? widget.width,
-        meta?.defaultHeight ?? widget.height,
-      )
-      .then((next) => setLayout(next))
-      .catch(failMessage("desktop.panel.resetPosition", t("desktop.saveFailed")));
+    const action = desktopApi.updateWidgetRect(
+      widget.id,
+      position.x,
+      position.y,
+      meta?.defaultWidth ?? widget.width,
+      meta?.defaultHeight ?? widget.height,
+    );
+    runOnWidget(widget, action, "desktop.panel.resetPosition", t("desktop.saveFailed"));
   };
 
   const setAllVisible = (visible: boolean) => {
@@ -423,7 +439,7 @@ export default function DesktopPanel() {
                     <button
                       type="button"
                       className={ICON_BTN}
-                      disabled={!featureEnabled}
+                      disabled={!featureEnabled || busy === widget.id}
                       title={
                         !featureEnabled
                           ? t("desktop.featureAddDisabled")
@@ -439,6 +455,7 @@ export default function DesktopPanel() {
                     <button
                       type="button"
                       className={ICON_BTN}
+                      disabled={busy === widget.id}
                       title={widget.locked ? t("desktop.unlock") : t("desktop.lock")}
                       aria-label={widget.locked ? t("desktop.unlock") : t("desktop.lock")}
                       onClick={() => toggleLocked(widget)}
@@ -448,6 +465,7 @@ export default function DesktopPanel() {
                     <button
                       type="button"
                       className={ICON_BTN}
+                      disabled={busy === widget.id}
                       title={t("desktop.resetPosition")}
                       aria-label={t("desktop.resetPosition")}
                       onClick={() => resetPosition(widget, index)}
@@ -457,9 +475,10 @@ export default function DesktopPanel() {
                     <button
                       type="button"
                       className={`${ICON_BTN} hover:text-rose-300`}
+                      disabled={busy === widget.id}
                       title={t("desktop.remove")}
                       aria-label={t("desktop.remove")}
-                      onClick={() => removeWidget(widget)}
+                      onClick={() => void removeWidget(widget, title)}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

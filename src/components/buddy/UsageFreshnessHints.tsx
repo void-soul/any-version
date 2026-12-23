@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next";
 
 import CreditSegmentsBar from "./CreditSegmentsBar";
-import { COL_CREDITS_MIN, accountCreditSegments, type BuddyAccount } from "./BuddyPanel.model";
-import { mergeCreditSegments } from "./quota";
+import { COL_CREDITS_MIN, type BuddyAccount } from "./BuddyPanel.model";
+import { accountQuota } from "./accountQuota";
 import { usageFreshness, usageFreshnessLabel } from "./usageFreshness";
 
 /** 列表积分列：不占列宽的圆点，悬停给完整年龄/失败原因。 */
@@ -61,7 +61,7 @@ export function BuddyCreditCell({
           <span className="text-emerald-400">∞</span>
         ) : (
           <CreditSegmentsBar
-            segments={mergeCreditSegments(accountCreditSegments(account))}
+            segments={accountQuota(account).mergedSegments}
             now={now}
             onClick={onOpen}
           />

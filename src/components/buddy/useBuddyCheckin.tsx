@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { RefreshCw, Loader2, Gauge, CalendarCheck, Eraser, ChevronDown, ChevronRight, ChevronLeft, CalendarDays, ListChecks, Cat } from "lucide-react";
@@ -27,7 +27,6 @@ export function useBuddyCheckin({ setMessage, tab, showMsg, onAccountsSynced, pl
   const [autoTasks, setAutoTasks] = useState<BuddyCheckinTasksView | null>(null);
 
   const [travelConfig, setTravelConfig] = useState<BuddyAutoTravelConfig | null>(null);
-
   const [autoBusy, setAutoBusy] = useState(false);
 
   // 签到/派旅行只对 WorkBuddy 账号有效：状态卡固定用 WorkBuddy 账号列表，
@@ -49,7 +48,8 @@ export function useBuddyCheckin({ setMessage, tab, showMsg, onAccountsSynced, pl
 
   // 日历：当前月份 + 该月归档 + 选中某天
   const [calendarMonth, setCalendarMonth] = useState<string>(() => localMonthStr());
-
+  const calendarMonthRef = useRef(calendarMonth);
+  calendarMonthRef.current = calendarMonth;
   const [dailyRecords, setDailyRecords] = useState<BuddyDailyRecords>({});
 
   const [calendarDay, setCalendarDay] = useState<string | null>(null);
@@ -124,12 +124,12 @@ export function useBuddyCheckin({ setMessage, tab, showMsg, onAccountsSynced, pl
     }
   }, [loadGrowth]);
 
-  // 日历归档加载（按月份查询）
-  const loadCalendar = useCallback(async (month: string) => {
+  // 日历归档加载：缺省取当前显示的月份；响应回来时已翻到别的月份就丢弃，避免旧月份盖掉新月份
+  const loadCalendar = useCallback(async (month: string = calendarMonthRef.current) => {
     try {
       const { from, to } = monthBounds(month);
       const records = await invoke<BuddyDailyRecords>("buddy_get_daily_records", { from, to });
-      setDailyRecords(records ?? {});
+      if (month === calendarMonthRef.current) setDailyRecords(records ?? {});
     } catch (e) {
       setMessage({ ok: false, text: String(e) });
     }
@@ -164,7 +164,7 @@ export function useBuddyCheckin({ setMessage, tab, showMsg, onAccountsSynced, pl
       const result = await invoke<string>("buddy_auto_checkin_run", { force });
       showMsg(true, t(`buddy.autoRun.${result}`, { defaultValue: result }));
       const tasks = await loadAutoCheckin();
-      await loadCalendar(calendarMonth);
+      await loadCalendar();
       await refreshSuccessAccounts((tasks?.tasks ?? []).filter(t => t.status === "success").map(t => ({ accountId: t.accountId, platform: "workbuddy" })));
     } catch (e) {
       showMsg(false, String(e));
@@ -204,7 +204,7 @@ export function useBuddyCheckin({ setMessage, tab, showMsg, onAccountsSynced, pl
       await invoke<string>("buddy_auto_travel_run", { force: true });
       showMsg(true, t("buddy.travel.runDone"));
       await loadAutoCheckin();
-      await loadCalendar(calendarMonth);
+      await loadCalendar();
     } catch (e) {
       showMsg(false, String(e));
     } finally {
@@ -216,7 +216,7 @@ export function useBuddyCheckin({ setMessage, tab, showMsg, onAccountsSynced, pl
   const { claimingTier, manualCheckinId, claimStreakTier, runManualCheckin } = useBuddyManualActions({ setMessage, showMsg });
   const refreshAfterManual = async (result?: BuddyCheckinResponse & BuddyCheckinTarget, forceGrowthId?: string) => {
     if (forceGrowthId) await loadGrowth(forceGrowthId, true);
-    await loadAutoCheckin(); await loadCalendar(calendarMonth);
+    await loadAutoCheckin(); await loadCalendar();
     if (result && (result.success || result.already) && !result.inactive) await refreshSuccessAccounts([{ accountId: result.accountId, platform: result.platform }]);
   };
   const claimTier = (tier: string) => void claimStreakTier(growthTarget ?? wbAccounts[0], tier, target => refreshAfterManual(undefined, target.id));

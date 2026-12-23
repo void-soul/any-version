@@ -84,12 +84,14 @@ export default function DesktopWidgetShell({
     };
   }, [refreshDisabled]);
 
-  useEffect(() => {
+  const refreshBounds = useCallback(() => {
     desktopApi
       .getScreenBounds()
       .then((bounds) => setScreenBounds(bounds))
       .catch((err) => reportInvokeError(err, "desktop.shell.screenBounds"));
   }, []);
+
+  useEffect(() => refreshBounds(), [refreshBounds]);
 
   useEffect(
     () => () => {
@@ -116,11 +118,22 @@ export default function DesktopWidgetShell({
     previewPromiseRef.current = promise;
   };
 
+  /** 等在途预览全部落定，保证之后的定位不会被迟到的预览盖掉。 */
+  const settlePreview = async () => {
+    while (previewPromiseRef.current) await previewPromiseRef.current;
+  };
+
+  /** 预览只移动窗口、不写布局：取消或保存失败时必须把窗口放回原位，否则位置与布局不一致。 */
+  const revertDrag = async ({ start, current }: DragState) => {
+    await settlePreview();
+    if (sameRect(start, current) || dragRef.current) return;
+    await desktopApi
+      .previewWidgetRect(widget.id, widget.kind, start.x, start.y, start.width, start.height)
+      .catch((err) => reportInvokeError(err, "desktop.shell.revertRect"));
+  };
+
   const commitDrag = async (drag: DragState) => {
-    while (previewPromiseRef.current) {
-      const pending = previewPromiseRef.current;
-      await pending;
-    }
+    await settlePreview();
     if (sameRect(drag.start, drag.current)) return;
     try {
       await desktopApi.updateWidgetRect(
@@ -136,6 +149,7 @@ export default function DesktopWidgetShell({
         notify: true,
         message: t("desktop.saveFailed"),
       });
+      await revertDrag(drag);
     }
   };
 
@@ -144,6 +158,8 @@ export default function DesktopWidgetShell({
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
+    // 组件窗口长期常驻，分辨率/任务栏可能已变：每次拖动都取最新工作区供吸附用
+    if (mode === "move") refreshBounds();
     const rect: WidgetRectState = {
       x: widget.x,
       y: widget.y,
@@ -203,8 +219,7 @@ export default function DesktopWidgetShell({
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
-    if (!commit) return;
-    void commitDrag(drag);
+    void (commit ? commitDrag(drag) : revertDrag(drag));
   };
 
   const onTitlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {

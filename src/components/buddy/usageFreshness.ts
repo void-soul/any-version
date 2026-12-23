@@ -6,6 +6,18 @@ export function usageUpdatedAtSeconds(t: number | null | undefined): number | nu
   return t > 1e11 ? Math.floor(t / 1000) : t;
 }
 
+/** 打开面板时自动同步用量的门槛：最近一次成功查询早于它才值得再查。 */
+export const USAGE_AUTO_SYNC_MS = 10 * 60 * 1000;
+
+/** 整个列表的用量是否已陈旧（从未查过也算）；时间戳先归一单位，历史毫秒值不会被当成未来时间。 */
+export function accountsUsageStale(
+  accounts: readonly Pick<BuddyAccount, "usageUpdatedAt">[],
+  nowMs: number,
+): boolean {
+  const latestSec = Math.max(0, ...accounts.map((a) => usageUpdatedAtSeconds(a.usageUpdatedAt) ?? 0));
+  return latestSec === 0 || nowMs - latestSec * 1000 > USAGE_AUTO_SYNC_MS;
+}
+
 export type UsageFreshness = {
   kind: "unknown" | "fresh" | "cached" | "failed";
   ageSec: number | null;

@@ -5,7 +5,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { Classification, FileHit, Item } from "./types";
-import { matchPinyin } from "./pinyin";
+import { rankLauncherItems } from "./searchRank";
 import { looksLikeUrl, normalizeUrl } from "./LauncherPanel.model";
 import type { Dispatch, SetStateAction, RefObject } from "react";
 
@@ -98,16 +98,13 @@ export function useLauncherSearch({ onCloseSearch, classificationMap, searchQuer
 
 
   // Unified Search Filtering (Figure 2)
-  // 支持：子串匹配（名称/目标/备注）+ 拼音首字母匹配（如 vsc → Visual Studio Code）
+  // 支持：子串匹配（名称/目标/备注）+ 拼音首字母匹配（如 vsc → Visual Studio Code），
+  // 按匹配程度与使用频率排序：回车启动的是第一条，最相关的必须排在最前
   const searchResults = useMemo(() => {
     if (!searchQuery.trim() || !searchesLauncher(fileScope)) return [];
-    const q = searchQuery.trim().toLowerCase();
-    return visibleItems.filter(
-      (it) =>
-        !isExcludedFromSearch(it.classificationId) &&
-        (matchPinyin(it.name, q) ||
-          (it.data.target || "").toLowerCase().includes(q) ||
-          matchPinyin(it.data.remark || "", q))
+    return rankLauncherItems(
+      visibleItems.filter((it) => !isExcludedFromSearch(it.classificationId)),
+      searchQuery,
     );
   }, [visibleItems, searchQuery, isExcludedFromSearch, fileScope.source]);
 

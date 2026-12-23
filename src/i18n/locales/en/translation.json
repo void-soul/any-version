@@ -993,6 +993,8 @@
     "newCatName": "Enter a new category name",
     "missingSuffix": " (missing)",
     "launchFail": "Launch failed: {{err}}",
+    "loadFail": "Failed to load launcher items: {{err}}",
+    "viewSettingsSaveFail": "Failed to save view settings: {{err}}",
     "catSaved": "Category saved",
     "catDeleted": "Category deleted",
     "deleteFail": "Delete failed: {{err}}",
@@ -6878,6 +6880,7 @@
     "addFailed": "Failed to add widget",
     "remove": "Remove widget",
     "removeFailed": "Failed to remove widget",
+    "removeConfirm": "Removing “{{name}}” also deletes its widget settings (such as groups and collapsed state). Adding it again will not bring them back. Remove it?",
     "saveFailed": "Failed to save desktop widgets",
     "widgetErrors": "{{count}} widget window(s) failed to open: {{first}}",
     "widgetsHiddenHint": "All desktop widgets were hidden. Use “Show all” in the desktop panel to restore them.",
@@ -7148,7 +7151,8 @@
       "fileSearchFailed": "Failed to search local files",
       "fileSearching": "Searching local files…",
       "openUrl": "Open URL",
-      "toggleGroup": "Collapse / expand category"
+      "toggleGroup": "Collapse / expand category",
+      "showRest": "Show {{count}} more"
     },
     "rdp": {
       "searchPlaceholder": "Search connections…",

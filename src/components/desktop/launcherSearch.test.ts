@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  GROUP_PREVIEW_LIMIT,
   UNCATEGORIZED_KEY,
   buildClassificationMap,
   buildFileSearchOptions,
@@ -14,6 +15,7 @@ import {
   rootClassificationId,
   sortLauncherItems,
   toggleCollapsedGroup,
+  visibleGroupItems,
 } from "./launcherSearch";
 import type { Classification, Item } from "../launcher/types";
 
@@ -144,6 +146,20 @@ describe("desktop launcher search", () => {
       "Edge",
       "Hidden",
     ]);
+  });
+
+  it("分组条目过多时给出剩余条数而不是静默丢弃", () => {
+    const map = buildClassificationMap(TREE);
+    const items = Array.from({ length: 250 }, (_, index) =>
+      item({ id: index + 1, name: `项${index}`, classificationId: index < 210 ? 1 : 5 }),
+    );
+    const [first, second] = groupItemsByCategory(items, map);
+    expect([first.items.length, second.items.length]).toEqual([210, 40]);
+    const preview = visibleGroupItems(first, false);
+    expect(preview.items).toHaveLength(GROUP_PREVIEW_LIMIT);
+    expect(preview.hidden).toBe(210 - GROUP_PREVIEW_LIMIT);
+    expect(visibleGroupItems(first, true)).toEqual({ items: first.items, hidden: 0 });
+    expect(visibleGroupItems(second, false).hidden).toBe(0);
   });
 
   it("折叠状态读写", () => {

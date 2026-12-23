@@ -561,11 +561,6 @@ export function parseQuotaItems(quotaRaw: unknown): QuotaItem[] {
     .filter((item) => item.total > 0 || item.unlimited || item.packageName);
 }
 
-/** 某账号的积分段（用于「积分不足 → 换号建议」）。 */
-export function accountCreditSegments(account: BuddyAccount) {
-  return segmentsFromQuotaItems(parseQuotaItems(account.quotaRaw));
-}
-
 export function getDosageText(account: BuddyAccount): string | null {
   const zh = account.dosageNotifyZh?.trim();
   const en = account.dosageNotifyEn?.trim();

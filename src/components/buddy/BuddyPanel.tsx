@@ -27,9 +27,11 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import TwoApiPanel from "./TwoApiPanel";
 import { formatQuotaNumber } from "./quota";
+import { accountQuota } from "./accountQuota";
+import { accountsUsageStale } from "./usageFreshness";
 import { Plug, RefreshCw, Download, Upload, Trash2, Check, Loader2, Users, AlertTriangle, CircleAlert, CircleCheck, Plus, MessageSquareText, CalendarCheck, X, Settings, Star } from "lucide-react";
 import { mergeBuddyAccounts, normalizeBuddyPlatform } from "./checkinRefresh";
-import { COL_ACTIONS, COL_CREDITS_MIN, COL_INFO, COL_W, LABEL_TONE, PLATFORMS, TOOL_BTN, TOOL_BTN_DANGER, TOOL_BTN_PRIMARY, describeLabel, getDosageText, getPlanBadge, parseQuotaItems, summarizeQuota, type BuddyAccount, type BuddyActionLogEntry, type BuddyAutoCheckinConfig, type BuddyAutoTravelConfig, type BuddyCheckinTasksView, type BuddyConflictProgress, type BuddyPaths, type BuddySwitchProgress, type BuddyTravelTasksView, type Tab } from "./BuddyPanel.model";
+import { COL_ACTIONS, COL_CREDITS_MIN, COL_INFO, COL_W, LABEL_TONE, PLATFORMS, TOOL_BTN, TOOL_BTN_DANGER, TOOL_BTN_PRIMARY, describeLabel, getDosageText, getPlanBadge, parseQuotaItems, type BuddyAccount, type BuddyActionLogEntry, type BuddyAutoCheckinConfig, type BuddyAutoTravelConfig, type BuddyCheckinTasksView, type BuddyConflictProgress, type BuddyPaths, type BuddySwitchProgress, type BuddyTravelTasksView, type Tab } from "./BuddyPanel.model";
 import { BuddyCreditCell, UsageStaleHint } from "./UsageFreshnessHints";
 import { QuotaBar } from "./BuddyPanel.QuotaBar";
 
@@ -191,7 +193,6 @@ export default function BuddyPanel() {
     setTravelConfig,
     autoBusy,
     setTravelTasks,
-    calendarMonth,
     loadAutoCheckin,
     loadCalendar,
     saveAutoConfig,
@@ -250,10 +251,7 @@ export default function BuddyPanel() {
   useEffect(() => {
     if (platformLoading || accounts.length === 0) return;
     if (autoSyncRef.current.has(platform)) return;
-    // usageUpdatedAt 是**秒**，与 quotaQueryLastErrorAt（毫秒）不同，别混用
-    const latestSec = Math.max(0, ...accounts.map((a) => a.usageUpdatedAt ?? 0));
-    const stale = latestSec === 0 || Date.now() - latestSec * 1000 > 10 * 60 * 1000;
-    if (!stale) return;
+    if (!accountsUsageStale(accounts, Date.now())) return;
     autoSyncRef.current.add(platform);
     const lease = platformScope.capture();
     const epoch = platformEpochRef.current;
@@ -304,7 +302,7 @@ export default function BuddyPanel() {
           void invoke<BuddyActionLogEntry[]>("buddy_get_action_logs").then(value => { if (active()) setActionLogs(value); }).catch((e) => { reportInvokeError(e, "src/components/buddy/BuddyPanel.tsx:298"); });
           refreshTasks();
           // 有新的签到/派出行事件 → 刷新日历（当天格子与明细）
-          void loadCalendar(calendarMonth);
+          void loadCalendar();
         })
       );
       if (!active()) return;
@@ -338,7 +336,7 @@ export default function BuddyPanel() {
       disposed = true;
       for (const fn of unlisteners) fn();
     };
-  }, [platform, platformScope, loadCalendar, calendarMonth]);
+  }, [platform, platformScope, loadCalendar]);
 
   const displayName = buddyAccountDisplayName;
 
@@ -721,7 +719,7 @@ export default function BuddyPanel() {
                   const isCurrent = acc.id === currentId;
                   const isSelected = selectedIds.has(acc.id);
                   const isPrimary = accountView.primaryAccountId === acc.id;
-                  const quota = summarizeQuota(parseQuotaItems(acc.quotaRaw));
+                  const quota = accountQuota(acc).summary;
                   const planBadge = getPlanBadge(acc);
                   const cellEditingAcc = editingCell && editingCell.accId === acc.id ? editingCell : null;
                   // 认证域提示统一在这里生成：账号列只放一个圆点，悬停才看域名。

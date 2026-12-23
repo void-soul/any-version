@@ -8,7 +8,9 @@ import {
   toggleSelectAll as toggleAllSelection,
   toggleSelection,
 } from "./accountSelection";
-import { accountCreditSegments, parseQuotaItems, summarizeQuota, type BuddyAccount, type BuddyAccountView } from "./BuddyPanel.model";
+import { accountQuota } from "./accountQuota";
+import { buddyAccountDisplayName } from "./accountDisplayName";
+import type { BuddyAccount, BuddyAccountView } from "./BuddyPanel.model";
 import type { Dispatch, SetStateAction } from "react";
 
 /** Owns the BuddyAccountMaintenance feature, independently of page rendering. */
@@ -80,7 +82,7 @@ export function useBuddyAccountMaintenance({ platformScope, showMsg, accounts, c
     let unlimited = false;
     let hasData = false;
     for (const a of accounts) {
-      const q = summarizeQuota(parseQuotaItems(a.quotaRaw));
+      const q = accountQuota(a).summary;
       if (!q.hasData) continue;
       hasData = true;
       if (q.unlimited) unlimited = true;
@@ -94,7 +96,7 @@ export function useBuddyAccountMaintenance({ platformScope, showMsg, accounts, c
   const sortedAccounts = useMemo(() => {
     const list = [...accounts];
     const quotaRemain = (a: BuddyAccount) => {
-      const q = summarizeQuota(parseQuotaItems(a.quotaRaw));
+      const q = accountQuota(a).summary;
       if (q.unlimited) return Number.POSITIVE_INFINITY;
       return q.hasData ? q.remain : -1;
     };
@@ -125,7 +127,7 @@ export function useBuddyAccountMaintenance({ platformScope, showMsg, accounts, c
     if (!currentId) return null;
     const current = accounts.find((a) => a.id === currentId);
     if (!current) return null;
-    const currentQuota = summarizeQuota(parseQuotaItems(current.quotaRaw));
+    const currentQuota = accountQuota(current).summary;
     // 不限量 / 还有剩余 / 还没查到额度 → 不提示
     if (currentQuota.unlimited || !currentQuota.hasData || currentQuota.remain > 0) return null;
     // 传**含当前账号**的完整列表：`selectRotationCandidate` 自己排除当前账号，
@@ -133,8 +135,9 @@ export function useBuddyAccountMaintenance({ platformScope, showMsg, accounts, c
     const list: RotationAccount[] = accounts.map((a) => ({
       accountId: a.id,
       uid: a.uid ?? null,
-      label: a.email || a.id,
-      segments: accountCreditSegments(a),
+      // 与列表同名（备注优先），否则提示里的名字在列表中找不到
+      label: buddyAccountDisplayName(a),
+      segments: accountQuota(a).segments,
     }));
     return selectRotationCandidate(list, current.uid ?? null, Date.now());
   }, [accounts, currentId]);

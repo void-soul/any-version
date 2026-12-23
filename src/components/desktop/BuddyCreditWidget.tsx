@@ -3,17 +3,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { Check, Copy, Eye, EyeOff, Loader2, LogIn, RefreshCw } from "lucide-react";
 import { desktopApi, type WidgetProps } from "./desktopApi";
-import {
-  accountCreditSegments,
-  parseQuotaItems,
-  summarizeQuota,
-  type BuddyAccount,
-} from "../buddy/BuddyPanel.model";
+import type { BuddyAccount } from "../buddy/BuddyPanel.model";
+import { accountQuota } from "../buddy/accountQuota";
 import {
   formatQuotaNumber,
   mergeCreditSegments,
   segmentDaysLeft,
-  sortCreditSegments,
   summarizeCreditSegments,
 } from "../buddy/quota";
 import { useVisibleInterval } from "../../utils/useVisibleInterval";
@@ -184,10 +179,7 @@ export default function BuddyCreditWidget({ widget }: WidgetProps) {
     const allSegments = [];
     let unlimitedAny = false;
     for (const account of accounts) {
-      const summary = summarizeQuota(parseQuotaItems(account.quotaRaw));
-      const segments = sortCreditSegments(
-        mergeCreditSegments(accountCreditSegments(account)),
-      );
+      const { summary, mergedSegments: segments } = accountQuota(account);
       allSegments.push(...segments);
       if (summary.unlimited) unlimitedAny = true;
       const nextExpiring = segments.find((segment) => segment.expiresAt != null) ?? null;
