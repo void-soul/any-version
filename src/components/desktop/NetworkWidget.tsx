@@ -34,8 +34,8 @@ interface RatePoint {
 interface PortOwner {
   port: string;
   pid: string;
-  processName: string;
-  selfOwned?: boolean;
+  process_name: string;
+  self_owned?: boolean;
 }
 
 interface PortStatus {
@@ -111,7 +111,7 @@ export default function NetworkWidget() {
     if (status.occupied) {
       const owner = status.owner;
       const name = owner
-        ? `${owner.processName || t("desktop.network.unknownProcess")}${
+        ? `${owner.process_name || t("desktop.network.unknownProcess")}${
             owner.pid ? ` (PID ${owner.pid})` : ""
           }`
         : "";

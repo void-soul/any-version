@@ -28,7 +28,7 @@ import type { DesktopWidget, WidgetKind } from "./desktopApi";
 
 export interface WidgetKindMeta {
   kind: WidgetKind;
-  /** 固定所属模块；通用模块卡为 null（由 moduleId 决定） */
+  /** 固定所属模块；不归属单一模块（如容器）为 null */
   moduleId: string | null;
   icon: LucideIcon;
   titleKey: string;

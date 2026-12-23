@@ -62,7 +62,7 @@ pub fn has_same_widget(layout: &DesktopLayout, kind: &str) -> bool {
     layout.widgets.iter().any(|w| w.kind == kind)
 }
 
-/// 模块组件 kind 对应的所属模块；通用模块卡返回 None（由 moduleId 决定）。
+/// 组件 kind 对应的所属模块；不归属单一模块（如容器）返回 None。
 pub fn module_of_kind(kind: &str) -> Option<&'static str> {
     match kind {
         KIND_MUSIC => Some("music"),
