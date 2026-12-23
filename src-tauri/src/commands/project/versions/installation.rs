@@ -214,57 +214,15 @@ pub(super) async fn do_msix_install(
     dl_info: DownloadInfo,
     def: &crate::commands::project::types::ProjectDef,
 ) -> Result<(), String> {
-    let (temp_dir, _) = setup_temp_dir(&id)?;
-    let _guard = TempDirGuard {
-        path: temp_dir.clone(),
-    };
+    let (temp_dir, _) = setup_temp_dir(&id, &version)?;
+    let mut guard = TempDirGuard::new(temp_dir.clone());
 
     // 1. 主包
     let main_path = temp_dir.join(format!("package.{}", dl_info.file_ext));
     let id_cap = id.clone();
     let app_handle = app.clone();
-    download_with_progress(&dl_info.url, &main_path, move |downloaded, total, speed| {
-        let pct = if total > 0 {
-            (downloaded * 100 / total) as u8
-        } else {
-            0
-        };
-        let speed_str = format!("{}/s", crate::commands::cache::format_bytes(speed as u64));
-        let _ = app_handle.emit(
-            "download-progress",
-            DownloadProgress {
-                sdk: id_cap.clone(),
-                downloaded,
-                total,
-                pct,
-                speed_str: speed_str.clone(),
-            },
-        );
-        if let Some(entry) = get_active_downloads()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get_mut(&id_cap)
-        {
-            entry.active.downloaded = downloaded;
-            entry.active.total = total;
-            entry.active.pct = pct;
-            entry.active.speed_str = speed_str;
-        }
-    })
-    .await
-    .map_err(|e| format!("下载失败: {}", e))?;
-
-    // 2. 依赖包（可选）：解压后收集其中的 .msix / .appx / .msixbundle
-    let mut dep_paths: Vec<String> = Vec::new();
-    if let Some(tpl) = def.dependency_url_template.as_deref() {
-        let dep_url = tpl
-            .replace("{version}", &version)
-            .replace("{ver}", version.trim_start_matches('v'));
-        let dep_archive = temp_dir.join("dependencies.zip");
-        sync_install_step(&app, &id, "下载依赖包");
-        let id_cap = id.clone();
-        let app_handle = app.clone();
-        download_with_progress(&dep_url, &dep_archive, move |downloaded, total, speed| {
+    let dl_result =
+        download_with_progress(&dl_info.url, &main_path, move |downloaded, total, speed| {
             let pct = if total > 0 {
                 (downloaded * 100 / total) as u8
             } else {
@@ -292,11 +250,71 @@ pub(super) async fn do_msix_install(
                 entry.active.speed_str = speed_str;
             }
         })
-        .await
-        .map_err(|e| format!("依赖包下载失败: {}", e))?;
+        .await;
+
+    if let Err(e) = dl_result {
+        // 保留半截包：下次重装直接断点续传。
+        guard.keep_partial();
+        return Err(format!("下载失败: {}（已保留断点，重试会接着下）", e));
+    }
+
+    // 2. 依赖包（可选）：解压后收集其中的 .msix / .appx / .msixbundle
+    let mut dep_paths: Vec<String> = Vec::new();
+    if let Some(tpl) = def.dependency_url_template.as_deref() {
+        let dep_url = tpl
+            .replace("{version}", &version)
+            .replace("{ver}", version.trim_start_matches('v'));
+        let dep_archive = temp_dir.join("dependencies.zip");
+        sync_install_step(&app, &id, "下载依赖包");
+        let id_cap = id.clone();
+        let app_handle = app.clone();
+        let dep_dl =
+            download_with_progress(&dep_url, &dep_archive, move |downloaded, total, speed| {
+                let pct = if total > 0 {
+                    (downloaded * 100 / total) as u8
+                } else {
+                    0
+                };
+                let speed_str = format!("{}/s", crate::commands::cache::format_bytes(speed as u64));
+                let _ = app_handle.emit(
+                    "download-progress",
+                    DownloadProgress {
+                        sdk: id_cap.clone(),
+                        downloaded,
+                        total,
+                        pct,
+                        speed_str: speed_str.clone(),
+                    },
+                );
+                if let Some(entry) = get_active_downloads()
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get_mut(&id_cap)
+                {
+                    entry.active.downloaded = downloaded;
+                    entry.active.total = total;
+                    entry.active.pct = pct;
+                    entry.active.speed_str = speed_str;
+                }
+            })
+            .await;
+        if let Err(e) = dep_dl {
+            // 主包已经下好了：别因为依赖包失败把整个临时目录连主包一起删掉。
+            guard.keep_partial();
+            return Err(format!(
+                "依赖包下载失败: {}（已保留下载包，重试不用重下）",
+                e
+            ));
+        }
 
         let dep_dir = temp_dir.join("deps");
-        unzip_file(&dep_archive, &dep_dir).map_err(|e| format!("依赖包解压失败: {}", e))?;
+        if let Err(e) = unzip_file(&dep_archive, &dep_dir) {
+            guard.keep_partial();
+            return Err(format!(
+                "依赖包解压失败: {}（已保留下载包，重试不用重下）",
+                e
+            ));
+        }
         collect_msix_files(&dep_dir, &mut dep_paths);
         // 依赖 zip 里同时含 x86 / x64 / arm64 三份，必须按本机架构筛选：
         // 全传会让部署引擎挑到不匹配的那份，报 HRESULT 0x80073D10。
@@ -347,14 +365,25 @@ pub(super) async fn do_msix_install(
             &script,
         ]),
         std::time::Duration::from_secs(30 * 60),
-    )
-    .map_err(|e| format!("执行 Add-AppxPackage 失败: {}", e))?;
+    );
+    let out = match out {
+        Ok(v) => v,
+        Err(e) => {
+            // 包已经下好了：执行失败也要留着，重试时不用重下。
+            guard.keep_partial();
+            return Err(format!(
+                "执行 Add-AppxPackage 失败: {}（已保留下载包，重试不用重下）",
+                e
+            ));
+        }
+    };
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         let stdout = String::from_utf8_lossy(&out.stdout);
         crate::exit_log!("[MSIX 安装失败] stdout: {} stderr: {}", stdout, stderr);
+        guard.keep_partial();
         return Err(format!(
-            "MSIX 安装失败: {}",
+            "MSIX 安装失败: {}（已保留下载包，重试不用重下）",
             if stderr.trim().is_empty() {
                 stdout.trim()
             } else {

@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { ExternalLink, ShieldCheck } from "lucide-react";
 import type { ProjectStatus, ProjectDef } from "./types";
 import { categoryLabel } from "./types";
+import { formatVersionLabel } from "./versionLabel";
 
 interface ProjectIdentityHeaderProps {
   status: ProjectStatus;
@@ -45,7 +46,7 @@ export function ProjectIdentityHeader({ status, def, handleSelectCustomPath, han
         {status.installed ? (
           status.active_version ? (
             <span className="px-1.5 py-0.5 rounded text-micro font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
-              v{status.active_version}
+              {formatVersionLabel(status.active_version)}
             </span>
           ) : (
             <span className="px-1.5 py-0.5 rounded text-micro font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20">

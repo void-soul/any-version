@@ -106,10 +106,8 @@ pub(super) async fn do_install(
     let download_url = dl_info.url.clone();
 
     // 1. 创建临时目录，并用 RAII guard 保证取消/错误时自动清理
-    let (temp_dir, _) = setup_temp_dir(&id)?;
-    let _guard = TempDirGuard {
-        path: temp_dir.clone(),
-    };
+    let (temp_dir, _) = setup_temp_dir(&id, &version)?;
+    let mut guard = TempDirGuard::new(temp_dir.clone());
     let archive_path = temp_dir.join(format!("archive.{}", file_ext));
 
     // 2. 下载（带进度和速度事件）
@@ -151,14 +149,17 @@ pub(super) async fn do_install(
     .await;
 
     if let Err(e) = dl_result {
-        return Err(format!("下载失败: {}", e));
+        // 保留半截包：下次重装直接断点续传（1 GB 的包从头再来太贵）。
+        guard.keep_partial();
+        return Err(format!("下载失败: {}（已保留断点，重试会接着下）", e));
     }
 
     crate::commands::foundation::owned_process::ensure_running("sdk")?;
     sync_install_step(&app, &id, "解压中");
 
-    // 3. 解压
+    // 3. 解压（先把上次可能残留的解压目录清掉，避免新旧内容混在一起）
     let extract_dir = temp_dir.join("extracted");
+    let _ = fs::remove_dir_all(&extract_dir);
     let ext_result = match file_ext.as_str() {
         "tar.gz" | "tgz" => extract_tar_gz(&archive_path, &extract_dir),
         "tar.xz" => extract_tar_xz(&archive_path, &extract_dir),
@@ -175,7 +176,10 @@ pub(super) async fn do_install(
     };
 
     if let Err(e) = ext_result {
-        return Err(format!("解压失败: {}", e));
+        // 解压失败同样保留已下好的归档：1 GB 的包重下太贵，下次重试直接复用。
+        let _ = fs::remove_dir_all(&extract_dir);
+        guard.keep_partial();
+        return Err(format!("解压失败: {}（已保留下载包，重试不用重下）", e));
     }
 
     crate::commands::foundation::owned_process::ensure_running("sdk")?;
@@ -189,7 +193,9 @@ pub(super) async fn do_install(
     };
 
     if let Err(e) = move_extract_to_dest(&src_dir, &dest_dir, def.merge_extracted_subdirs) {
-        return Err(format!("安装失败: {}", e));
+        // 安装阶段失败也留着归档：重试时不必再走一遍 1 GB 的下载。
+        guard.keep_partial();
+        return Err(format!("安装失败: {}（已保留下载包，重试不用重下）", e));
     }
 
     // _guard 在此之后 drop 时会清理 temp_dir（正常流程也清理）

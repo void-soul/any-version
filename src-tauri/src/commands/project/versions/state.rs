@@ -45,12 +45,36 @@ pub(super) struct ActiveInstallEntry {
     pub cancellation: crate::commands::foundation::owned_process::Cancellation,
 }
 
+/// 临时目录守卫：正常结束（含出错）时删掉临时目录。
+///
+/// **保留半截包**：下载中断时（如 1 GB 的 nRF 工具链下到一半断网），
+/// 目录里的半截包是下次断点续传的原料 —— 这时要 `keep_partial()` 跳过清理，
+/// 否则用户每次都要从头再下 1 GB。
 pub(super) struct TempDirGuard {
     pub(super) path: PathBuf,
+    /// 置位后 drop 时**不**删除目录（保留断点文件）。
+    keep_partial: bool,
+}
+
+impl TempDirGuard {
+    pub(super) fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            keep_partial: false,
+        }
+    }
+
+    /// 保留目录里的半截包，供下次断点续传使用。
+    pub(super) fn keep_partial(&mut self) {
+        self.keep_partial = true;
+    }
 }
 
 impl Drop for TempDirGuard {
     fn drop(&mut self) {
+        if self.keep_partial {
+            return;
+        }
         if self.path.exists() {
             let _ = fs::remove_dir_all(&self.path);
         }

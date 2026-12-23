@@ -202,3 +202,123 @@ fn ghidra_tag_and_asset_prefix_are_derived_from_the_bare_version() {
     assert_eq!(format!("Ghidra_{}_build", v), "Ghidra_12.1.4_build");
     assert_eq!(format!("ghidra_{}_PUBLIC_", v), "ghidra_12.1.4_PUBLIC_");
 }
+
+/// 断点续传的请求头：本地有数据才带 Range。
+#[test]
+fn range_header_only_present_when_local_data_exists() {
+    assert_eq!(super::archives::range_header(0), None);
+    assert_eq!(
+        super::archives::range_header(5_714_149).as_deref(),
+        Some("bytes=5714149-")
+    );
+}
+
+/// 续传时总长度要加上断点，否则进度条永远显示很小。
+#[test]
+fn total_length_adds_resume_offset() {
+    assert_eq!(super::archives::total_length(Some(100), 0), 100);
+    assert_eq!(super::archives::total_length(Some(100), 900), 1000);
+    assert_eq!(super::archives::total_length(None, 900), 0);
+}
+
+/// 临时目录名里的非法字符要换成下划线（Windows 文件名限制）。
+#[test]
+fn dir_component_sanitizer_replaces_unsafe_chars() {
+    assert_eq!(super::archives::sanitize_dir_component("v3.4.3"), "v3.4.3");
+    assert_eq!(
+        super::archives::sanitize_dir_component("26.0.2+10"),
+        "26.0.2+10"
+    );
+    assert_eq!(
+        super::archives::sanitize_dir_component("a/b\\c:d"),
+        "a_b_c_d"
+    );
+    assert_eq!(super::archives::sanitize_dir_component(""), "unnamed");
+    assert_eq!(super::archives::sanitize_dir_component(".."), "unnamed");
+}
+
+/// 陈旧判定规则：超过阈值才算陈旧。
+#[test]
+fn stale_rule_uses_age_threshold() {
+    let now = 1_800_000_000u64;
+    let day = 24 * 3600;
+    assert!(super::archives::is_stale(now - 8 * day, now, 7 * day));
+    assert!(!super::archives::is_stale(now - 1 * day, now, 7 * day));
+    assert!(!super::archives::is_stale(now, now, 7 * day));
+}
+
+/// 别的模块的目录（名字里没有下划线）不能被清理；新的半截包也要留着。
+#[test]
+fn cleanup_keeps_foreign_and_fresh_temp_dirs() {
+    let root = std::env::temp_dir().join(format!("kira-tmp-cleanup-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).expect("create temp root");
+
+    let fresh = root.join("sdk_v3.4.3");
+    let foreign = root.join("ocr-assets");
+    for dir in [&fresh, &foreign] {
+        std::fs::create_dir_all(dir).expect("create dir");
+    }
+
+    super::archives::cleanup_stale_temp_dirs(&root);
+
+    assert!(fresh.exists(), "新目录要保留（半截包还要用来续传）");
+    assert!(foreign.exists(), "别的模块的目录不能误删");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 下载失败时保留半截包（下次断点续传），成功时才清理临时目录。
+#[test]
+fn temp_dir_guard_keeps_partial_only_when_asked() {
+    let root = std::env::temp_dir().join(format!("kira-tmp-guard-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+
+    let keep_dir = root.join("keep");
+    std::fs::create_dir_all(&keep_dir).expect("create keep dir");
+    {
+        let mut guard = super::TempDirGuard::new(keep_dir.clone());
+        guard.keep_partial();
+    }
+    assert!(keep_dir.exists(), "标了保留就不该删");
+
+    let drop_dir = root.join("drop");
+    std::fs::create_dir_all(&drop_dir).expect("create drop dir");
+    {
+        let _guard = super::TempDirGuard::new(drop_dir.clone());
+    }
+    assert!(!drop_dir.exists(), "默认要清理");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 半截包必须属于同一个 URL 才能续传（否则宁可直接重下）。
+#[test]
+fn resume_requires_matching_url_marker() {
+    let root = std::env::temp_dir().join(format!("kira-resume-marker-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).expect("create root");
+    let dest = root.join("archive.tar.gz");
+    std::fs::write(&dest, b"partial").expect("write partial");
+
+    // 没有来源标记：来源不明，不续传。
+    assert!(!super::archives::can_resume(
+        &dest,
+        "https://example.test/a.tar.gz"
+    ));
+    // 标记一致：可以续传。
+    std::fs::write(
+        super::archives::resume_marker_path(&dest),
+        "https://example.test/a.tar.gz",
+    )
+    .expect("write marker");
+    assert!(super::archives::can_resume(
+        &dest,
+        "https://example.test/a.tar.gz"
+    ));
+    // 标记不一致（同一个版本换了下载地址）：不能续传。
+    assert!(!super::archives::can_resume(
+        &dest,
+        "https://example.test/b.tar.gz"
+    ));
+
+    let _ = std::fs::remove_dir_all(&root);
+}

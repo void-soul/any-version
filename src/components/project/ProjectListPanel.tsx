@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Search, RefreshCw, KeyRound } from "lucide-react";
 import type { ProjectStatus, ProjectCategory } from "./types";
 import { categoryLabel } from "./types";
+import { formatVersionLabel } from "./versionLabel";
 import VexEmptyState from "../VexEmptyState";
 import { GithubTokenDialog } from "./GithubTokenDialog";
 
@@ -160,7 +161,7 @@ export default function ProjectListPanel({
                   {p.installed ? (
                     p.active_version ? (
                       <span className="px-1.5 py-px rounded text-micro font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
-                        v{p.active_version}
+                        {formatVersionLabel(p.active_version)}
                       </span>
                     ) : (
                       <span className="px-1.5 py-px rounded text-micro font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">{t("projlist.installed")}</span>
