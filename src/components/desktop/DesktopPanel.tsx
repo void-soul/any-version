@@ -15,12 +15,16 @@ import {
   Unlock,
 } from "lucide-react";
 import { btnPrimary, btnSecondary } from "../shared/Button";
+import { toast } from "../shared/Toast";
 import { moduleLabel } from "../../moduleCatalog";
 import {
   desktopApi,
+  DESKTOP_WIDGET_ERRORS_EVENT,
+  DESKTOP_WIDGETS_HIDDEN_EVENT,
   LAYOUT_UPDATED_EVENT,
   type DesktopLayout,
   type DesktopWidget,
+  type DesktopWidgetErrors,
   type WidgetKind,
 } from "./desktopApi";
 import {
@@ -84,15 +88,42 @@ export default function DesktopPanel() {
       .catch((err) => {
         if (!disposed) reportInvokeError(err, "desktop.panel.listenAppearance");
       });
+    // 组件窗口部分失败：后端不再整体报错，只广播失败明细 —— 这里说出具体是哪些组件、什么原因。
+    listen<DesktopWidgetErrors>(DESKTOP_WIDGET_ERRORS_EVENT, (event) => {
+      const payload = event.payload;
+      const count = payload?.count ?? payload?.errors?.length ?? 0;
+      const first = payload?.errors?.[0] ?? "";
+      toast(t("desktop.widgetErrors", { count, first }), "err");
+    })
+      .then(register)
+      .catch((err) => {
+        if (!disposed) reportInvokeError(err, "desktop.panel.listenWidgetErrors");
+      });
+    // 双击桌面空白把组件全收起来了：给一句提示 + 恢复入口，别让用户以为组件丢了。
+    listen(DESKTOP_WIDGETS_HIDDEN_EVENT, () => {
+      toast(t("desktop.widgetsHiddenHint"), "ok");
+    })
+      .then(register)
+      .catch((err) => {
+        if (!disposed) reportInvokeError(err, "desktop.panel.listenWidgetsHidden");
+      });
     return () => {
       disposed = true;
       stops.forEach((stop) => stop());
     };
   }, [loadLayout, loadAppearance]);
 
+  /** 失败提示要带上后端给出的**真实原因**，别只剩一句「保存失败」。 */
   const failMessage = useCallback(
-    (context: string, message: string) => (err: unknown) =>
-      reportInvokeError(err, { context, notify: true, message }),
+    (context: string, fallback: string) => (err: unknown) => {
+      const raw = err instanceof Error ? err.message : String(err ?? "");
+      const detail = raw && raw !== "null" && raw !== "undefined" && raw.length <= 160 ? raw : "";
+      reportInvokeError(err, {
+        context,
+        notify: true,
+        message: detail ? `${fallback}：${detail}` : fallback,
+      });
+    },
     [],
   );
 
@@ -157,7 +188,11 @@ export default function DesktopPanel() {
     setBusy("feature");
     desktopApi
       .setFeatureEnabled(!featureEnabled)
-      .then((next) => setLayout(next))
+      .then((next) => {
+        setLayout(next);
+        // 关闭总开关会把所有组件窗口收起来：明确告诉用户去哪儿找回来。
+        if (featureEnabled) toast(t("desktop.featureOffToast"), "ok");
+      })
       .catch(failMessage("desktop.panel.setFeature", t("desktop.saveFailed")))
       .finally(() => setBusy(null));
   };
@@ -170,6 +205,7 @@ export default function DesktopPanel() {
 
   const widgets = layout?.widgets ?? [];
   const featureEnabled = !!layout?.enabled;
+  const hiddenCount = widgets.filter((widget) => !widget.visible).length;
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-4">
@@ -217,6 +253,36 @@ export default function DesktopPanel() {
 
       {error && (
         <div className="ui-note-error rounded-card px-3 py-2 text-caption">{error}</div>
+      )}
+
+      {/* 组件「不见了」的自救入口：总开关关着，或有组件处于隐藏状态时明确说出来。 */}
+      {!featureEnabled && widgets.length > 0 && (
+        <div className="ui-note flex flex-wrap items-center justify-between gap-2 rounded-card px-3 py-2 text-caption">
+          <span>{t("desktop.featureOffBanner")}</span>
+          <button
+            type="button"
+            className={btnPrimary}
+            disabled={busy === "feature" || !layout}
+            onClick={toggleFeature}
+          >
+            {t("desktop.featureEnable")}
+          </button>
+        </div>
+      )}
+
+      {featureEnabled && hiddenCount > 0 && (
+        <div className="ui-note flex flex-wrap items-center justify-between gap-2 rounded-card px-3 py-2 text-caption">
+          <span>{t("desktop.hiddenCountHint", { count: hiddenCount })}</span>
+          <button
+            type="button"
+            className={btnSecondary}
+            disabled={busy === "all" || widgets.length === 0}
+            onClick={() => setAllVisible(true)}
+          >
+            <Eye className="mr-1 h-3.5 w-3.5" />
+            {t("desktop.showAll")}
+          </button>
+        </div>
       )}
 
       <section className="ui-card p-3">

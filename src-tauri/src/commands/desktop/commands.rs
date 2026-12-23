@@ -13,6 +13,31 @@ fn emit_layout(app: &AppHandle, layout: &DesktopLayout) {
     }
 }
 
+/// 组件窗口创建失败明细事件（payload：`{ count, errors }`）。
+///
+/// 「全部显示」时可能只有个别组件窗口创建失败（WebView 资源、父子窗口挂接等）。
+/// 旧行为是把所有失败拼成一条错误整体抛回，前端统一弹「保存失败」——
+/// 用户看到的是「全都没开成」，实际却有十几个组件已经打开了（2026-12-23 反馈）。
+/// 现在改为：**已生效的照常返回**，失败明细单独广播，由前端提示具体原因。
+pub const DESKTOP_WIDGET_ERRORS_EVENT: &str = "desktop-widget-errors";
+
+/// 双击桌面空白把全部组件隐藏时广播（前端据此提示恢复入口）。
+pub const DESKTOP_WIDGETS_HIDDEN_EVENT: &str = "desktop-widgets-hidden";
+
+/// 广播组件窗口失败明细（失败不阻断其余组件）。
+fn emit_widget_errors(app: &AppHandle, errors: &[String]) {
+    if errors.is_empty() {
+        return;
+    }
+    crate::exit_log::exit_log(&format!(
+        "[desktop] 有 {} 个组件窗口创建失败: {}",
+        errors.len(),
+        errors.join("；")
+    ));
+    let payload = serde_json::json!({ "count": errors.len(), "errors": errors });
+    let _ = app.emit(DESKTOP_WIDGET_ERRORS_EVENT, payload);
+}
+
 /// 在布局锁内读取 → 修改 → 夹取 → 落盘，返回夹取后的布局和闭包结果。
 fn mutate_and_save<R>(
     app: &AppHandle,
@@ -204,7 +229,20 @@ pub async fn desktop_set_widget_visible(
     })?;
     emit_layout(&app, &layout);
     if visible {
-        windows::create_widget_window(&app, &widget)?;
+        if let Err(err) = windows::create_widget_window(&app, &widget) {
+            // 窗口没起来就不能让布局说「可见」：回滚成隐藏，否则界面显示已打开、
+            // 桌面上却没有窗口（用户侧表现：点了没反应，还以为保存失败）。
+            if let Ok((rolled_back, ())) = mutate_and_save(&app, |layout, _| {
+                if let Some(target) = layout.widgets.iter_mut().find(|w| w.id == widget.id) {
+                    target.visible = false;
+                }
+                Ok(())
+            }) {
+                // 回滚后的布局要广播出去，否则前端还停在「已显示」上。
+                emit_layout(&app, &rolled_back);
+            }
+            return Err(format!("打开组件窗口失败：{err}"));
+        }
     } else {
         windows::destroy_widget_window(&app, &id);
     }
@@ -255,7 +293,7 @@ fn apply_all_visible(app: &AppHandle, visible: bool) -> Result<DesktopLayout, St
     if visible {
         for widget in &widgets {
             if let Err(err) = windows::create_widget_window(app, widget) {
-                errors.push(err);
+                errors.push(format!("{}：{err}", widget.kind));
             }
         }
     } else if let Err(err) = windows::close_all_widget_windows(app) {
@@ -266,7 +304,10 @@ fn apply_all_visible(app: &AppHandle, visible: bool) -> Result<DesktopLayout, St
     if errors.is_empty() {
         Ok(layout)
     } else {
-        Err(errors.join("；"))
+        // 部分失败**不再整体报错**：已经打开的组件要留在桌面上，
+        // 只把失败明细广播出去（前端显示具体哪个组件、什么原因）。
+        emit_widget_errors(app, &errors);
+        Ok(layout)
     }
 }
 
@@ -284,6 +325,12 @@ pub fn toggle_all_widgets_from_hook(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     };
     apply_all_visible(app, visible)?;
+    if !visible {
+        // 双击桌面空白把全部组件收起来了：给前端一个提示事件，
+        // 让用户知道「组件被隐藏了」并能在面板里一键恢复（2026-12-23 反馈：
+        // 组件突然全没了，用户完全不知道发生过什么）。
+        let _ = app.emit(DESKTOP_WIDGETS_HIDDEN_EVENT, ());
+    }
     Ok(())
 }
 
@@ -320,16 +367,16 @@ pub async fn desktop_set_feature_enabled(
     } else {
         runtime::stop();
         if let Err(err) = windows::close_all_widget_windows(&app) {
+            // 关闭总开关失败也要把真实原因说出来，别笼统报「保存失败」。
             errors.push(err);
         }
         native_icons::apply_for_layout(&layout);
     }
     emit_layout(&app, &layout);
-    if errors.is_empty() {
-        Ok(layout)
-    } else {
-        Err(errors.join("；"))
+    if !errors.is_empty() {
+        emit_widget_errors(&app, &errors);
     }
+    Ok(layout)
 }
 
 #[tauri::command]

@@ -68,6 +68,15 @@ export interface ItemIcon {
 }
 
 export const LAYOUT_UPDATED_EVENT = "desktop-layout-updated";
+/** 组件窗口创建失败明细（部分失败时广播，已打开的组件照常保留）。 */
+export const DESKTOP_WIDGET_ERRORS_EVENT = "desktop-widget-errors";
+/** 双击桌面空白把全部组件隐藏时广播（用于提示恢复入口）。 */
+export const DESKTOP_WIDGETS_HIDDEN_EVENT = "desktop-widgets-hidden";
+
+export interface DesktopWidgetErrors {
+  count: number;
+  errors: string[];
+}
 
 export interface WidgetProps {
   widget: DesktopWidget;

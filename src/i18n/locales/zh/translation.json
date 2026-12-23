@@ -6865,6 +6865,11 @@
     "remove": "移除组件",
     "removeFailed": "移除组件失败",
     "saveFailed": "保存桌面组件设置失败",
+    "widgetErrors": "{{count}} 个组件窗口打开失败：{{first}}",
+    "widgetsHiddenHint": "已隐藏全部桌面组件，可在桌面组件面板点「全部显示」恢复",
+    "featureOffBanner": "桌面组件功能已关闭，组件窗口已全部隐藏",
+    "featureOffToast": "已关闭桌面组件功能，所有组件窗口已隐藏",
+    "hiddenCountHint": "有 {{count}} 个组件处于隐藏状态",
     "moduleDisabled": "模块已禁用",
     "disabledHint": "该模块已禁用，请先在设置中启用后再添加",
     "alreadyAdded": "已添加",
@@ -6981,7 +6986,12 @@
       "allCategories": "全部分类",
       "star": "设为星标",
       "unstar": "取消星标",
-      "starFailed": "更新星标失败"
+      "starFailed": "更新星标失败",
+      "aiSearch": "AI 搜索",
+      "aiSearchPlaceholder": "用一句话描述你要找的收藏…",
+      "aiSearchRunning": "AI 检索中…",
+      "aiSearchFailed": "AI 搜索失败",
+      "aiSearchHint": "AI 会检索收藏库并给出答案"
     },
     "buddyCredit": {
       "remain": "剩余积分",
@@ -7112,7 +7122,15 @@
       "empty": "还没有启动项",
       "noMatch": "没有匹配的启动项",
       "launchFailed": "启动失败",
-      "loadFailed": "读取启动项失败"
+      "loadFailed": "读取启动项失败",
+      "advancedSearchHint": "高级搜索：支持拼音首字母、备注与目标路径，并可搜到本机文件",
+      "categoryUncategorized": "未分类",
+      "categoryEmpty": "该类目暂无启动项",
+      "fileResults": "本机文件",
+      "fileSearchFailed": "搜索本机文件失败",
+      "fileSearching": "搜索本机文件中…",
+      "openUrl": "打开网址",
+      "toggleGroup": "折叠 / 展开类目"
     },
     "rdp": {
       "searchPlaceholder": "搜索连接…",

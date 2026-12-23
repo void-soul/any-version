@@ -6937,6 +6937,11 @@
     "remove": "Remove widget",
     "removeFailed": "Failed to remove widget",
     "saveFailed": "Failed to save desktop widgets",
+    "widgetErrors": "{{count}} widget window(s) failed to open: {{first}}",
+    "widgetsHiddenHint": "All desktop widgets were hidden. Use “Show all” in the desktop panel to restore them.",
+    "featureOffBanner": "The desktop widget feature is off, so every widget window is hidden.",
+    "featureOffToast": "Desktop widget feature turned off; all widget windows are hidden.",
+    "hiddenCountHint": "{{count}} widget(s) are currently hidden.",
     "moduleDisabled": "Module disabled",
     "disabledHint": "This module is disabled. Enable it in Settings first.",
     "alreadyAdded": "Added",
@@ -7053,7 +7058,12 @@
       "allCategories": "All categories",
       "star": "Star",
       "unstar": "Unstar",
-      "starFailed": "Failed to update star"
+      "starFailed": "Failed to update star",
+      "aiSearch": "AI search",
+      "aiSearchPlaceholder": "Describe what you are looking for…",
+      "aiSearchRunning": "AI searching…",
+      "aiSearchFailed": "AI search failed",
+      "aiSearchHint": "AI searches your favorites library and answers with the results"
     },
     "buddyCredit": {
       "remain": "Remaining credits",
@@ -7184,7 +7194,15 @@
       "empty": "No launcher items yet",
       "noMatch": "No matching launcher items",
       "launchFailed": "Failed to launch",
-      "loadFailed": "Failed to load launcher items"
+      "loadFailed": "Failed to load launcher items",
+      "advancedSearchHint": "Advanced search: pinyin initials, remark, target path, and local files",
+      "categoryUncategorized": "Uncategorized",
+      "categoryEmpty": "No launcher items in this category",
+      "fileResults": "Local files",
+      "fileSearchFailed": "Failed to search local files",
+      "fileSearching": "Searching local files…",
+      "openUrl": "Open URL",
+      "toggleGroup": "Collapse / expand category"
     },
     "rdp": {
       "searchPlaceholder": "Search connections…",

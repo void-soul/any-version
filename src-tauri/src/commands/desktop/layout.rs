@@ -19,23 +19,23 @@ pub fn layout_file_path() -> PathBuf {
     crate::commands::foundation::get_data_dir().join("desktop_widgets.json")
 }
 
-/// 读取布局；文件不存在返回默认布局，损坏时把原文件改名为 `.bad` 备份并回退默认布局。
-pub fn load_layout_from(path: &Path) -> DesktopLayout {
+/// 读取布局文件原始内容（**不做归一化**）。
+///
+/// - `Ok(None)`：文件不存在或读不出来（读失败已写日志）。
+/// - `Err(())`：文件损坏（已备份为 `.bad`，调用方应回退默认布局）。
+fn read_layout_file(path: &Path) -> Result<Option<DesktopLayout>, ()> {
     if !path.exists() {
-        return DesktopLayout::default();
+        return Ok(None);
     }
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(err) => {
             crate::exit_log::exit_log(&format!("[desktop] 读取布局失败: {err}"));
-            return DesktopLayout::default();
+            return Ok(None);
         }
     };
     match serde_json::from_slice::<DesktopLayout>(&bytes) {
-        Ok(mut layout) => {
-            normalize_layout(&mut layout);
-            layout
-        }
+        Ok(layout) => Ok(Some(layout)),
         Err(err) => {
             let backup = backup_path(path);
             if let Err(rename_err) = std::fs::rename(path, &backup) {
@@ -48,8 +48,19 @@ pub fn load_layout_from(path: &Path) -> DesktopLayout {
                     backup.display()
                 ));
             }
-            DesktopLayout::default()
+            Err(())
         }
+    }
+}
+
+/// 读取布局；文件不存在返回默认布局，损坏时把原文件改名为 `.bad` 备份并回退默认布局。
+pub fn load_layout_from(path: &Path) -> DesktopLayout {
+    match read_layout_file(path) {
+        Ok(Some(mut layout)) => {
+            normalize_layout(&mut layout);
+            layout
+        }
+        _ => DesktopLayout::default(),
     }
 }
 
@@ -76,7 +87,14 @@ pub fn save_layout_to(path: &Path, layout: &DesktopLayout) -> Result<(), String>
     Ok(())
 }
 
-/// 清理无效条目：保留已知 kind、去重 id、保证 config 为对象。
+/// 清理无效条目：保留已知 kind、同 kind 只保留最后一个、去重 id、保证 config 为对象。
+///
+/// **同 kind 只保留最后一个**（2026-12-23）：规则「每种组件只允许一个」是在
+/// `desktop_add_widget` 里加的，但**存量布局**里可能有加规则之前添加的同 kind 组件。
+/// 面板的「已添加」判断按 kind 走，于是这类布局会让该 kind 永远显示「已添加」、
+/// 再也加不进去（用户侧表现：某个组件加不上、也没有任何提示）。
+/// 保留**后出现**的那个（后来调整过的那个通常是用户真正在用的），丢弃更早的，
+/// 并写一行日志便于追溯被清掉了哪些条目。
 pub fn normalize_layout(layout: &mut DesktopLayout) {
     // v3 起用 enabled 作为桌面组件功能总开关；旧布局无此字段，迁移为开启（系统桌面仅在确实有组件时隐藏）。
     if layout.version < 3 {
@@ -96,6 +114,30 @@ pub fn normalize_layout(layout: &mut DesktopLayout) {
         }
         true
     });
+    dedupe_widget_kinds(layout);
+}
+
+/// 同 kind 只保留最后一个，其余丢弃（保留数组里的相对顺序）。
+fn dedupe_widget_kinds(layout: &mut DesktopLayout) {
+    let mut last_index: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for (index, widget) in layout.widgets.iter().enumerate() {
+        last_index.insert(widget.kind.clone(), index);
+    }
+    let widgets = std::mem::take(&mut layout.widgets);
+    let mut dropped: Vec<String> = Vec::new();
+    for (index, widget) in widgets.into_iter().enumerate() {
+        if last_index.get(&widget.kind) == Some(&index) {
+            layout.widgets.push(widget);
+        } else {
+            dropped.push(format!("{}({})", widget.kind, widget.id));
+        }
+    }
+    if !dropped.is_empty() {
+        crate::exit_log::exit_log(&format!(
+            "[desktop] 清理重复组件（同 kind 只保留最后一个）: {}",
+            dropped.join(", ")
+        ));
+    }
 }
 
 /// 把单个组件的尺寸与位置夹取到主显示器工作区内。
@@ -160,16 +202,28 @@ pub fn read_layout_clamped(bounds: &ScreenBounds) -> DesktopLayout {
     layout
 }
 
-/// 读取布局 + 持久化夹取结果，返回夹取后的布局（仅在有变化时写盘）。
+/// 读取布局 + 持久化归一化/夹取结果，返回夹取后的布局（仅在有变化时写盘）。
+///
+/// 与磁盘上的**原始内容**比对：归一化（丢弃未知 kind、同 kind 去重、修正 config）
+/// 同样会改数据，变了就写回——否则同 kind 重复的脏条目会一直留在布局文件里，
+/// 每次启动都要重新清理一遍。
 pub fn load_and_persist_clamped(bounds: &ScreenBounds) -> DesktopLayout {
-    let mut layout = load_layout_from(&layout_file_path());
-    let mut before = layout.clone();
-    normalize_layout(&mut before);
+    load_and_persist_clamped_from(&layout_file_path(), bounds)
+}
+
+/// 同上，但指定布局文件路径（便于单测）。
+pub fn load_and_persist_clamped_from(path: &Path, bounds: &ScreenBounds) -> DesktopLayout {
+    let raw = match read_layout_file(path) {
+        Ok(Some(raw)) => raw,
+        // 文件不存在 / 读失败 / 损坏（已备份）：回退默认布局，不写盘。
+        _ => return DesktopLayout::default(),
+    };
+    let mut layout = raw.clone();
     normalize_layout(&mut layout);
     clamp_layout(&mut layout, bounds);
-    if layout != before {
-        if let Err(err) = save_layout_to(&layout_file_path(), &layout) {
-            crate::exit_log::exit_log(&format!("[desktop] 保存夹取后的布局失败: {err}"));
+    if layout != raw {
+        if let Err(err) = save_layout_to(path, &layout) {
+            crate::exit_log::exit_log(&format!("[desktop] 保存归一化后的布局失败: {err}"));
         }
     }
     layout

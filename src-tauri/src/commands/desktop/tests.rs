@@ -371,3 +371,69 @@ fn icon_cache_reuses_same_mtime_and_invalidates_on_change() {
     assert_eq!(cached.as_deref(), Some("icon-b"));
     assert_eq!(calls, 2);
 }
+
+#[test]
+fn normalize_keeps_only_the_last_widget_of_each_kind() {
+    // 存量布局里可能有加「每 kind 唯一」规则之前添加的同 kind 组件：
+    // 面板按 kind 判「已添加」，这类布局会让该 kind 永远加不进去。
+    let mut layout = DesktopLayout {
+        version: LAYOUT_VERSION,
+        enabled: true,
+        widgets: vec![
+            sample_widget("w-old", KIND_BUDDY_CREDIT),
+            sample_widget("w-music", KIND_MUSIC),
+            sample_widget("w-new", KIND_BUDDY_CREDIT),
+        ],
+    };
+    normalize_layout(&mut layout);
+    let ids: Vec<&str> = layout.widgets.iter().map(|w| w.id.as_str()).collect();
+    assert_eq!(ids, vec!["w-music", "w-new"], "同 kind 只保留最后一个");
+    assert!(!layout.widgets.iter().any(|w| w.id == "w-old"));
+}
+
+#[test]
+fn normalize_does_not_drop_widgets_of_distinct_kinds() {
+    let mut layout = DesktopLayout {
+        version: LAYOUT_VERSION,
+        enabled: true,
+        widgets: vec![
+            sample_widget("w-1", KIND_MUSIC),
+            sample_widget("w-2", KIND_TASKS),
+            sample_widget("w-3", KIND_FAVORITES),
+        ],
+    };
+    normalize_layout(&mut layout);
+    assert_eq!(layout.widgets.len(), 3);
+}
+
+#[test]
+fn load_and_persist_writes_back_deduplicated_layout() {
+    // 同 kind 重复的脏数据必须被写回磁盘，否则每次启动都要重新清理一遍。
+    let dir = temp_dir("dedupe-persist");
+    let path = dir.join("desktop_widgets.json");
+    let mut layout = DesktopLayout {
+        version: LAYOUT_VERSION,
+        enabled: true,
+        widgets: vec![
+            sample_widget("w-old", KIND_BUDDY_CREDIT),
+            sample_widget("w-new", KIND_BUDDY_CREDIT),
+        ],
+    };
+    save_layout_to(&path, &layout).expect("save layout");
+
+    let bounds = ScreenBounds {
+        x: 0,
+        y: 0,
+        width: 1920,
+        height: 1040,
+    };
+    let loaded = load_and_persist_clamped_from(&path, &bounds);
+    let ids: Vec<&str> = loaded.widgets.iter().map(|w| w.id.as_str()).collect();
+    assert_eq!(ids, vec!["w-new"]);
+
+    // 磁盘上的文件也已经被清理过：再读一次不会再产生变化。
+    let reread = load_layout_from(&path);
+    let reread_ids: Vec<&str> = reread.widgets.iter().map(|w| w.id.as_str()).collect();
+    assert_eq!(reread_ids, vec!["w-new"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
