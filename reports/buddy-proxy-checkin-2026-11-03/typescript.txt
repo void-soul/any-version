@@ -1,3 +1,0 @@
-Command: npx tsc --noEmit
-Exit code: 0
-No compiler diagnostics.
