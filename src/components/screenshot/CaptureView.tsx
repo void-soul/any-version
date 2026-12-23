@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { redo, undo, type Rect } from "./annotationModel";
 import CaptureOverlays from "./CaptureOverlays";
-import CaptureToolbarLayer from "./CaptureToolbarLayer";
+import SelectionBarsLayer from "./SelectionBarsLayer";
 import {
   cancelScreenshot,
   type ScreenshotMonitor,
@@ -454,19 +454,11 @@ export default function CaptureView({ monitor, bg, info, uiScale: initialUiScale
           onTogglePicker={togglePicker}
         />
       )}
-      {hasSelection && selection && !recorded && !recordMode && (
-        <SelectionPanel
-          shape={selection}
-          monitor={monitor}
-          uiScale={uiScale}
-          viewport={viewport}
-          onShapeKind={changeKind}
-          onCornerRadius={setCornerRadius}
-          onBoundsField={setBoundsField}
-        />
-      )}
       {hasSelection && (
-        <CaptureToolbarLayer
+        <SelectionBarsLayer
+          topBar={selection && !recorded && !recordMode ? (
+            <SelectionPanel shape={selection} monitor={monitor} onShapeKind={changeKind} onCornerRadius={setCornerRadius} onBoundsField={setBoundsField} />
+          ) : null}
           toolbar={toolbar}
           selection={rectToCss(crop, uiScale)}
           viewport={viewport}
