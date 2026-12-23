@@ -29,6 +29,8 @@ mod archives;
 pub(crate) use archives::*;
 mod downloads;
 pub(crate) use downloads::*;
+mod asset_index;
+pub(crate) use asset_index::*;
 
 #[cfg(test)]
 #[path = "versions/tests.rs"]

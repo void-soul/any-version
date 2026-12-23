@@ -1,0 +1,8 @@
+[
+  {
+    "name": "ZEPHYR_SDK_INSTALL_DIR",
+    "desc": "nRF Connect SDK 工具链根目录（Zephyr SDK 布局：arm-zephyr-eabi / x86_64-zephyr-elf / usr）",
+    "check_type": "path",
+    "tier": "core"
+  }
+]

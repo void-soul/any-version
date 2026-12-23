@@ -1,0 +1,23 @@
+[
+  {
+    "pattern": {
+      "type": "env_bin",
+      "env_var": "ZEPHYR_SDK_INSTALL_DIR",
+      "bin_sub": "arm-zephyr-eabi\\bin",
+      "exe_name": "arm-zephyr-eabi-gcc.exe"
+    },
+    "source_label": "ZEPHYR_SDK_INSTALL_DIR",
+    "priority": 10,
+    "root_offset": 1
+  },
+  {
+    "pattern": {
+      "type": "path_contains",
+      "path_key": "ncs\\toolchains",
+      "exe_name": "arm-zephyr-eabi-gcc.exe"
+    },
+    "source_label": "nRF Connect SDK 工具链目录",
+    "priority": 40,
+    "root_offset": 1
+  }
+]

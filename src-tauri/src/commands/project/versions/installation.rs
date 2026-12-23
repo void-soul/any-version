@@ -42,11 +42,16 @@ pub async fn project_install_version(
         if !delegation.version_control {
             return Err("项目尚未开启“版本控制与下载”功能，无法下载/安装版本".to_string());
         }
-        // 配了 github_asset 的托管物走 assets 解析（资产名里有推不出来的值，例如 Ghidra 的构建日期）；
-        // 其余走 URL 模板。两条路径互斥，未配置时行为与从前完全一致。
-        let dl_info = match async_resolve_github_asset(&id, &version).await? {
+        // 三条取址路径互斥（配了哪个走哪个，未配置时行为与从前完全一致）：
+        // - asset_index：JSON 资源索引（NCS 官方工具链包，文件名带不可推导的 bundle ID）；
+        // - github_asset：GitHub release 的 assets（Ghidra 的构建日期）；
+        // - 其余：URL 模板。
+        let dl_info = match async_resolve_asset_index(&id, &version).await? {
             Some(info) => info,
-            None => get_download_url(&id, &version)?,
+            None => match async_resolve_github_asset(&id, &version).await? {
+                Some(info) => info,
+                None => get_download_url(&id, &version)?,
+            },
         };
 
         let cancellation = crate::commands::foundation::owned_process::Cancellation::default();

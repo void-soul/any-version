@@ -1,0 +1,41 @@
+{
+  "id": "nrf-util",
+  "display_name": "nRF Util",
+  "category": "tool",
+  "official_website": "https://www.nordicsemi.com/Products/Development-tools/nrf-util",
+  "bin_dirs": [
+    "data/bin"
+  ],
+  "has_cache": false,
+  "has_mirror": false,
+  "mirror_options": null,
+  "has_pkg": false,
+  "pkg_manager": null,
+  "pkg_homepage_template": null,
+  "is_service": false,
+  "simple_mode": false,
+  "default_port": null,
+  "config_file": null,
+  "start_cmd": null,
+  "stop_cmd": null,
+  "version_cmd": "nrfutil --version",
+  "version_exe": "nrfutil",
+  "version_parse_regex": "nrfutil (\\d+\\.\\d+\\.\\d+)",
+  "download_url_template": "https://files.nordicsemi.com/artifactory/swtools/external/nrfutil/packages/nrfutil/nrfutil-x86_64-pc-windows-msvc-{version}.tar.gz",
+  "download_file_ext": "tar.gz",
+  "extract_subdir": "nrfutil-x86_64-pc-windows-msvc-{version}",
+  "remote_versions_url": "https://files.nordicsemi.com/artifactory/api/storage/swtools/external/nrfutil/packages/nrfutil",
+  "remote_versions_config": {
+    "type": "json_api",
+    "response_type": "object_with_array",
+    "array_field": "children",
+    "version_field": "uri",
+    "version_transform": "trim_prefix:/;trim_prefix:nrfutil-x86_64-pc-windows-msvc-;trim_suffix:.tar.gz",
+    "exclude_version_patterns": [
+      "-(darwin|linux)",
+      "-alpha"
+    ],
+    "sort_by_version": true,
+    "reverse": true
+  }
+}

@@ -15,12 +15,13 @@ pub fn has_version_source(def: &ProjectDef) -> bool {
     def.remote_versions_config.is_some()
 }
 
-/// 会拼下载地址。五种方式任一即可：
-/// 通用模板、按版本前缀映射、GitHub release 资产、npm 包、git 仓库。
+/// 会拼下载地址。六种方式任一即可：
+/// 通用模板、按版本前缀映射、GitHub release 资产、JSON 资源索引、npm 包、git 仓库。
 pub fn has_download_url_builder(def: &ProjectDef) -> bool {
     def.download_url_template.is_some()
         || def.version_url_prefix_map.is_some()
         || def.github_asset.is_some()
+        || def.asset_index.is_some()
         || def.npm_pkg_name.is_some()
         || def.is_git_repo
 }
@@ -37,7 +38,11 @@ pub fn supports_online_install(def: &ProjectDef) -> bool {
 /// （清单有 8.10.1，映射表只写了 7./6./5./4./3.）。
 pub fn resolves_download_url(def: &ProjectDef, version: &str) -> bool {
     // 类型特定分支：有这些配置就不依赖版本号拼 URL
-    if def.github_asset.is_some() || def.npm_pkg_name.is_some() || def.is_git_repo {
+    if def.github_asset.is_some()
+        || def.asset_index.is_some()
+        || def.npm_pkg_name.is_some()
+        || def.is_git_repo
+    {
         return true;
     }
 

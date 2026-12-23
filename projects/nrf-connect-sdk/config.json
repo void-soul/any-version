@@ -1,0 +1,56 @@
+{
+  "id": "nrf-connect-sdk",
+  "display_name": "nRF Connect SDK",
+  "category": "tool",
+  "official_website": "https://www.nordicsemi.com/Products/Development-tools/nrf-connect-sdk",
+  "bin_dirs": [],
+  "has_cache": false,
+  "has_mirror": false,
+  "mirror_options": null,
+  "has_pkg": false,
+  "pkg_manager": null,
+  "pkg_homepage_template": null,
+  "is_service": false,
+  "simple_mode": false,
+  "default_port": null,
+  "config_file": null,
+  "start_cmd": null,
+  "stop_cmd": null,
+  "download_file_ext": "tar.gz",
+  "remote_versions_url": "https://files.nordicsemi.com/artifactory/NCS/external/bundles/v3/index-windows-x86_64.json",
+  "remote_versions_config": {
+    "type": "json_api",
+    "response_type": "array",
+    "version_field": "key",
+    "exclude_version_patterns": [
+      "^[0-9a-f]{10}$",
+      "-preview",
+      "-rc"
+    ],
+    "sort_by_version": true,
+    "reverse": true
+  },
+  "asset_index": {
+    "url": "https://files.nordicsemi.com/artifactory/NCS/external/bundles/v3/index-windows-x86_64.json",
+    "version_field": "key",
+    "file_field": "metadata.filename",
+    "file_field_alt": "toolchains.name",
+    "url_prefix": "https://files.nordicsemi.com/artifactory/NCS/external/bundles/v3/",
+    "file_ext": "tar.gz"
+  },
+  "user_configurable_vars": [
+    {
+      "name": "ZEPHYR_TOOLCHAIN_VARIANT",
+      "desc": "工具链变体（nRF Connect SDK 固定为 zephyr）",
+      "placeholder": "zephyr",
+      "options": [
+        "zephyr"
+      ]
+    },
+    {
+      "name": "ZEPHYR_BASE",
+      "desc": "nRF Connect SDK 源码目录（west 工作区，由 nrfutil sdk-manager install 安装到 C:\\ncs 下）",
+      "placeholder": "C:\\ncs\\v3.4.3\\sdk-nrf"
+    }
+  ]
+}
