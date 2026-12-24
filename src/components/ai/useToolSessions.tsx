@@ -171,7 +171,7 @@ const renderSessionPicker = () => selectedTool && (<div>
                           </div>
                         ) : sessionViewMode === "flat" ? (
                           filteredSessions.map(s => (
-                            <div key={s.session_id}
+                            <div data-ctx-row key={s.session_id}
                               className={`flex items-center px-3 py-2 text-tiny transition-all group ${
                                 selectedSession?.session_id === s.session_id ? "bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : "text-slate-400 hover:bg-white/[0.03] hover:text-slate-200"
                               }`}>
@@ -195,7 +195,7 @@ const renderSessionPicker = () => selectedTool && (<div>
                           ))
                         ) : (
                           sessionDirGroups.map(group => (
-                            <div key={group.dir}>
+                            <div data-ctx-row key={group.dir}>
                               <button onClick={() => toggleDirExpand(group.dir)}
                                 className="w-full flex items-center gap-2 px-3 py-2 text-tiny bg-white/[0.02] hover:bg-white/[0.04] text-slate-400 hover:text-slate-200 cursor-pointer sticky top-0 z-10">
                                 <ChevronRight className={`w-3 h-3 flex-shrink-0 transition-transform ${expandedDirs.has(group.dir) ? "rotate-90" : ""}`} />
@@ -204,7 +204,7 @@ const renderSessionPicker = () => selectedTool && (<div>
                                 <span className="text-micro text-slate-600 ml-auto">{group.sessions.length}</span>
                               </button>
                               {expandedDirs.has(group.dir) && group.sessions.map(s => (
-                                <div key={s.session_id}
+                                <div data-ctx-row key={s.session_id}
                                   className={`flex items-center pl-9 pr-3 py-2 text-tiny transition-all group ${
                                     selectedSession?.session_id === s.session_id ? "bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : "text-slate-400 hover:bg-white/[0.03] hover:text-slate-200"
                                   }`}>

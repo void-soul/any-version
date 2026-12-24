@@ -415,7 +415,7 @@ export default function SubscriptionsPanel({
           const pct = ui && ui.total > 0 ? Math.min(100, (used / ui.total) * 100) : 0;
           const st = status[it.id];
           return (
-            <div
+            <div data-ctx-row="click"
               key={it.id}
               onClick={() => doSelect(it)}
               className={`${cardCls} p-3 cursor-pointer transition-all ${

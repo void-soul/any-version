@@ -53,5 +53,6 @@ pub mod suno;
 pub mod rdp;
 pub mod ssh;
 pub mod screenshot;
+pub mod webview_tools;
 
 pub mod desktop;

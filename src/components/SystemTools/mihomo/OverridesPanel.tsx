@@ -1,3 +1,4 @@
+import { DevtoolsMenuItem } from "../../shared/contextMenu";
 import { useKeyedLoad } from "../../../utils/useKeyedLoad";
 import { reportInvokeError } from "../../../utils/invokeOrReport";
 // 覆写页 —— 1:1 复刻 clash-party src/renderer/src/pages/override.tsx
@@ -164,7 +165,7 @@ export default function OverridesPanel() {
       {/* 卡片网格 */}
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
         {items.map((item, index) => (
-          <div
+          <div data-ctx-row
             key={item.id}
             className={`${cardCls} p-3 cursor-pointer hover:border-white/20 relative`}
             onDoubleClick={() => setEditFile(item)}
@@ -215,6 +216,7 @@ export default function OverridesPanel() {
                 )}
                 <button className="w-full text-left px-3 py-2 text-caption text-rose-300 hover:bg-rose-500/15 cursor-pointer"
                   onClick={() => { remove(item.id); setMenuFor(null); }}>{t("overrides.delete")}</button>
+                <DevtoolsMenuItem className="flex w-full items-center gap-2 text-left px-3 py-2 text-caption text-slate-200 hover:bg-white/10 cursor-pointer" onDone={() => setMenuFor(null)} />
               </div>
             )}
           </div>

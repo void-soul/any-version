@@ -114,7 +114,7 @@ function RuleOverrideEditor({
       <div className="rounded-card border border-white/10 bg-white/[0.02] divide-y divide-white/5 max-h-32 overflow-y-auto">
         {data[k].length === 0 && <div className="px-3 py-2 text-caption text-slate-500">{t("rules.empty")}</div>}
         {data[k].map((r, i) => (
-          <div key={`${r}-${i}`} className="px-3 py-1.5 flex items-center gap-2">
+          <div data-ctx-row key={`${r}-${i}`} className="px-3 py-1.5 flex items-center gap-2">
             <span className="flex-1 text-caption text-slate-200 font-mono truncate select-text">{r}</span>
             <button className="text-rose-400 hover:text-rose-300 cursor-pointer" onClick={() => remove(k, i)}>
               <Trash2 className="w-3 h-3" />
@@ -319,7 +319,7 @@ export default function RulesPanel({ running }: { running: boolean; onNavigate?:
           <div className="text-caption text-slate-400 mb-2 font-semibold">{t("rules.ruleSets", { count: providerList.length })}</div>
           <div className="grid grid-cols-2 gap-1.5">
             {providerList.map(([name, p]) => (
-              <div key={name} className="flex items-center gap-2 px-2.5 py-1.5 rounded-ctl bg-white/[0.03] border border-white/5">
+              <div data-ctx-row key={name} className="flex items-center gap-2 px-2.5 py-1.5 rounded-ctl bg-white/[0.03] border border-white/5">
                 <div className="min-w-0 flex-1">
                   <div className="text-caption text-slate-200 truncate">{name}</div>
                   <div className="text-tiny text-slate-500">

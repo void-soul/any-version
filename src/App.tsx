@@ -541,7 +541,7 @@ export default function App() {
       <div className="vex-neon-ambient fixed inset-0 z-0" />
 
       {/* top bar */}
-      <div className="relative flex-shrink-0 h-11 flex items-center justify-between px-3 border-b border-border-subtle bg-surface-topbar/80 backdrop-blur-md z-50" data-tauri-drag-region>
+      <div className="relative flex-shrink-0 h-11 flex items-center justify-between px-3 border-b border-border-subtle bg-surface-topbar/80 backdrop-blur-md z-50" data-tauri-drag-region data-ctx-scope="topbar">
         {/* 顶栏底部霓虹辉光细线 */}
         <div className="vex-neon-line absolute bottom-0 left-0 right-0 h-px" />
         {/* Left: Logo + Name */}
@@ -689,7 +689,7 @@ export default function App() {
           // mountedPages 懒挂载语义保持不变：启动时只挂 launcher，首次访问才挂载对应模块。
           return (
             <Activity key={m.id} mode={isActive ? "visible" : "hidden"}>
-              <div className={isActive ? containerClass : "hidden"}>
+              <div data-ctx-scope={m.id} className={isActive ? containerClass : "hidden"}>
                 <Comp {...extraProps} />
               </div>
             </Activity>

@@ -1,6 +1,7 @@
 import { Plus, Shield, ExternalLink, FolderOpen, Copy } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
+import { DevtoolsMenuItem } from "../shared/contextMenu";
 import { ScannedProgram } from "./types";
 import type { Dispatch, SetStateAction } from "react";
 
@@ -18,6 +19,7 @@ export function LauncherFolderMenu({ folderContextMenu, launchVirtual, setFolder
   const { t } = useTranslation();
   return (
 <div
+          role="menu"
           style={{
             left: folderContextMenu.x,
             ...(folderContextMenu.y > (typeof window !== "undefined" ? window.innerHeight : 0) - 240
@@ -94,6 +96,7 @@ export function LauncherFolderMenu({ folderContextMenu, launchVirtual, setFolder
             <Plus className="w-3.5 h-3.5" />
             <span>{t("launcher.addAsItem")}</span>
           </button>
+          <DevtoolsMenuItem className="w-full px-3 py-1.5 rounded-ctl text-left text-slate-300 hover:bg-white/10 flex items-center gap-2 cursor-pointer" onDone={() => setFolderContextMenu(null)} />
         </div>
   );
 }

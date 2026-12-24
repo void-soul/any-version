@@ -117,7 +117,7 @@ export default function SsidPanel() {
         )}
 
         {rules.map((r, i) => (
-          <div key={i} className="flex items-center gap-2">
+          <div data-ctx-row key={i} className="flex items-center gap-2">
             <input
               className={`${inputCls} flex-1 min-w-0`}
               value={r.ssid}

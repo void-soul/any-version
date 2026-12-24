@@ -14,7 +14,7 @@ export function CommentRow({
 }) {
   const { t } = useTranslation();
   return (
-    <div
+    <div data-ctx-row
       className="rounded-ctl bg-white/[0.02] border border-white/5 p-2"
       style={{ marginLeft: depth > 0 ? 20 : 0 }}
     >

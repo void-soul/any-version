@@ -19,7 +19,7 @@ export function CategoryTree({
         const hasKids = c.children.length > 0;
         const open = expanded.has(c.id);
         return (
-          <div key={c.id}>
+          <div data-ctx-row key={c.id}>
             <div
               className={`flex items-center gap-0.5 rounded text-caption cursor-pointer transition-colors ${
                 selectedId === c.id

@@ -538,7 +538,7 @@ export default function ModelConfig() {
           {filteredProviders.map((provider) => {
             const hasEndpoint = !!(provider.openai_url || provider.anthropic_url || provider.google_url);
             return (
-              <div key={provider.id}>
+              <div data-ctx-row key={provider.id}>
                 <div
                   className="flex items-center gap-2 px-2.5 py-1.5 bg-slate-900/20 hover:bg-white/[0.04] cursor-pointer transition-all"
                   onClick={() => openDetail(provider)}
@@ -580,7 +580,7 @@ export default function ModelConfig() {
                                     ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
                                     : "bg-sky-500/10 text-sky-300/90 border-sky-500/25";
                             return (
-                              <span
+                              <span data-ctx-row
                                 key={p.id}
                                 title={`${p.name} · ${t("modelcfg.promotionEndsAt")} ${new Date(p.ends_at).toLocaleString()}`}
                                 className={`group/promo inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] font-semibold whitespace-nowrap flex-shrink-0 ${tone}`}
@@ -814,7 +814,7 @@ export default function ModelConfig() {
                 ) : (
                   <div className="space-y-1.5">
                     {form.custom_headers.map((h, idx) => (
-                      <div key={idx} className="flex items-center gap-1.5">
+                      <div data-ctx-row key={idx} className="flex items-center gap-1.5">
                         <input
                           value={h.key}
                           onChange={e => updateCustomHeader(idx, { key: e.target.value })}

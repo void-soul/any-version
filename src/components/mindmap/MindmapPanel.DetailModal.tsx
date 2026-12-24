@@ -120,7 +120,7 @@ export function DetailModal({ node, onUpdate, onClose, projectRoot }: { node: Mi
           {sources.length > 0 && (
             <div className="mb-1.5 flex flex-wrap gap-1">
               {sources.map(s => (
-                <span key={s} className={`nodrag nopan inline-flex max-w-[280px] items-center gap-0.5 rounded border border-cyan-400/25 bg-cyan-400/[0.07] py-0.5 pl-1.5 pr-0.5 font-mono text-[8px] text-cyan-200 ${projectRoot ? "" : "opacity-70"}`}>
+                <span data-ctx-row key={s} className={`nodrag nopan inline-flex max-w-[280px] items-center gap-0.5 rounded border border-cyan-400/25 bg-cyan-400/[0.07] py-0.5 pl-1.5 pr-0.5 font-mono text-[8px] text-cyan-200 ${projectRoot ? "" : "opacity-70"}`}>
                   <button type="button" onClick={() => openSource(s)} className={`min-w-0 truncate ${projectRoot ? "cursor-pointer transition hover:text-white" : "cursor-default"}`} title={s}>
                     <File className="mr-0.5 inline h-2.5 w-2.5 shrink-0" />{s}
                   </button>

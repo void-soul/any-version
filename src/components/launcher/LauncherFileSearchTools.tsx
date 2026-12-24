@@ -144,7 +144,7 @@ export function LauncherFileSearchTools({ scope, onScopeChange, onIndexChanged, 
           <RefreshCw className="h-3 w-3" />
         </SharedButton>
       </div>
-      {drives.map((drive) => <div key={drive.letter} className="flex items-center gap-2 text-caption">
+      {drives.map((drive) => <div data-ctx-row key={drive.letter} className="flex items-center gap-2 text-caption">
         <span className="font-mono text-slate-200">{drive.letter}</span>
         <span className="text-slate-500 flex-1">{drive.status === "ready" ? t("fileSearch.statusReady", { count: drive.itemCount }) : t(drive.status === "building" ? "fileSearch.statusBuilding" : "fileSearch.statusIdle")}</span>
         <SharedButton disabled={busy || building} onClick={() => void start(drive)}>

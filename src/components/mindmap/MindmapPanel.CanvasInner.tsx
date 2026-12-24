@@ -684,8 +684,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
   }, [dir, flowNodes, full, fitView]);
 
   const onNodeContextMenu = useCallback((event: React.MouseEvent, node: Node) => {
-    event.preventDefault();
-    if (!node.id.startsWith("sticker-") && byId.has(node.id)) { setSelectedId(node.id); setCtxMenu({ x: event.clientX, y: event.clientY, nodeId: node.id }); }
+    if (!node.id.startsWith("sticker-") && byId.has(node.id)) { event.preventDefault(); setSelectedId(node.id); setCtxMenu({ x: event.clientX, y: event.clientY, nodeId: node.id }); }
   }, [byId]);
 
   // 空白处按下即收起（用 mousedown 而非 click：拖线建立关系线是 mouseup 触发，
@@ -798,7 +797,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
                 const on = selectedId === x.node.id;
                 const rowColor = effectiveNodeColor(x.node);
                 return (
-                  <div key={x.node.id} data-tree-idx={i} role="button" tabIndex={-1}
+                  <div data-ctx-row key={x.node.id} data-tree-idx={i} role="button" tabIndex={-1}
                     className={`group/row flex w-full items-center gap-1 py-1 pr-1.5 text-left text-tiny transition hover:bg-white/[0.06] ${on ? "text-white" : "text-slate-400"}`}
                     style={{ paddingLeft: 2 + x.depth * 12 }}>
                     {/* 行首折叠箭头：与文件夹树同一套写法（无子节点时给等宽占位，保证缩进对齐） */}

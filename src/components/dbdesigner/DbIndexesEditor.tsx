@@ -31,7 +31,7 @@ export function DbIndexesEditor({ addIndex, selected, updateIndex, removeIndex, 
           {(selected.table?.indexes ?? []).map((idx, i) => (
             /* 一个索引 = 名称 + 类型 + 「哪些列的组合」。列用勾选而不是手打逗号：
                既能多列组合，也不会打出不存在的字段名。 */
-            <div
+            <div data-ctx-row
               key={`${idx.name}-${i}`}
               className="flex flex-col gap-1.5 rounded-ctl border border-white/5 bg-black/20 p-1.5"
             >

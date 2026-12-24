@@ -70,7 +70,7 @@ const renderClientPaths = () => (<div className="rounded-card border border-whit
                 const current = draft ?? entry.configured ?? "";
                 const dirty = current !== (entry.configured ?? "");
                 return (
-                  <div key={entry.platform} className="rounded-ctl border border-white/10 bg-black/20 p-2.5">
+                  <div data-ctx-row key={entry.platform} className="rounded-ctl border border-white/10 bg-black/20 p-2.5">
                     <div className="flex items-center gap-2 mb-1.5">
                       <span className="text-caption font-semibold text-white">{entry.label}</span>
                       <span

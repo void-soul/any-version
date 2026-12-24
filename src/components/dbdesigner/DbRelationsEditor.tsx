@@ -56,7 +56,7 @@ export function DbRelationsEditor({ REL_FILTERS, setRelFilter, relFilter, addRel
       const parentName = doc.nodes.find((n) => n.id === r.to.node)?.name ?? "?";
       const childName = doc.nodes.find((n) => n.id === r.from.node)?.name ?? "?";
       return (
-      <div
+      <div data-ctx-row
         key={r.id}
         className="flex flex-col gap-1 rounded-ctl border border-white/5 bg-black/20 p-1.5 text-micro"
       >

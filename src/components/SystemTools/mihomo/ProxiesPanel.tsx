@@ -409,7 +409,7 @@ export default function ProxiesPanel({ running }: { running: boolean }) {
         const kw = (search[g.name] || "").trim().toLowerCase();
         const shown = sortProxies(kw ? g.all.filter((p) => p.name.toLowerCase().includes(kw)) : g.all);
         return (
-          <div key={g.name} className={`${cardCls} overflow-hidden`}>
+          <div data-ctx-row key={g.name} className={`${cardCls} overflow-hidden`}>
             {/* 组头 */}
             <div
               className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-white/[0.03]"
@@ -475,7 +475,7 @@ export default function ProxiesPanel({ running }: { running: boolean }) {
                     const selected = g.now === p.name;
                     const d = lastDelay(p);
                     return (
-                      <div
+                      <div data-ctx-row="click"
                         key={p.name}
                         id={`mihomo-proxy-${g.name}-${p.name}`}
                         onClick={() => onChangeProxy(g, p.name)}

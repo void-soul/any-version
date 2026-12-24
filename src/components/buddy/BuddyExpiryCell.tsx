@@ -21,7 +21,7 @@ export function BuddyExpiryCell({ acc, col, cellEditingAcc, setEditingCell, now,
   const ts = acc.expiryTimes?.[col.id];
   if (cellEditingAcc && cellEditingAcc.colId === col.id) {
     return (
-      <div key={col.id} style={{ width: COL_W }} className="px-1 py-1 flex-shrink-0 border-l border-white/5 relative">
+      <div data-ctx-row key={col.id} style={{ width: COL_W }} className="px-1 py-1 flex-shrink-0 border-l border-white/5 relative">
         {/* 要输入完整日期时间，72px 的列放不下 → 浮出列外（编辑完即收） */}
         <div className="absolute left-0 top-0 z-20 w-44 bg-slate-900 border border-white/15 rounded p-1.5 shadow-lg">
           <input
@@ -59,7 +59,7 @@ export function BuddyExpiryCell({ acc, col, cellEditingAcc, setEditingCell, now,
     const st = describeLabel(ts, now);
     const tone = LABEL_TONE[st.tone];
     return (
-      <div key={col.id} style={{ width: COL_W }} className="px-1 py-1 flex-shrink-0 border-l border-white/5">
+      <div data-ctx-row key={col.id} style={{ width: COL_W }} className="px-1 py-1 flex-shrink-0 border-l border-white/5">
         <button
           onClick={() => startEditCell(acc, col.id)}
           title={`${col.name} · ${st.absolute}`}
@@ -76,7 +76,7 @@ export function BuddyExpiryCell({ acc, col, cellEditingAcc, setEditingCell, now,
     );
   }
   return (
-    <div key={col.id} style={{ width: COL_W }} className="px-1 py-1 flex-shrink-0 border-l border-white/5">
+    <div data-ctx-row key={col.id} style={{ width: COL_W }} className="px-1 py-1 flex-shrink-0 border-l border-white/5">
       <button
         onClick={() => startEditCell(acc, col.id)}
         title={t("buddy.addCellTime")}

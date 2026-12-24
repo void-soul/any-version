@@ -145,7 +145,7 @@ export function useApiLoadTests({ selectedId, draft, currentInput, variables }: 
                   <div className="space-y-1.5">
                     <div className="text-caption font-semibold text-slate-400">{t("api.loadHistory")}</div>
                     {loadRuns.map((run) => (
-                      <div key={run.id} className="rounded-ctl border border-white/10 bg-black/20 px-3 py-2">
+                      <div data-ctx-row key={run.id} className="rounded-ctl border border-white/10 bg-black/20 px-3 py-2">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2 text-body text-slate-300">
                             <span className="font-semibold">{run.name || draft.name}</span>

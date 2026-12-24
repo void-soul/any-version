@@ -38,7 +38,7 @@ export function BookmarkRow(props: {
   } = props;
 
   return (
-    <div
+    <div data-ctx-row
       className={`rounded-ctl border px-2.5 py-1.5 transition ${
         b.refined ? "bg-white/[0.02] border-white/5" : "bg-white/[0.03] border-white/10 hover:border-white/20"
       }`}

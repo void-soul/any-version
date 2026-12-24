@@ -161,7 +161,7 @@ export function SshSnippetPanel({ onRun }: { onRun: (command: string) => void })
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           {data.folders.map((folder) => (
-            <div
+            <div data-ctx-row="click"
               key={folder.id}
               className={`group relative flex items-center gap-1 rounded px-1 py-0.5 text-tiny cursor-pointer ${
                 active?.id === folder.id ? "bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : "text-slate-300 hover:bg-white/5"
@@ -203,7 +203,7 @@ export function SshSnippetPanel({ onRun }: { onRun: (command: string) => void })
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-1.5">
             {(active?.items ?? []).map((item) => (
-              <div
+              <div data-ctx-row
                 key={item.id}
                 className="group flex flex-col rounded border border-white/10 bg-black/20 p-2 text-left hover:border-[var(--module-accent-ring)] hover:bg-[var(--module-accent-soft)]"
               >

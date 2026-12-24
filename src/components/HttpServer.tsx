@@ -248,7 +248,7 @@ export default function HttpServer() {
         ) : (
           <div className="space-y-3">
             {runningServers.map((srv) => (
-              <div 
+              <div data-ctx-row
                 key={srv.port}
                 className="flex flex-col md:flex-row md:items-center justify-between p-3.5 bg-black/20 border border-white/5 rounded-card gap-3"
               >

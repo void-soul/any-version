@@ -622,7 +622,7 @@ export default function MusicPanel() {
           {library.folders.map((folder) => {
             const active = folderFilter === folder;
             return (
-              <span
+              <span data-ctx-row
                 key={folder}
                 title={active ? t("music.filterAllHint") : `${t("music.filterFolder")}: ${folderName(folder)}`}
                 className={`group inline-flex items-center gap-1 pl-1.5 pr-0.5 py-0.5 rounded border max-w-[220px] cursor-pointer transition-colors text-tiny ${
@@ -716,7 +716,7 @@ export default function MusicPanel() {
                 const isPlaying = playingPath === track.path;
                 const isSelected = selectedIndex === index;
                 return (
-                  <tr
+                  <tr data-ctx-row="click"
                     key={track.path}
                     onClick={() => setSelectedIndex(index)}
                     onDoubleClick={() => void playIndex(index)}

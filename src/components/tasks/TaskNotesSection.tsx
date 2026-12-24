@@ -104,7 +104,7 @@ export function TaskNotesSection({ taskId, notes, onChanged }: TaskNotesSectionP
           <div className="py-4 text-center text-tiny text-slate-500">{t("taskPlan.noteEmpty")}</div>
         ) : (
           notes.map((note) => (
-            <div key={note.id} className="rounded-ctl border border-white/5 bg-white/[0.02] px-3 py-2">
+            <div data-ctx-row key={note.id} className="rounded-ctl border border-white/5 bg-white/[0.02] px-3 py-2">
               <div className="flex items-center gap-2 text-micro text-slate-400">
                 <span className="rounded bg-sky-500/15 px-1.5 py-0.5 font-medium text-sky-300">{note.noteDate}</span>
                 <span>{formatDateTime(note.createdAt)}</span>

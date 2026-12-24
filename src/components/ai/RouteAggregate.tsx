@@ -105,7 +105,7 @@ function ChainRow({
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   const declareValue = supportsImage === true ? "yes" : supportsImage === false ? "no" : "auto";
   return (
-    <div
+    <div data-ctx-row
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={`flex items-center gap-2 px-2 py-1.5 rounded-ctl border bg-slate-900/40 ${
@@ -492,7 +492,7 @@ export default function RouteAggregate() {
               // 搜索时自动展开命中的分组，否则按用户手动展开状态（默认折叠）
               const isOpen = searching || expanded.has(group.providerId);
               return (
-                <div key={group.providerId} className="rounded-ctl border border-white/5 overflow-hidden">
+                <div data-ctx-row key={group.providerId} className="rounded-ctl border border-white/5 overflow-hidden">
                   {/* 分组头：点击展开/折叠；三态勾选 = 全选/清空该供应商 */}
                   <div className="flex items-center gap-1.5 px-1.5 py-1.5 bg-white/[0.02] hover:bg-white/[0.05] transition-colors">
                     <button

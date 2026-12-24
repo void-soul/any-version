@@ -121,7 +121,7 @@ export function VersionsTab({
             {project.installed_versions.map((v) => {
               const isActive = project.active_version === v;
               return (
-                <div
+                <div data-ctx-row
                   key={v}
                   className={`p-3 rounded-card border flex items-center justify-between transition-all ${isActive
                     ? "bg-[var(--module-accent-soft)] border-[var(--module-accent-ring)] text-white shadow-md shadow-[var(--module-accent-ring)]"

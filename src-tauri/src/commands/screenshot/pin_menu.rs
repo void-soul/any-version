@@ -15,6 +15,7 @@ pub struct PinMenuLabels {
     pub opacity: String,
     pub reset_size: String,
     pub open_folder: String,
+    pub devtools: String,
     pub close: String,
 }
 
@@ -35,6 +36,8 @@ pub fn popup_pin_menu(
     let reset = MenuItem::with_id(app, "reset", &labels.reset_size, true, None::<&str>)
         .map_err(|e| format!("创建菜单项失败: {e}"))?;
     let close = MenuItem::with_id(app, "close", &labels.close, true, None::<&str>)
+        .map_err(|e| format!("创建菜单项失败: {e}"))?;
+    let devtools = MenuItem::with_id(app, "devtools", &labels.devtools, true, None::<&str>)
         .map_err(|e| format!("创建菜单项失败: {e}"))?;
     let separator =
         PredefinedMenuItem::separator(app).map_err(|e| format!("创建菜单分隔线失败: {e}"))?;
@@ -58,6 +61,7 @@ pub fn popup_pin_menu(
         &opacity_menu,
         &reset,
         &separator,
+        &devtools,
         &close,
     ];
     let menu = Menu::with_items(app, &items).map_err(|e| format!("创建贴图菜单失败: {e}"))?;
@@ -79,10 +83,12 @@ pub fn popup_media_pin_menu(
         .map_err(|e| format!("创建菜单项失败: {e}"))?;
     let close = MenuItem::with_id(app, "close", &labels.close, true, None::<&str>)
         .map_err(|e| format!("创建菜单项失败: {e}"))?;
+    let devtools = MenuItem::with_id(app, "devtools", &labels.devtools, true, None::<&str>)
+        .map_err(|e| format!("创建菜单项失败: {e}"))?;
     let separator =
         PredefinedMenuItem::separator(app).map_err(|e| format!("创建菜单分隔线失败: {e}"))?;
     let items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
-        vec![&open_folder, &reset, &separator, &close];
+        vec![&open_folder, &reset, &separator, &devtools, &close];
     let menu = Menu::with_items(app, &items).map_err(|e| format!("创建贴图菜单失败: {e}"))?;
     window
         .popup_menu(&menu)

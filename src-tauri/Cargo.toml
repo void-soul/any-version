@@ -17,7 +17,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 cert-deployment = { path = "../crates/cert-deployment" }
-tauri = { version = "2", features = ["tray-icon"] }
+# devtools：正式版也能从右键菜单 / F12 打开开发者工具
+tauri = { version = "2", features = ["tray-icon", "devtools"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"

@@ -194,7 +194,7 @@ export default function CorePanel({ onCoreChanged }: { onCoreChanged?: () => voi
         <div className="flex justify-end mb-1"><button className={btnPrimary} onClick={onConfirm}>{t("mihomo.coreConfirm")}</button></div>
       )}
       {[...list, ""].map((item, index) => (
-        <div key={index} className="flex mb-1.5 gap-2">
+        <div data-ctx-row key={index} className="flex mb-1.5 gap-2">
           <input
             className={inputCls} placeholder={placeholder} value={item || ""}
             disabled={lockFirstTwo && (index === 0 || index === 1)}
@@ -439,7 +439,7 @@ export default function CorePanel({ onCoreChanged }: { onCoreChanged?: () => voi
               else setAuth(auth.map((x, i) => (i === index ? v : x)));
             };
             return (
-              <div key={index} className="flex mb-1.5 items-center gap-2">
+              <div data-ctx-row key={index} className="flex mb-1.5 items-center gap-2">
                 <input className={`${inputCls} !w-2/5`} placeholder={t("mihomo.coreUser")} value={user} onChange={(e) => upd(e.target.value, pass)} />
                 <span className="text-slate-500">:</span>
                 <input className={inputCls} placeholder={t("mihomo.corePass")} value={pass} onChange={(e) => upd(user, e.target.value)} />

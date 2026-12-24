@@ -758,7 +758,7 @@ export function EnvVarsTab({ project, def, onActiveSubTabChange, isOperating, re
                   const isEditing = editingVar === v.name;
                   const hasValue = v.current_value && v.current_value !== "null";
                   return (
-                    <tr key={v.name} className="hover:bg-white/1">
+                    <tr data-ctx-row key={v.name} className="hover:bg-white/1">
                       <td className="p-2.5 font-mono font-semibold text-slate-200">{v.name}</td>
                       <td className="p-2.5 text-slate-500 font-sans">{v.desc}</td>
                       <td className="p-2.5">
@@ -843,7 +843,7 @@ export function EnvVarsTab({ project, def, onActiveSubTabChange, isOperating, re
                 const hasEnvConfigured = mgr.env_vars_status[primaryEnv] ? true : false;
 
                 return (
-                  <div key={mgr.id} className="glass-panel border border-white/5 rounded-panel p-4 bg-white/1 space-y-4">
+                  <div data-ctx-row key={mgr.id} className="glass-panel border border-white/5 rounded-panel p-4 bg-white/1 space-y-4">
                     {/* 顶部标题与状态 */}
                     <div className="flex items-center justify-between pb-2 border-b border-white/3">
                       <span className="text-[14px] font-semibold text-slate-200">{mgr.display_name}</span>

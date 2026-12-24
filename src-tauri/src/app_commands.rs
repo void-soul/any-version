@@ -19,6 +19,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::wstool::sse_connect,
         commands::wstool::net_connect,
         commands::wstool::net_send,
+        commands::webview_tools::app_open_devtools,
         commands::config::get_config,
         commands::storage_commands::update_config,
         commands::config::get_data_dir_cmd,

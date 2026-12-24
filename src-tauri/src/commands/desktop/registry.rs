@@ -27,6 +27,7 @@ where
         crate::commands::desktop::desktop_reveal_item,
         crate::commands::desktop::desktop_open_desktop_dir,
         crate::commands::desktop::desktop_set_feature_enabled,
+        crate::commands::desktop::desktop_set_show_native_icons,
         crate::commands::desktop::desktop_open_module,
     ];
     move |invoke| {

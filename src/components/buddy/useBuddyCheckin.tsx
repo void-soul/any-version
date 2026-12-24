@@ -479,7 +479,7 @@ const renderCheckinWorkspace = () => (<div className="flex-1 overflow-y-auto p-4
                         travelCls = "text-slate-500";
                     }
                     return (
-                      <div key={acc.id} className="rounded-ctl border border-white/5 bg-black/20 px-2.5 py-2 min-w-0">
+                      <div data-ctx-row key={acc.id} className="rounded-ctl border border-white/5 bg-black/20 px-2.5 py-2 min-w-0">
                         <div className="text-tiny text-slate-200 truncate mb-1.5" title={acc.email}>
                           {acc.email || acc.id}
                         </div>

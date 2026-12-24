@@ -202,7 +202,7 @@ export default function AiCacheManager() {
               toolTotal >= 1024 ? `${(toolTotal / 1024).toFixed(0)} KB` : `${toolTotal} B`;
 
             return (
-              <div key={toolId} className="rounded-card border border-white/5 bg-slate-900/30 overflow-hidden">
+              <div data-ctx-row key={toolId} className="rounded-card border border-white/5 bg-slate-900/30 overflow-hidden">
                 {/* 工具名头 */}
                 <div className="px-4 py-2.5 bg-white/[0.02] border-b border-white/5 flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -217,7 +217,7 @@ export default function AiCacheManager() {
                   {group.caches.map(cache => {
                     const key = `${cache.tool_id}:${cache.dir_name}`;
                     return (
-                      <div key={key} className="px-4 py-3 flex items-center gap-3 hover:bg-white/[0.01]">
+                      <div data-ctx-row key={key} className="px-4 py-3 flex items-center gap-3 hover:bg-white/[0.01]">
                         <FolderOpen className="w-3.5 h-3.5 text-slate-600 flex-shrink-0" />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">

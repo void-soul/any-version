@@ -63,7 +63,7 @@ export function ProjectSkillDetails({ selProject, projSkills, projects, cleanupB
                 <div className="space-y-1">
                   {alive.map((e) => {
                     return (
-                      <div
+                      <div data-ctx-row
                         key={e.skillId}
                         className="flex items-center gap-2 px-2 py-1.5 rounded-ctl bg-white/[0.03]"
                       >
@@ -91,7 +91,7 @@ export function ProjectSkillDetails({ selProject, projSkills, projects, cleanupB
                         {e.dirs && e.dirs.length > 0 && (
                           <span className="flex items-center gap-1 flex-shrink-0">
                             {e.dirs.map((d) => (
-                              <span
+                              <span data-ctx-row
                                 key={d}
                                 className="inline-flex items-center gap-0.5 rounded text-micro bg-white/5 text-slate-400 font-mono pl-1 pr-0.5 py-0.5"
                                 title={t("skillmgr.installedInDirs")}

@@ -20,7 +20,7 @@ export function MarkdownDocumentTabs({ tabs, busy = false, setActivePath, setMod
   return (
     <div className="flex-shrink-0 flex items-stretch gap-0.5 px-2 pt-1.5 border-b border-white/5 overflow-x-auto">
       {tabs.map((tab) => (
-        <div
+        <div data-ctx-row
           key={tab.path}
           title={tab.path}
           className={`group flex items-center gap-1.5 px-2.5 py-1.5 rounded-t-md text-caption whitespace-nowrap cursor-pointer transition-colors max-w-[200px] ${

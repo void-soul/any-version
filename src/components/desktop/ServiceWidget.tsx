@@ -117,7 +117,7 @@ export default function ServiceWidget() {
                   ? ` (${status.conflictProcess})`
                   : "";
               return (
-                <div
+                <div data-ctx-row
                   key={status.id}
                   className="flex items-center gap-2 rounded-ctl px-1.5 py-1 transition-colors hover:bg-white/5"
                 >

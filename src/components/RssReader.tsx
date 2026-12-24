@@ -665,7 +665,7 @@ export default function RssReader() {
             Array.from(favorites.values()).map((article, idx) => {
               const articleId = article.link || article.title;
               return (
-                <div
+                <div data-ctx-row="click"
                   key={`fav-${articleId}-${idx}`}
                   onClick={() => handleOpenArticle(article.link)}
                   className="p-3.5 rounded-card border border-amber-500/20 bg-amber-500/5 hover:border-amber-400/40 hover:bg-amber-500/10 transition-all duration-200 cursor-pointer group flex flex-col gap-2 relative overflow-hidden"
@@ -723,7 +723,7 @@ export default function RssReader() {
               const articleId = article.link || article.title;
               const isFavorited = favorites.has(articleId);
               return (
-                <div
+                <div data-ctx-row="click"
                   key={`${articleId}-${idx}`}
                   onClick={() => handleOpenArticle(article.link)}
                   className="p-3.5 rounded-card border border-white/5 bg-slate-900/30 hover:border-[var(--module-accent-ring)] hover:bg-slate-900/50 transition-all duration-200 cursor-pointer group flex flex-col gap-2 relative overflow-hidden"
@@ -849,7 +849,7 @@ export default function RssReader() {
                 editSources.map(({ url, name }) => {
                   const status = testStatus[url];
                   return (
-                    <div 
+                    <div data-ctx-row
                       key={url}
                       className="p-2.5 rounded-card bg-white/5 border border-white/5 flex items-center justify-between gap-3 text-tiny"
                     >

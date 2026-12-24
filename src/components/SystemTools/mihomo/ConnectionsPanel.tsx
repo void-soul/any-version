@@ -208,7 +208,7 @@ export default function ConnectionsPanel({ info, running }: { info: any; running
       {viewMode === "list" ? (
         <div className="space-y-1.5 max-h-[60vh] overflow-y-auto pr-1">
           {filtered.slice(0, 500).map((c) => (
-            <div
+            <div data-ctx-row="click"
               key={c.id}
               className={`${cardCls} px-3 py-2 cursor-pointer hover:border-white/20 flex items-center gap-3`}
               onClick={() => setDetail(c)}
@@ -249,7 +249,7 @@ export default function ConnectionsPanel({ info, running }: { info: any; running
             </thead>
             <tbody>
               {filtered.slice(0, 500).map((c) => (
-                <tr key={c.id} className="border-t border-white/5 hover:bg-white/[0.03] cursor-pointer text-slate-300" onClick={() => setDetail(c)}>
+                <tr data-ctx-row="click" key={c.id} className="border-t border-white/5 hover:bg-white/[0.03] cursor-pointer text-slate-300" onClick={() => setDetail(c)}>
                   <td className="px-2 py-1.5">
                     <button className="p-0.5 rounded hover:bg-rose-500/20 text-slate-500 hover:text-rose-300 cursor-pointer" onClick={(e) => { e.stopPropagation(); close(c.id); }}>
                       <X className="w-3 h-3" />

@@ -115,7 +115,7 @@ export function ForwardPanel({ connectionId, title, onClose }: {
           <tbody>
             {active.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-slate-500">{t("forward.empty")}</td></tr>}
             {active.map((r) => (
-              <tr key={r.id} className="border-t border-white/5">
+              <tr data-ctx-row key={r.id} className="border-t border-white/5">
                 <td className="px-3 py-2">{t(`forward.${r.kind}`)}</td>
                 <td className="px-3 py-2">{r.bindHost}:{r.bindPort}</td>
                 <td className="px-3 py-2 text-slate-400">{r.kind === "dynamic" ? "SOCKS5" : `${r.targetHost}:${r.targetPort}`}</td>

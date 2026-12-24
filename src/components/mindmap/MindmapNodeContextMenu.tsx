@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { DevtoolsMenuItem } from "../shared/contextMenu";
 import { invoke } from "@tauri-apps/api/core";
 import "@xyflow/react/dist/style.css";
 import { Folder, Sparkles, Trash2, Plus, FileText, ListTree } from "lucide-react";
@@ -21,7 +22,7 @@ interface MindmapNodeContextMenuProps {
 export function MindmapNodeContextMenu({ ctxMenu, byId, setDetailNode, setCtxMenu, addChildNode, makeRoot, full, deleteNode }: MindmapNodeContextMenuProps) {
   const { t } = useTranslation();
   return (
-    <div className="fixed z-50 min-w-[160px] rounded-ctl border border-white/10 bg-surface-modal py-1 shadow-2xl" style={{ left: ctxMenu.x, top: ctxMenu.y }} onClick={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()}>
+    <div role="menu" className="fixed z-50 min-w-[160px] rounded-ctl border border-white/10 bg-surface-modal py-1 shadow-2xl" style={{ left: ctxMenu.x, top: ctxMenu.y }} onClick={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()}>
       <div className="border-b border-white/10 px-3 py-1.5 text-tiny font-semibold text-slate-400">{byId.get(ctxMenu.nodeId)?.name ?? ctxMenu.nodeId}</div>
       <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-caption text-slate-300 transition hover:bg-white/[0.08] hover:text-white"
         onClick={() => { const n = byId.get(ctxMenu.nodeId); if (n) setDetailNode(n); setCtxMenu(null); }}><Sparkles className="h-3.5 w-3.5" />{t("mindmap.viewDetail")}</button>
@@ -51,6 +52,7 @@ export function MindmapNodeContextMenu({ ctxMenu, byId, setDetailNode, setCtxMen
       <div className="border-t border-white/10" />
       <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-caption text-red-300 transition hover:bg-white/[0.08] hover:text-red-100"
         onClick={() => { deleteNode(ctxMenu.nodeId); setCtxMenu(null); }}><Trash2 className="h-3.5 w-3.5" />{t("mindmap.delete")}</button>
+      <DevtoolsMenuItem className="flex w-full items-center gap-2 px-3 py-2 text-caption text-slate-300 transition hover:bg-white/[0.08] hover:text-white" onDone={() => setCtxMenu(null)} />
     </div>
   );
 }

@@ -43,7 +43,7 @@ export function TokenCard({
   const progress = isHotp ? 0 : remain / otpDisplayPeriod(token);
 
   return (
-    <div
+    <div data-ctx-row="click"
       className={`group relative rounded-card border p-3 pb-9 transition cursor-pointer ${
         token.pinned
           ? "bg-amber-500/[0.06] border-amber-500/25"

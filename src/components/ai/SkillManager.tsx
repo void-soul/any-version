@@ -651,7 +651,7 @@ export default function SkillManager() {
                     // 数字来自「一次扫完所有项目」的计数，不再依赖「点过这个项目」
                     const cnt = projCounts[p.id];
                     return (
-                      <div
+                      <div data-ctx-row
                         key={p.id}
                         className={`flex items-center gap-1.5 px-1.5 py-1.5 rounded-ctl border transition-colors ${
                           viewing ? 'border-[var(--module-accent-ring)] bg-[var(--module-accent-soft)]' : 'border-transparent hover:bg-white/5'
@@ -896,7 +896,7 @@ export default function SkillManager() {
                 {updates.length > 0 && (
                   <div className="rounded-ctl border border-white/10 divide-y divide-white/5">
                     {updates.map((u) => (
-                      <div key={u.skillId} className="px-2.5 py-1.5 flex items-center gap-2 text-micro">
+                      <div data-ctx-row key={u.skillId} className="px-2.5 py-1.5 flex items-center gap-2 text-micro">
                         <span className="text-slate-300 truncate">{u.name}</span>
                         <span className="text-slate-600 font-mono truncate">{u.source}</span>
                         <span className="flex-1" />

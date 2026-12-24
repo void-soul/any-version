@@ -17,7 +17,7 @@ export function SerialRuleEditor({ rules, updateRule, selectCls, inputCls, remov
   return (
     <div className="space-y-1.5 max-h-44 overflow-auto pr-1">
       {rules.map((r, i) => (
-        <div key={i} className="grid grid-cols-[7rem_1fr_9rem_5rem_2rem] gap-2 items-start">
+        <div data-ctx-row key={i} className="grid grid-cols-[7rem_1fr_9rem_5rem_2rem] gap-2 items-start">
           <select
             value={r.match_type}
             onChange={(e) => updateRule(i, { match_type: e.target.value as SimRule["match_type"] })}

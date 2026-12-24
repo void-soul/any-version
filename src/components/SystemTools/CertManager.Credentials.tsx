@@ -34,7 +34,7 @@ export function Credentials() {
       {showForm && <CredForm onDone={() => { setShowForm(false); refresh(); }} />}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {creds.map((c) => (
-          <div key={c.id} className="rounded-ctl border border-white/5 bg-white/5 p-3">
+          <div data-ctx-row key={c.id} className="rounded-ctl border border-white/5 bg-white/5 p-3">
             <div className="flex items-center justify-between">
               <span className="text-body font-semibold text-slate-200">{c.name}</span>
               <span className="text-tiny px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">{c.type}</span>

@@ -283,7 +283,7 @@ export default function OtpPanel() {
               <Tag className="w-3 h-3" /> {t("otp.all", { count: tokens.length })}
             </button>
             {categories.map((cat) => (
-              <div
+              <div data-ctx-row="click"
                 key={cat.id}
                 className={`group relative w-full flex items-center gap-1 px-2.5 py-1.5 rounded-ctl text-caption transition cursor-pointer ${
                   activeCategory === cat.id

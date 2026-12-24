@@ -548,8 +548,8 @@ fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::We
     )
     .title(MAIN_WINDOW_TITLE)
     .inner_size(MAIN_WINDOW_WIDTH, MAIN_WINDOW_HEIGHT)
-    .decorations(false)
-    .center();
+    .decorations(false).center()
+    .initialization_script_for_all_frames(crate::commands::webview_tools::FRAME_MENU_SCRIPT);
 
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone())?;

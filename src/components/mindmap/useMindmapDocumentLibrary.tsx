@@ -252,7 +252,7 @@ export function useMindmapDocumentLibrary({ setFull, flash }: {
       const open = !collapsedFolders.has(f.id);
       const hasChildren = node.children.length > 0;
       return (
-        <div key={f.id}>
+        <div data-ctx-row key={f.id}>
 <div
             className={`group mb-0.5 flex items-center gap-1 rounded-md py-1.5 pr-1 transition select-none ${over ? "ring-1 ring-[var(--module-accent-ring)] bg-[var(--module-accent-soft)]" : "hover:bg-white/[0.05]"}`}
             style={{ paddingLeft: 6 + depth * 14 }}

@@ -103,6 +103,21 @@ fn native_icons_hidden_while_feature_enabled_with_widgets() {
 }
 
 #[test]
+fn native_icons_stay_visible_when_shown_together_with_widgets() {
+    let mut layout = DesktopLayout::default();
+    layout.widgets.push(sample_widget("w-1", KIND_MUSIC));
+    layout.show_native_icons = true;
+    assert!(!should_hide_native_icons(&layout));
+
+    // 设置随布局落盘；升级前的布局没有该字段，保持「只显示组件」的旧行为。
+    let json = serde_json::to_value(&layout).expect("serialize layout");
+    assert_eq!(json["showNativeIcons"], true);
+    let legacy: DesktopLayout =
+        serde_json::from_str(r#"{"version":3,"enabled":true,"widgets":[]}"#).expect("legacy");
+    assert!(!legacy.show_native_icons);
+}
+
+#[test]
 fn toggle_target_visible_requires_enabled_widgets() {
     let mut layout = DesktopLayout::default();
     assert_eq!(toggle_target_visible(&layout), None);
@@ -133,6 +148,7 @@ fn normalize_drops_invalid_and_duplicate_widgets() {
     let mut layout = DesktopLayout {
         version: 0,
         enabled: true,
+        show_native_icons: false,
         widgets: vec![
             sample_widget("w-1", KIND_MUSIC),
             sample_widget("w-1", KIND_TASKS),
@@ -159,6 +175,7 @@ fn same_widget_detection_is_unique_per_kind() {
     let layout = DesktopLayout {
         version: LAYOUT_VERSION,
         enabled: true,
+        show_native_icons: false,
         widgets: vec![sample_widget("w-1", KIND_MUSIC)],
     };
     assert!(has_same_widget(&layout, KIND_MUSIC));
@@ -379,6 +396,7 @@ fn normalize_keeps_only_the_last_widget_of_each_kind() {
     let mut layout = DesktopLayout {
         version: LAYOUT_VERSION,
         enabled: true,
+        show_native_icons: false,
         widgets: vec![
             sample_widget("w-old", KIND_BUDDY_CREDIT),
             sample_widget("w-music", KIND_MUSIC),
@@ -396,6 +414,7 @@ fn normalize_does_not_drop_widgets_of_distinct_kinds() {
     let mut layout = DesktopLayout {
         version: LAYOUT_VERSION,
         enabled: true,
+        show_native_icons: false,
         widgets: vec![
             sample_widget("w-1", KIND_MUSIC),
             sample_widget("w-2", KIND_TASKS),
@@ -414,6 +433,7 @@ fn load_and_persist_writes_back_deduplicated_layout() {
     let mut layout = DesktopLayout {
         version: LAYOUT_VERSION,
         enabled: true,
+        show_native_icons: false,
         widgets: vec![
             sample_widget("w-old", KIND_BUDDY_CREDIT),
             sample_widget("w-new", KIND_BUDDY_CREDIT),

@@ -155,7 +155,7 @@ export default function SysproxyPanel() {
             <div className="pt-3">
               <h4 className="text-body text-slate-300 font-semibold mb-2">{t("sysproxy.bypassList")}</h4>
               {[...values.bypass, ""].map((domain, index) => (
-                <div key={index} className="mb-1.5 flex gap-2">
+                <div data-ctx-row key={index} className="mb-1.5 flex gap-2">
                   <input
                     className={inputCls}
                     placeholder={t("sysproxy.bypassPh")}

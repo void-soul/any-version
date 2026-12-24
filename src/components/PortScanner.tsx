@@ -444,7 +444,7 @@ export default function PortScanner() {
                 </thead>
                 <tbody className="text-slate-300 divide-y divide-white/[0.03]">
                   {reservedRanges.map((r, i) => (
-                    <tr key={i} className="hover:bg-white/[0.02]">
+                    <tr data-ctx-row key={i} className="hover:bg-white/[0.02]">
                       <td className="py-1 font-mono">{r.start}</td>
                       <td className="py-1 font-mono">{r.end}</td>
                       <td className="py-1 font-mono text-slate-500">{r.end - r.start + 1}</td>

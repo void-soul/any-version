@@ -62,7 +62,7 @@ export function SessionWorkspace({ state, titleFor, onActivate, onClose, onToggl
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-end gap-1 overflow-x-auto border-b border-white/10 pb-0">
         {state.tabs.map((tab) => (
-          <div
+          <div data-ctx-row
             key={tab.id}
             className={`${tabBtn} ${state.activeId === tab.id ? "bg-white/10 text-slate-100" : ""}`}
           >
@@ -100,7 +100,7 @@ export function SessionWorkspace({ state, titleFor, onActivate, onClose, onToggl
           const withSidebar = isTerminal && sidebarOpen;
           const showBottom = isTerminal ? bottomTab[tab.id] : undefined;
           return (
-            <div
+            <div data-ctx-row
               key={tab.id}
               className={shown ? "flex min-w-0 flex-1 flex-col overflow-hidden rounded border border-white/10" : "hidden"}
             >

@@ -103,7 +103,7 @@ export default function ScreenshotHistoryList({
   return (
     <div className="space-y-2">
       {shown.map((entry) => (
-        <div
+        <div data-ctx-row
           key={entry.id}
           className="flex items-center gap-3 rounded-card border border-white/10 bg-white/[0.03] p-2.5 transition hover:bg-white/[0.06]"
         >

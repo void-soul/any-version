@@ -47,7 +47,7 @@ export function DeployNodes() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {nodes.map((n) => (
-          <div key={n.id} className="rounded-ctl border border-white/5 bg-white/5 p-3">
+          <div data-ctx-row key={n.id} className="rounded-ctl border border-white/5 bg-white/5 p-3">
             <div className="flex items-center justify-between">
               <div className="text-body font-semibold text-slate-200">{n.name}</div>
               <span className="text-tiny px-2 py-0.5 rounded bg-sky-500/20 text-sky-300">{NODE_TYPE_LABELS[n.type] ?? n.type}</span>

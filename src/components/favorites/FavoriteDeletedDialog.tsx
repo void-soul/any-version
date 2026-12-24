@@ -30,7 +30,7 @@ export function FavoriteDeletedDialog({ setDeletedOpen, deletedRows, restoreDele
         <p className="text-tiny text-slate-500 leading-relaxed">{t("favorites.deletedHint")}</p>
         <div className="max-h-64 overflow-y-auto space-y-1">
           {deletedRows.map((d) => (
-            <div key={`${d.source}-${d.externalId}`} className="flex items-center gap-2 rounded-ctl border border-white/5 bg-white/[0.02] px-2 py-1.5">
+            <div data-ctx-row key={`${d.source}-${d.externalId}`} className="flex items-center gap-2 rounded-ctl border border-white/5 bg-white/[0.02] px-2 py-1.5">
               <span className="shrink-0 text-micro text-slate-500">{SOURCE_LABELS[d.source] ?? d.source}</span>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-caption text-slate-200">{d.title || d.externalId}</div>

@@ -99,7 +99,7 @@ export default function SessionBar(p: Props) {
           {list.map((s) => {
             const isCurrent = s.id === p.currentId;
             return (
-              <div
+              <div data-ctx-row
                 key={s.id}
                 className={`group flex items-center gap-2 rounded-ctl border px-2 py-1.5 ${
                   isCurrent ? "border-[var(--module-accent)]/50 bg-[var(--module-accent)]/10" : "border-transparent hover:bg-white/[0.04]"

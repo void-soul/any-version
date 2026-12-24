@@ -283,7 +283,7 @@ export function AgentWorkbench(props: AgentWorkbenchProps) {
           </div>
         )}
         {messages.map((m, i) => (
-          <div key={m.id} className={`group flex items-end gap-1 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+          <div data-ctx-row key={m.id} className={`group flex items-end gap-1 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             <div className={`max-w-[85%] rounded-ctl px-2.5 py-1.5 text-tiny leading-4 ${m.role === "user" ? "border border-cyan-400/25 bg-cyan-400/10 text-cyan-100" : "border border-white/10 bg-white/[0.04] text-slate-300"}`}>
               {m.text}
               {/* 本轮回执：**收在这条气泡里**（与数据库设计器同一处理）——

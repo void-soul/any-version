@@ -25,7 +25,7 @@ export function CollabToolPicker({ toolsLoading, tools, selectedTool, agents, se
         const avatar = getToolAvatar(tools, tl.id);
         const nickname = getToolNickname(tools, tl.id) || tl.display_name;
         return (
-          <div key={tl.id} className="relative flex items-center">
+          <div data-ctx-row key={tl.id} className="relative flex items-center">
             <span
               className={`absolute -top-0.5 -right-0.5 z-10 w-2 h-2 rounded-full border border-slate-900 ${agentDotClass(agents[tl.id]?.status)}`}
               title={agentStatusTitle(t, agents[tl.id]?.status)}

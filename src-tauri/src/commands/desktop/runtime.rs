@@ -22,7 +22,14 @@ pub fn sync(app: &AppHandle, layout: &DesktopLayout) {
     ACTIVE.store(active, Ordering::SeqCst);
     if active {
         ensure_started();
+        // 与原桌面内容同时显示时图标没有被隐藏，巡查线程不会由隐藏动作带起，这里统一启动。
+        super::native_icons::ensure_watcher();
     }
+}
+
+/// 桌面上是否有需要维护的组件。
+pub fn is_active() -> bool {
+    ACTIVE.load(Ordering::SeqCst)
 }
 
 /// 模块禁用或应用退出时停止后台行为。
@@ -61,8 +68,19 @@ fn ensure_started() {
     }
 }
 
+/// 钩子回调必须立即返回，因此「是否双击在图标上」放到独立线程里查询。
 #[cfg(windows)]
 fn dispatch_toggle() {
+    std::thread::spawn(|| {
+        // 双击图标是在打开文件：单击空白会清空选中项，仍有选中项说明点的是图标。
+        if !super::host::desktop_icon_selected() {
+            toggle_on_main();
+        }
+    });
+}
+
+#[cfg(windows)]
+fn toggle_on_main() {
     let Some(app) = APP.get() else {
         return;
     };

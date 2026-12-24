@@ -16,7 +16,7 @@ export function SkillLibraryList({ filtered, skillMsg, openLibPreview, openEdit,
   return (
     <div className="divide-y divide-white/5 rounded-card border border-white/10 overflow-hidden">
       {filtered.map((s) => (
-        <div
+        <div data-ctx-row
           key={s.id}
           className="group flex items-center gap-2 px-3 py-1.5 hover:bg-white/[0.04] transition-colors"
           title={[

@@ -48,6 +48,8 @@ export interface DesktopLayout {
   version: number;
   /** 桌面组件功能总开关：关闭后关闭全部组件窗口并恢复系统原生桌面内容 */
   enabled: boolean;
+  /** 组件与系统原生桌面图标同时显示；关闭时有组件就只显示组件 */
+  showNativeIcons: boolean;
   widgets: DesktopWidget[];
 }
 
@@ -115,5 +117,7 @@ export const desktopApi = {
   openDesktopDir: () => invoke<void>("desktop_open_desktop_dir"),
   setFeatureEnabled: (enabled: boolean) =>
     invoke<DesktopLayout>("desktop_set_feature_enabled", { enabled }),
+  setShowNativeIcons: (show: boolean) =>
+    invoke<DesktopLayout>("desktop_set_show_native_icons", { show }),
   openModule: (moduleId: string) => invoke<void>("desktop_open_module", { moduleId }),
 };

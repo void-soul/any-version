@@ -50,7 +50,7 @@ export function PresetHeadersModal({ projectId, sets, onClose, onChanged }: {
       }
     >
       {local.map((s, i) => (
-        <div key={i} className="rounded-card border border-white/10 bg-black/20 p-3 space-y-2">
+        <div data-ctx-row key={i} className="rounded-card border border-white/10 bg-black/20 p-3 space-y-2">
           <div className="flex items-center gap-2">
             <input value={s.name} onChange={(e) => update(i, { name: e.target.value })} className="flex-1 bg-transparent border border-white/10 rounded-md px-2 py-1 text-body font-semibold text-slate-100 focus:outline-none" />
             <button onClick={() => setLocal(local.filter((_, idx) => idx !== i))} className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
@@ -169,7 +169,7 @@ export function EnvModal({ projectId, envs, activeEnvId, onClose, onChanged }: {
                 <tr>
                   <th className="sticky left-0 z-10 bg-surface-panel px-2 py-1.5 text-left text-tiny font-semibold text-slate-400 border-b border-white/10">{t("pmodals.varName")}</th>
                   {local.map((e, i) => (
-                    <th key={e.id} className={`px-1.5 py-1 border-b border-white/10 ${e.id === active ? "bg-[color-mix(in_srgb,var(--module-accent)_10%,transparent)]" : "bg-black/20"}`}>
+                    <th data-ctx-row key={e.id} className={`px-1.5 py-1 border-b border-white/10 ${e.id === active ? "bg-[color-mix(in_srgb,var(--module-accent)_10%,transparent)]" : "bg-black/20"}`}>
                       <div className="flex items-center gap-1">
                         {e.id === active && <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: "var(--module-accent)" }} title={t("pmodals.activeNow")} />}
                         <input
@@ -200,7 +200,7 @@ export function EnvModal({ projectId, envs, activeEnvId, onClose, onChanged }: {
               </thead>
               <tbody>
                 {allKeys.map((key) => (
-                  <tr key={key} className="group">
+                  <tr data-ctx-row key={key} className="group">
                     <td className="sticky left-0 z-10 bg-surface-panel px-2 py-1 border-b border-white/5">
                       <div className="flex items-center gap-1">
                         <input

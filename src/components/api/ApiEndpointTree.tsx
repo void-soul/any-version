@@ -52,7 +52,7 @@ const toggleExpand = (id: string) => {
           const children = endpoints.filter((e) => e.module_id === m.id);
           const isOpen = expanded.has(m.id);
           return (
-            <div key={m.id}>
+            <div data-ctx-row key={m.id}>
               <div className="group relative flex items-center gap-1 rounded-md px-1.5 py-1 hover:bg-white/5 cursor-pointer" title={m.description || undefined} onClick={() => toggleExpand(m.id)}>
                 {isOpen ? <ChevronDown className="w-3.5 h-3.5 text-slate-500" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-500" />}
                 <Folder className="w-3.5 h-3.5 text-amber-400/80 shrink-0" />

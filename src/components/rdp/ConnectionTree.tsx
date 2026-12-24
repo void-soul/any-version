@@ -62,7 +62,7 @@ function DraggableConnectionRow({ conn, depth, renderActions, onActivateConnecti
     data: { type: "connection", id: conn.id } satisfies TreeDragData,
   });
   return (
-    <div
+    <div data-ctx-row
       ref={setNodeRef}
       {...attributes}
       {...listeners}

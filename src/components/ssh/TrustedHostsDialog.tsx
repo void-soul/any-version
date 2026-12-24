@@ -58,7 +58,7 @@ export function TrustedHostsDialog({ onClose }: { onClose: () => void }) {
                 <tr><td colSpan={4} className="px-3 py-8 text-center text-slate-500">{t("trust.empty")}</td></tr>
               )}
               {list.map((item) => (
-                <tr key={`${item.host}:${item.port}`} className="border-t border-white/5">
+                <tr data-ctx-row key={`${item.host}:${item.port}`} className="border-t border-white/5">
                   <td className="px-3 py-2">{item.host}</td>
                   <td className="px-3 py-2">{item.port}</td>
                   <td className="px-3 py-2 font-mono text-micro text-slate-400 break-all">{item.fingerprint}</td>

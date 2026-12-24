@@ -376,7 +376,7 @@ export default function LauncherWidget({ widget }: WidgetProps) {
               const shown = visibleGroupItems(group, expandedGroups.includes(group.key));
               const Chevron = isCollapsed ? ChevronRight : ChevronDown;
               return (
-                <div key={group.key} className="flex flex-col">
+                <div data-ctx-row key={group.key} className="flex flex-col">
                   <button
                     type="button"
                     onClick={() => toggleGroup(group.key)}

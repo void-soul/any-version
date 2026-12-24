@@ -72,7 +72,7 @@ export function TaskAttachmentsSection({ taskId, attachments, onChanged }: TaskA
       ) : (
         <div className="space-y-1.5">
           {attachments.map((att) => (
-            <div
+            <div data-ctx-row
               key={att.id}
               className="flex items-center gap-2.5 rounded-ctl border border-white/5 bg-white/[0.03] px-2.5 py-2"
             >

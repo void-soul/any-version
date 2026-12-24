@@ -1,5 +1,6 @@
 import { Plus, FolderPlus, Trash2, Edit2, ArrowRightLeft, Files } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { DevtoolsMenuItem } from "../shared/contextMenu";
 import { Classification, Item } from "./types";
 import type { Dispatch, SetStateAction } from "react";
 
@@ -23,6 +24,7 @@ export function LauncherCategoryMenu({ categoryContextMenu, setEditingCategory, 
   const { t } = useTranslation();
   return (
 <div
+          role="menu"
           style={{
             left: categoryContextMenu.x,
             ...(categoryContextMenu.y > (typeof window !== "undefined" ? window.innerHeight : 0) - 200
@@ -97,6 +99,7 @@ export function LauncherCategoryMenu({ categoryContextMenu, setEditingCategory, 
             <Trash2 className="w-3.5 h-3.5" />
             <span>{t("launcher.deleteCategory")}</span>
           </button>
+          <DevtoolsMenuItem className="w-full px-3 py-1.5 rounded-ctl text-left text-slate-300 hover:bg-white/10 flex items-center gap-2 cursor-pointer" onDone={() => setCategoryContextMenu(null)} />
         </div>
   );
 }

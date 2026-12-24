@@ -749,7 +749,7 @@ export default function ClipboardPanel() {
           {Array.from({ length: end - start }, (_, i) => {
             const idx = start + i;
             return (
-              <div key={idx} className="absolute left-0 right-0 px-0.5 py-[3px]" style={{ top: idx * ROW_H, height: ROW_H }}>
+              <div data-ctx-row key={idx} className="absolute left-0 right-0 px-0.5 py-[3px]" style={{ top: idx * ROW_H, height: ROW_H }}>
                 {idx < items.length ? (
                   <Row
                     item={items[idx]}
@@ -849,7 +849,7 @@ export default function ClipboardPanel() {
               { k: "ignoreBlank" as const, t: "忽略纯空白文本", d: "空白 / 空行不记录" },
               { k: "ignoreShort" as const, t: "忽略过短文本", d: "长度 ≤ 2 的文本不记录" },
             ]).map((opt) => (
-              <div key={opt.k} className="flex items-center justify-between rounded-card bg-white/[0.03] border border-white/10 p-3">
+              <div data-ctx-row key={opt.k} className="flex items-center justify-between rounded-card bg-white/[0.03] border border-white/10 p-3">
                 <div>
                   <p className="text-body text-slate-200 font-medium">{opt.t}</p>
                   <p className="text-caption text-slate-500 mt-0.5">{opt.d}</p>
@@ -875,7 +875,7 @@ export default function ClipboardPanel() {
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {ignoredApps.length === 0 && <span className="text-caption text-slate-600">暂无忽略规则</span>}
                 {ignoredApps.map((a) => (
-                  <span key={a} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-caption text-slate-300">
+                  <span data-ctx-row key={a} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-caption text-slate-300">
                     {a}
                     <button onClick={() => removeIgnoredApp(a)} className="text-slate-500 hover:text-red-400 cursor-pointer">
                       <X className="w-3 h-3" />

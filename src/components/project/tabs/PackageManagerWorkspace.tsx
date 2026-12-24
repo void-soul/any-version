@@ -759,7 +759,7 @@ export function PackageManagerTab({
               {pm.extra_caches.map(extra => {
                 const eInfo = extraCacheInfos[extra.id];
                 return (
-                  <div key={extra.id} className="p-4 bg-black/20 rounded-card border border-white/5 space-y-2">
+                  <div data-ctx-row key={extra.id} className="p-4 bg-black/20 rounded-card border border-white/5 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-1 flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -887,7 +887,7 @@ export function PackageManagerTab({
                 <thead><tr className="text-slate-500 border-b border-white/5"><th className="p-2">{t("pkgmgr.colName")}</th><th className="p-2 w-20">{t("pkgmgr.colCurrent")}</th><th className="p-2 w-20">{t("pkgmgr.colLatest")}</th><th className="p-2 w-16">{t("pkgmgr.colStatus")}</th><th className="p-2 w-16 text-center">{t("pkgmgr.colAction")}</th></tr></thead>
                 <tbody className="divide-y divide-white/5">
                   {packages.map((p) => (
-                    <tr key={p.name} className="hover:bg-white/2 text-slate-300">
+                    <tr data-ctx-row key={p.name} className="hover:bg-white/2 text-slate-300">
                       <td className="p-2 font-medium">
                         <button onClick={() => openUrl(p.homepage)} className="hover:text-[var(--module-accent)] transition-colors cursor-pointer group">{p.name}<ExternalLink className="w-2.5 h-2.5 inline ml-0.5 text-slate-600 group-hover:text-[var(--module-accent)] opacity-0 group-hover:opacity-100" /></button>
                       </td>

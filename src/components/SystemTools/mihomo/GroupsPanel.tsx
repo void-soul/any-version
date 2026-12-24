@@ -165,7 +165,7 @@ export default function GroupsPanel() {
         {groups.length === 0 && <div className="text-caption text-slate-500">{t("groups.empty")}</div>}
 
         {groups.map((g, gi) => (
-          <div key={gi} className="rounded-ctl border border-white/5 bg-slate-900/40 p-2.5 space-y-2">
+          <div data-ctx-row key={gi} className="rounded-ctl border border-white/5 bg-slate-900/40 p-2.5 space-y-2">
             <div className="flex items-center gap-2">
               <input className={`${inputCls} flex-1 min-w-0`} value={g.name}
                 onChange={(e) => patch(gi, { name: e.target.value })} />
@@ -201,7 +201,7 @@ export default function GroupsPanel() {
 
             <div className="space-y-1">
               {g.proxies.map((p, mi) => (
-                <div key={`${p}-${mi}`} className="flex items-center gap-1.5">
+                <div data-ctx-row key={`${p}-${mi}`} className="flex items-center gap-1.5">
                   <span className="flex-1 min-w-0 truncate text-caption text-slate-300">{p}</span>
                   <button className="p-0.5 rounded hover:bg-white/10 text-slate-500 cursor-pointer"
                     onClick={() => moveMember(gi, mi, -1)}><ArrowUp className="w-3 h-3" /></button>

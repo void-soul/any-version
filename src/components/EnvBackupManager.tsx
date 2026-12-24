@@ -295,7 +295,7 @@ export default function EnvBackupManager() {
                 const isSelected = selectedBackup?.id === b.id;
                 const totalVars = Object.keys(b.user_vars).length + Object.keys(b.sys_vars).length;
                 return (
-                  <div
+                  <div data-ctx-row="click"
                     key={b.id}
                     onClick={() => {
                       setSelectedBackup(b);

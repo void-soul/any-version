@@ -317,7 +317,7 @@ export function useBuddyConflictCenter({ platformEpochRef, platform, showMsg }: 
                 // 而不是永远停在切换那一刻的初始状态（conflict / bothChanged）
                 const resolution = conflictResolutions[detail.id];
                 return (
-                <div
+                <div data-ctx-row
                   key={`${detail.id}-${index}`}
                   className="flex items-start gap-2 px-4 py-1 text-caption border-b border-white/5 last:border-b-0"
                 >
@@ -478,7 +478,7 @@ const renderConflictPanel = () => (<div className="fixed inset-0 z-[130] modal-m
                 {sessionConflicts.map((conflict) => {
                   const expanded = expandedConflictId === conflict.id;
                   return (
-                    <div key={`${conflict.targetUid}-${conflict.id}`} className="px-3 py-2.5">
+                    <div data-ctx-row key={`${conflict.targetUid}-${conflict.id}`} className="px-3 py-2.5">
                       {/* 主行：真实项目路径 + 会话名，两侧时间一目了然。
                           后端已把 MD5 哈希目录还原成真实路径；还原失败才显示哈希。 */}
                       <div className="flex items-center gap-2 text-caption">

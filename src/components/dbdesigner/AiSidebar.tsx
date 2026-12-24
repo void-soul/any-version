@@ -144,7 +144,7 @@ export default function AiSidebar(props: Props) {
                 <p className="text-micro text-slate-500">{t("dbd.aiDecisionNone")}</p>
               ) : (
                 props.decisions.map((d) => (
-                  <div key={d} className="group/dec flex items-start gap-1.5">
+                  <div data-ctx-row key={d} className="group/dec flex items-start gap-1.5">
                     <span className="min-w-0 flex-1 text-micro leading-relaxed text-slate-300">{d}</span>
                     <button
                       type="button"
@@ -259,7 +259,7 @@ function Bubble(props: { msg: ChatMsg; onAnswer: (a: string) => void; busy: bool
   const { msg, busy } = props;
   const isUser = msg.role === "user";
   return (
-    <div className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
+    <div data-ctx-row className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
       <div
         className={`max-w-[92%] rounded-ctl px-2.5 py-1.5 text-tiny leading-relaxed ${
           isUser

@@ -19,6 +19,11 @@ preapplyThemeAccent();
 // 样式：Tailwind 指令在 App.css 中，入口顶部已统一引入，悬浮窗无需再加载 App.tsx。
 const POPUP_KIND = new URLSearchParams(window.location.search).get("popup");
 
+// 禁用 WebView2 自带右键菜单，换成与模块相关的菜单；录屏条 / 选区框太小放不下菜单，只屏蔽。
+void import("./components/shared/contextMenu").then(({ installContextMenu }) =>
+  installContextMenu({ menu: !POPUP_KIND?.startsWith("screenshot-record") }),
+);
+
 if (POPUP_KIND === "translate" || POPUP_KIND === "mindmap-node" || POPUP_KIND === "mindmap-sticker" || POPUP_KIND === "mindmap" || POPUP_KIND === "file-search" || POPUP_KIND === "screenshot-pin" || POPUP_KIND === "screenshot-pin-edit" || POPUP_KIND === "screenshot-recording" || POPUP_KIND === "screenshot-record-frame") {
   const mod = POPUP_KIND === "translate"
     ? import("./components/TranslatePopup")
@@ -64,6 +69,8 @@ if (POPUP_KIND === "translate" || POPUP_KIND === "mindmap-node" || POPUP_KIND ==
       // 弹框打开时（存在 .modal-mask 遮罩）不响应，弹框只允许通过关闭按钮关闭。
       if (e.key === "Escape") {
         if (document.querySelector(".modal-mask")) return;
+        // 右键菜单打开时 ESC 只关菜单
+        if (document.querySelector('#global-context-menu-root [role="menu"]')) return;
         console.log("[main] ESC 按下，尝试隐藏窗口");
         getCurrentWindow()
           .hide()

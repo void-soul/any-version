@@ -31,7 +31,7 @@ export function EndpointRow({ ep, selected, onSelect, onDelete, onToggleFavorite
     [ep.headers, ep.query_params, ep.path_params, ep.body_urlencoded, ep.cookies].reduce((n, a) => n + a.filter((x) => x.from_template).length, 0) +
     ep.body_form.filter((f) => f.from_template).length;
   return (
-    <div
+    <div data-ctx-row="click"
       onClick={onSelect}
       title={ep.description || undefined}
       className={`group flex items-center gap-1.5 rounded-md px-2 py-1 cursor-pointer ${selected ? "bg-[color-mix(in_srgb,var(--module-accent)_15%,transparent)]" : "hover:bg-white/5"}`}
@@ -105,7 +105,7 @@ export function UnitTestsPanel({ endpointId, tests, setTests, results, running, 
       {tests.map((ut, ti) => {
         const result = results[ut.id];
         return (
-          <div key={ti} className={`rounded-card border p-3 ${result ? (result.pass ? "border-emerald-500/30" : "border-rose-500/30") : "border-white/10"} bg-black/20`}>
+          <div data-ctx-row key={ti} className={`rounded-card border p-3 ${result ? (result.pass ? "border-emerald-500/30" : "border-rose-500/30") : "border-white/10"} bg-black/20`}>
             <div className="flex items-center gap-2 mb-2">
               <input
                 value={ut.name}
@@ -121,7 +121,7 @@ export function UnitTestsPanel({ endpointId, tests, setTests, results, running, 
             </div>
             <div className="space-y-1">
               {ut.assertions.map((a, ai) => (
-                <div key={ai} className="flex items-center gap-1.5">
+                <div data-ctx-row key={ai} className="flex items-center gap-1.5">
                   <select
                     value={a.type}
                     onChange={(e) => setTests(tests.map((x, i) => (i === ti ? { ...x, assertions: x.assertions.map((y, j) => (j === ai ? { ...y, type: e.target.value, op: ASSERTION_TYPES.find((s) => s.value === e.target.value)?.ops?.[0]?.value ?? y.op } : y)) } : x)))}
@@ -459,7 +459,7 @@ export function ImportModal({ projectId, modules, onClose, onImported }: {
             {postmanFiles.length > 0 && (
               <div className="max-h-28 overflow-auto rounded-md border border-white/10 bg-black/20 divide-y divide-white/5">
                 {postmanFiles.map((path) => (
-                  <div key={path} className="flex items-center gap-1.5 px-2 py-1">
+                  <div data-ctx-row key={path} className="flex items-center gap-1.5 px-2 py-1">
                     <FileText className="w-3 h-3 text-slate-500 flex-shrink-0" />
                     <span className="text-tiny text-slate-300 truncate flex-1" title={path}>
                       {baseName(path)}

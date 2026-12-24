@@ -13,6 +13,7 @@ import { moduleLabel } from "../../moduleCatalog";
 import { WIDGET_META, isWidgetModuleDisabled, moduleOfWidget } from "./widgetMeta";
 import { WIDGET_COMPONENTS } from "./registry";
 import { SNAP_THRESHOLD, snapWidgetMove } from "./widgetSnap";
+import { useContextMenuEntries } from "../shared/contextMenu";
 import { reportInvokeError } from "../../utils/invokeOrReport";
 
 const BUTTON_CLASS =
@@ -250,6 +251,22 @@ export default function DesktopWidgetShell({
       }),
     );
   };
+
+  useContextMenuEntries(() => [
+    {
+      label: t("desktop.showNativeIcons"),
+      checked: layout.showNativeIcons,
+      run: () => {
+        desktopApi.setShowNativeIcons(!layout.showNativeIcons).catch((err) =>
+          reportInvokeError(err, {
+            context: "desktop.shell.showNativeIcons",
+            notify: true,
+            message: t("desktop.saveFailed"),
+          }),
+        );
+      },
+    },
+  ]);
 
   const openModule = () => {
     if (!ownerModule) return;

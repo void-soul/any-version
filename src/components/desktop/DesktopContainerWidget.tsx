@@ -428,6 +428,7 @@ export default function DesktopContainerWidget({ widget }: WidgetProps) {
           }}
           onReveal={revealItem}
           onMove={moveToGroup}
+          onClose={() => setMenu(null)}
         />
       )}
     </div>

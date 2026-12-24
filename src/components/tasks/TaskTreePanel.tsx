@@ -134,7 +134,7 @@ export function TaskTreePanel({
               task.status === "not_started" && !!task.scheduledDate && task.scheduledDate < today;
 
             return (
-              <div
+              <div data-ctx-row
                 key={task.id}
                 className={`group relative mb-0.5 flex h-8 items-center gap-1 rounded-ctl border pr-1.5 transition-colors ${
                   selected

@@ -27,7 +27,7 @@ export function DbChecksEditor({ addCheck, selected, updateCheck, removeCheck }:
         ) : null}
         <div className="grid grid-cols-1 gap-2 xl:grid-cols-2">
           {checks.map((check, i) => (
-            <div
+            <div data-ctx-row
               key={i}
               className="flex items-center gap-1 rounded-ctl border border-white/5 bg-black/20 p-1.5"
             >

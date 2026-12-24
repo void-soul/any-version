@@ -59,7 +59,7 @@ export function SftpTree({ sessionId, cwd, onSelect }: {
     const isOpen = expanded[path] ?? false;
     const active = cwd === path;
     return (
-      <div key={path}>
+      <div data-ctx-row key={path}>
         <div
           className={`flex items-center gap-1 rounded px-1 py-0.5 text-tiny cursor-pointer ${
             active ? "bg-[var(--module-accent-soft)] text-[var(--module-accent)]" : "text-slate-300 hover:bg-white/5"

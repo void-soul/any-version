@@ -11,11 +11,12 @@ mod platform {
     use windows_sys::Win32::Graphics::Gdi::MapWindowPoints;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         EnumWindows, FindWindowExW, FindWindowW, GetClassNameW, GetParent, GetWindowLongPtrW,
-        IsWindow, SetParent, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE, HWND_TOP,
-        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
-        WS_BORDER, WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_DLGFRAME,
-        WS_EX_APPWINDOW, WS_EX_TOPMOST, WS_MAXIMIZE, WS_MAXIMIZEBOX, WS_MINIMIZE, WS_MINIMIZEBOX,
-        WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_THICKFRAME,
+        IsWindow, IsWindowVisible, SendMessageTimeoutW, SetParent, SetWindowLongPtrW, SetWindowPos,
+        GWL_EXSTYLE, GWL_STYLE, HWND_TOP, SMTO_ABORTIFHUNG, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, WS_BORDER, WS_CAPTION, WS_CHILD,
+        WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_DLGFRAME, WS_EX_APPWINDOW, WS_EX_TOPMOST, WS_MAXIMIZE,
+        WS_MAXIMIZEBOX, WS_MINIMIZE, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_TABSTOP,
+        WS_THICKFRAME,
     };
 
     fn wide(value: &str) -> Vec<u16> {
@@ -98,6 +99,30 @@ mod platform {
         } else {
             Some(list_view)
         }
+    }
+
+    /// 可见的桌面图标列表里是否有选中项；查询失败时按「有」处理，避免误切换组件。
+    pub fn desktop_icon_selected() -> bool {
+        const LVM_GETSELECTEDCOUNT: u32 = 0x1000 + 50;
+        let Some(list_view) = find_desktop_list_view() else {
+            return false;
+        };
+        if unsafe { IsWindowVisible(list_view) } == 0 {
+            return false;
+        }
+        let mut count = 0usize;
+        let answered = unsafe {
+            SendMessageTimeoutW(
+                list_view,
+                LVM_GETSELECTEDCOUNT,
+                0,
+                0,
+                SMTO_ABORTIFHUNG,
+                300,
+                &mut count,
+            )
+        };
+        answered == 0 || count > 0
     }
 
     pub fn is_window(hwnd: HWND) -> bool {

@@ -1,4 +1,4 @@
-//! 系统原生桌面图标显隐（仅 Windows，可选功能，默认开启）。
+//! 系统原生桌面图标显隐（仅 Windows）：默认有组件时隐藏，可设置为与组件同时显示。
 //!
 //! 通过找到桌面图标列表视图窗口 `SHELLDLL_DefView` 下的 `SysListView32` 并调用
 //! `ShowWindow` 实现隐藏/恢复；Explorer 重启后由后台巡查线程重新隐藏，
@@ -67,20 +67,24 @@ fn reapply_if_hidden() {
     }
 }
 
-fn ensure_watcher() {
+/// 图标被应用隐藏，或有组件挂在桌面上时都需要巡查：Explorer 重启会让两者失效。
+fn watch_needed() -> bool {
+    HIDDEN_BY_APP.load(Ordering::SeqCst) || super::runtime::is_active()
+}
+
+/// 启动后台巡查线程（已在运行时忽略）。
+pub fn ensure_watcher() {
     if WATCHER_RUNNING.swap(true, Ordering::SeqCst) {
         return;
     }
     std::thread::spawn(|| {
-        while HIDDEN_BY_APP.load(Ordering::SeqCst) {
+        while watch_needed() {
             std::thread::sleep(std::time::Duration::from_secs(3));
             reapply_if_hidden();
-            if HIDDEN_BY_APP.load(Ordering::SeqCst) {
-                super::runtime::recover_host_if_needed();
-            }
+            super::runtime::recover_host_if_needed();
         }
         WATCHER_RUNNING.store(false, Ordering::SeqCst);
-        if HIDDEN_BY_APP.load(Ordering::SeqCst) {
+        if watch_needed() {
             ensure_watcher();
         }
     });
@@ -116,18 +120,23 @@ pub fn show_native_icons() -> Result<(), String> {
 }
 
 /// 桌面组件功能开启且存在组件时隐藏系统桌面图标（即使所有组件当前被隐藏也保持隐藏）；
-/// 关闭功能或没有任何组件时恢复系统桌面。
+/// 关闭功能、没有任何组件或设置为同时显示时恢复系统桌面。
 pub fn should_hide_native_icons(layout: &DesktopLayout) -> bool {
-    layout.enabled && !layout.widgets.is_empty()
+    layout.enabled && !layout.show_native_icons && !layout.widgets.is_empty()
+}
+
+/// 按布局应用原生图标显隐，返回失败原因供调用方决定是否回滚。
+pub fn try_apply_for_layout(layout: &DesktopLayout) -> Result<(), String> {
+    if should_hide_native_icons(layout) {
+        return hide_native_icons();
+    }
+    restore_if_hidden();
+    Ok(())
 }
 
 /// 按布局应用原生图标显隐（失败只记日志，不影响组件）。
 pub fn apply_for_layout(layout: &DesktopLayout) {
-    if should_hide_native_icons(layout) {
-        if let Err(err) = hide_native_icons() {
-            crate::exit_log::exit_log(&format!("[desktop] 隐藏系统桌面图标失败: {err}"));
-        }
-    } else {
-        restore_if_hidden();
+    if let Err(err) = try_apply_for_layout(layout) {
+        crate::exit_log::exit_log(&format!("[desktop] 隐藏系统桌面图标失败: {err}"));
     }
 }

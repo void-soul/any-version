@@ -69,7 +69,7 @@ export default function QrPrompt({ codes, onClose }: QrPromptProps) {
         </div>
         <div className="mt-2 max-h-56 space-y-2 overflow-auto">
           {codes.map((code, index) => (
-            <div key={`${index}-${code}`} className="rounded-md bg-black/30 p-2">
+            <div data-ctx-row key={`${index}-${code}`} className="rounded-md bg-black/30 p-2">
               <p className="break-all text-caption text-sky-100 select-text">{code}</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <button

@@ -90,7 +90,7 @@ export default function SnifferPanel() {
     const items: string[] = values[type];
     const showNewLine = items.every((i) => i.trim() !== "");
     return [...items, ...(showNewLine ? [""] : [])].map((item, index) => (
-      <div key={index} className="mt-1.5 flex gap-2">
+      <div data-ctx-row key={index} className="mt-1.5 flex gap-2">
         <input className={inputCls} placeholder={placeholder} value={item}
           onChange={(e) => handleListChange(type, e.target.value, index)} />
         {index < items.length && (

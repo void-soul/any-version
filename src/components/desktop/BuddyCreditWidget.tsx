@@ -313,7 +313,7 @@ export default function BuddyCreditWidget({ widget }: WidgetProps) {
               const isSwitching = card.id === switchingId;
               const switchable = !isCurrent && !switchingId;
               return (
-                <div
+                <div data-ctx-row="click"
                   key={card.id}
                   role="button"
                   tabIndex={switchable ? 0 : -1}

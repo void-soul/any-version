@@ -31,7 +31,7 @@ export function BuiltinSkillLibrary({ builtins, skills, updateBuiltin, installBu
             //（安装时不写 manifest，所以没有别的来源可查）
             const installed = skills.some((s) => s.id === b.id);
             return (
-            <div key={b.id} className="rounded-card bg-white/[0.03] border border-white/10 p-3.5 space-y-2">
+            <div data-ctx-row key={b.id} className="rounded-card bg-white/[0.03] border border-white/10 p-3.5 space-y-2">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-3.5 h-3.5 text-[var(--module-accent)] flex-shrink-0" />
                 <span className="text-body font-semibold text-slate-100 truncate">{b.name}</span>

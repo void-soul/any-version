@@ -116,6 +116,7 @@ export interface PinMenuLabels {
   opacity: string;
   resetSize: string;
   openFolder: string;
+  devtools: string;
   close: string;
 }
 

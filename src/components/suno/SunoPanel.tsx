@@ -241,7 +241,7 @@ export default function SunoPanel() {
       {profiles.length > 0 && (
         <div className="flex items-center gap-1.5 flex-wrap flex-shrink-0">
           {profiles.map((p) => (
-            <span
+            <span data-ctx-row
               key={p}
               className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md bg-white/5 border border-white/10 text-tiny text-slate-300 max-w-full"
             >

@@ -35,6 +35,7 @@ import {
   isWidgetModuleDisabled,
   resetWidgetPosition,
 } from "./widgetMeta";
+import DesktopContentMode from "./DesktopContentMode";
 import { reportInvokeError } from "../../utils/invokeOrReport";
 
 const ICON_BTN =
@@ -128,40 +129,30 @@ export default function DesktopPanel() {
     [],
   );
 
-  const addWidget = (kind: WidgetKind) => {
-    if (busy) return;
-    setBusy(kind);
-    desktopApi
-      .addWidget(kind)
-      .then((next) => setLayout(next))
-      .catch(failMessage("desktop.panel.addWidget", t("desktop.addFailed")))
-      .finally(() => setBusy(null));
-  };
-
-  /** 单个组件的操作：执行期间锁住该行，避免连点把「隐藏/显示」来回翻。 */
-  const runOnWidget = (
-    widget: DesktopWidget,
-    action: Promise<DesktopLayout>,
-    context: string,
-    fallback: string,
-  ) => {
-    setBusy(widget.id);
+  /** 执行一次布局操作：期间用 `key` 锁住界面，避免连点把「隐藏/显示」来回翻。 */
+  const run = (key: string, action: Promise<DesktopLayout>, context: string, fallback: string) => {
+    setBusy(key);
     action
       .then((next) => setLayout(next))
       .catch(failMessage(context, fallback))
       .finally(() => setBusy(null));
   };
 
+  const addWidget = (kind: WidgetKind) => {
+    if (busy) return;
+    run(kind, desktopApi.addWidget(kind), "desktop.panel.addWidget", t("desktop.addFailed"));
+  };
+
   const toggleVisible = (widget: DesktopWidget) => {
     if (busy) return;
     const action = desktopApi.setWidgetVisible(widget.id, !widget.visible);
-    runOnWidget(widget, action, "desktop.panel.setVisible", t("desktop.saveFailed"));
+    run(widget.id, action, "desktop.panel.setVisible", t("desktop.saveFailed"));
   };
 
   const toggleLocked = (widget: DesktopWidget) => {
     if (busy) return;
     const action = desktopApi.setWidgetLocked(widget.id, !widget.locked);
-    runOnWidget(widget, action, "desktop.panel.setLocked", t("desktop.saveFailed"));
+    run(widget.id, action, "desktop.panel.setLocked", t("desktop.saveFailed"));
   };
 
   const removeWidget = async (widget: DesktopWidget, title: string) => {
@@ -172,7 +163,7 @@ export default function DesktopPanel() {
       if (!ok) return;
     }
     const action = desktopApi.removeWidget(widget.id);
-    runOnWidget(widget, action, "desktop.panel.removeWidget", t("desktop.removeFailed"));
+    run(widget.id, action, "desktop.panel.removeWidget", t("desktop.removeFailed"));
   };
 
   const resetPosition = (widget: DesktopWidget, index: number) => {
@@ -186,17 +177,13 @@ export default function DesktopPanel() {
       meta?.defaultWidth ?? widget.width,
       meta?.defaultHeight ?? widget.height,
     );
-    runOnWidget(widget, action, "desktop.panel.resetPosition", t("desktop.saveFailed"));
+    run(widget.id, action, "desktop.panel.resetPosition", t("desktop.saveFailed"));
   };
 
   const setAllVisible = (visible: boolean) => {
     if (busy) return;
-    setBusy("all");
-    desktopApi
-      .setAllVisible(visible)
-      .then((next) => setLayout(next))
-      .catch(failMessage("desktop.panel.setAllVisible", t("desktop.saveFailed")))
-      .finally(() => setBusy(null));
+    const action = desktopApi.setAllVisible(visible);
+    run("all", action, "desktop.panel.setAllVisible", t("desktop.saveFailed"));
   };
 
   const toggleFeature = () => {
@@ -211,6 +198,12 @@ export default function DesktopPanel() {
       })
       .catch(failMessage("desktop.panel.setFeature", t("desktop.saveFailed")))
       .finally(() => setBusy(null));
+  };
+
+  const setShowNativeIcons = (show: boolean) => {
+    if (busy) return;
+    const action = desktopApi.setShowNativeIcons(show);
+    run("native-icons", action, "desktop.panel.setShowNativeIcons", t("desktop.saveFailed"));
   };
 
   const openDesktopDir = () => {
@@ -329,12 +322,18 @@ export default function DesktopPanel() {
             {featureEnabled ? t("desktop.featureDisable") : t("desktop.featureEnable")}
           </button>
         </div>
+
+        <DesktopContentMode
+          value={layout ? layout.showNativeIcons : null}
+          disabled={!layout || !featureEnabled || !!busy}
+          onChange={setShowNativeIcons}
+        />
       </section>
 
       <section className="ui-card p-3">
         <div className="mb-1 text-caption font-semibold text-slate-200">{t("desktop.addTitle")}</div>
         <p className="mb-3 text-tiny text-slate-500">{t("desktop.addHint")}</p>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div data-ctx-ignore className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {WIDGET_KIND_ORDER.map((kind) => {
             const meta = WIDGET_META[kind];
             const Icon = meta.icon;
@@ -404,7 +403,7 @@ export default function DesktopPanel() {
               const title = meta ? t(meta.titleKey) : widget.kind;
               const moduleDisabled = isWidgetModuleDisabled(widget, disabledModules);
               return (
-                <div
+                <div data-ctx-row
                   key={widget.id}
                   className="flex flex-wrap items-center gap-2 rounded-card border border-white/5 bg-white/[0.02] px-2.5 py-2"
                 >

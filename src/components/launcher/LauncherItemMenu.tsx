@@ -1,6 +1,7 @@
 import { Shield, Trash2, Edit2, ExternalLink, FolderOpen, Copy } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
+import { DevtoolsMenuItem } from "../shared/contextMenu";
 import { Item } from "./types";
 import type { Dispatch, SetStateAction } from "react";
 
@@ -21,6 +22,7 @@ export function LauncherItemMenu({ itemContextMenu, handleExecuteItem, setItemCo
   const { t } = useTranslation();
   return (
 <div
+          role="menu"
           style={{
             left: itemContextMenu.x,
             ...(itemContextMenu.y > (typeof window !== "undefined" ? window.innerHeight : 0) - 280
@@ -101,6 +103,7 @@ export function LauncherItemMenu({ itemContextMenu, handleExecuteItem, setItemCo
             <Trash2 className="w-3.5 h-3.5" />
             <span>{t("launcher.deleteItem")}</span>
           </button>
+          <DevtoolsMenuItem className="w-full px-3 py-1.5 rounded-ctl text-left text-slate-300 hover:bg-white/10 flex items-center gap-2 cursor-pointer" onDone={() => setItemContextMenu(null)} />
         </div>
   );
 }

@@ -22,10 +22,10 @@ export function ProviderModelParameters({ modelsText, modelParams, updateModelPa
         <span className="text-slate-600 font-normal">{t("modelcfg.customParamsHint")}</span>
       </div>
       {modelsText.split("\n").map(l => l.trim()).filter(Boolean).map((mid) => (
-        <div key={mid} className="rounded-md border border-white/5 bg-slate-900/40 p-2.5">
+        <div data-ctx-row key={mid} className="rounded-md border border-white/5 bg-slate-900/40 p-2.5">
           <div className="text-tiny text-[var(--module-accent)] font-mono mb-2">{mid}</div>
           {(modelParams[mid] || []).map((cp, ci) => (
-            <div key={ci} className="mb-2 p-2 rounded bg-slate-800/40 border border-white/5 space-y-1.5">
+            <div data-ctx-row key={ci} className="mb-2 p-2 rounded bg-slate-800/40 border border-white/5 space-y-1.5">
               <div className="flex gap-1.5">
                 <input value={cp.label} onChange={e => updateModelParam(mid, ci, { label: e.target.value })}
                   placeholder={t("modelcfg.paramNamePh")} className="w-37 min-w-0 ui-input rounded px-2 py-1 text-tiny text-slate-200 focus:outline-none focus:border-[var(--module-accent)]" />

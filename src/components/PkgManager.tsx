@@ -202,7 +202,7 @@ export default function PkgManager() {
                 packages.map(pkg => {
                   const isUpgrading = upgradingName === pkg.name;
                   return (
-                    <tr key={pkg.name} className="hover:bg-white/2 text-slate-300">
+                    <tr data-ctx-row key={pkg.name} className="hover:bg-white/2 text-slate-300">
                       <td className="p-4 font-semibold text-slate-200">
                         <button
                           onClick={() => openUrl(pkg.homepage)}

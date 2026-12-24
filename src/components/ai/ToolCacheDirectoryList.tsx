@@ -24,7 +24,7 @@ export function ToolCacheDirectoryList({ cacheInfos, selectedToolCaches, handleO
           <div className="px-3 py-4 text-tiny text-slate-600 text-center">{t("toollaunch.noCache")}</div>
         ) : (
           selectedToolCaches.map(cache => (
-            <div key={`${cache.tool_id}:${cache.dir_name}`} className="px-3 py-2 flex items-center gap-3">
+            <div data-ctx-row key={`${cache.tool_id}:${cache.dir_name}`} className="px-3 py-2 flex items-center gap-3">
               <HardDrive className="w-3 h-3 text-slate-600 flex-shrink-0" />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">

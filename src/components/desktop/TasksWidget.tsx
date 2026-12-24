@@ -116,7 +116,7 @@ export default function TasksWidget() {
   const renderTask = (task: TaskItem, showDate: boolean) => {
     const done = task.status === "completed";
     return (
-      <div
+      <div data-ctx-row
         key={task.id}
         className="group flex items-center gap-2 rounded-ctl px-1.5 py-1 transition-colors hover:bg-white/5"
       >

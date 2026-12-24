@@ -822,7 +822,7 @@ export default function AddItemModal({
 
               <div className="space-y-2 max-h-48 overflow-y-auto">
                 {multiItems.map((sub, idx) => (
-                  <div key={idx} className="p-2.5 rounded-card bg-white/[0.02] border border-white/5 flex items-center gap-2">
+                  <div data-ctx-row key={idx} className="p-2.5 rounded-card bg-white/[0.02] border border-white/5 flex items-center gap-2">
                     <span className="text-body text-slate-500 w-5 text-center">{idx + 1}</span>
                     <input
                       type="text"

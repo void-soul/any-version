@@ -393,7 +393,7 @@ export default function PluginManager() {
             const usable = entry.meta.has_search && entry.meta.has_media_source;
             const busy = busyFile === entry.file;
             return (
-              <div
+              <div data-ctx-row
                 key={entry.file}
                 className={`rounded-ctl border p-2 flex items-start gap-2 transition-colors ${
                   entry.enabled

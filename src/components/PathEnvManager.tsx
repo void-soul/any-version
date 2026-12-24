@@ -335,7 +335,7 @@ export default function PathEnvManager() {
                 const isSelected = selectedPath === pInfo.path;
 
                 return (
-                  <div
+                  <div data-ctx-row="click"
                     key={`${pInfo.source}-${pInfo.path}-${index}`}
                     onClick={() => setSelectedPath(pInfo.path)}
                     className={`p-2.5 rounded-card border flex items-center justify-between gap-3 cursor-pointer group transition-all ${
@@ -426,7 +426,7 @@ export default function PathEnvManager() {
                 const isSelected = selectedPath === pInfo.path;
 
                 return (
-                  <div
+                  <div data-ctx-row="click"
                     key={`${pInfo.source}-${pInfo.path}-${index}`}
                     onClick={() => setSelectedPath(pInfo.path)}
                     className={`p-2.5 rounded-card border flex items-center justify-between gap-3 cursor-pointer group transition-all ${

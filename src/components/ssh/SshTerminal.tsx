@@ -4,6 +4,9 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
+import { reportInvokeError } from "../../utils/invokeOrReport";
+import { showContextMenu } from "../shared/contextMenu";
+import { copyText } from "../shared/contextMenu/pageActions";
 import { ignoreInvokeError } from "../../utils/invokeOrReport";
 import { confirmHostKey } from "./hostKeyPrompt";
 import { loadPrefs, PREFS_EVENT, xtermTheme } from "./terminalSettings";
@@ -50,6 +53,7 @@ export function SshTerminal({ connectionId, title, onClose, onCommand, runComman
   const { t } = useTranslation();
   const hostRef = useRef<HTMLDivElement>(null);
   const sessionRef = useRef<string | null>(null);
+  const termRef = useRef<Terminal | null>(null);
   const lineRef = useRef("");
   const onCommandRef = useRef(onCommand);
   onCommandRef.current = onCommand;
@@ -100,6 +104,7 @@ export function SshTerminal({ connectionId, title, onClose, onCommand, runComman
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(el);
+    termRef.current = term;
     try { fit.fit(); } catch { /* 容器尚未布局，ResizeObserver 会补 */ }
 
     const channel = new Channel<SshOutput>();
@@ -201,9 +206,39 @@ export function SshTerminal({ connectionId, title, onClose, onCommand, runComman
       const sid = sessionRef.current;
       if (sid) void invoke("ssh_disconnect", { sessionId: sid })
         .catch((e) => ignoreInvokeError(e, "组件卸载时断开，失败时后端 task 会自行退出"));
+      termRef.current = null;
       term.dispose();
     };
   }, [connectionId, t]);
+
+  // 终端内容画在画布上，通用菜单取不到选区，这里直接用终端自己的能力
+  const openTerminalMenu = (event: React.MouseEvent) => {
+    const term = termRef.current;
+    if (!term) return;
+    event.preventDefault();
+    const selected = term.getSelection();
+    const paste = () =>
+      navigator.clipboard
+        .readText()
+        .then((text) => {
+          term.paste(text);
+          term.focus();
+        })
+        .catch((err) =>
+          reportInvokeError(err, { context: "ssh.terminal.paste", notify: true, message: t("contextMenu.pasteFailed") }),
+        );
+    showContextMenu(event, [
+      [
+        { label: t("contextMenu.copy"), disabled: !selected, run: () => copyText(selected) },
+        { label: t("contextMenu.paste"), disabled: status !== "open", run: () => void paste() },
+        { label: t("contextMenu.selectAll"), run: () => term.selectAll() },
+      ],
+      [
+        { label: t("contextMenu.clearTerminal"), run: () => term.clear() },
+        { label: t("ssh.close"), danger: true, run: onClose },
+      ],
+    ]);
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -214,7 +249,7 @@ export function SshTerminal({ connectionId, title, onClose, onCommand, runComman
         {error && <span className="text-micro text-rose-400">{error}</span>}
         <button className="ml-auto text-slate-400 hover:text-slate-100" title={t("ssh.close")} onClick={onClose}><X className="h-4 w-4" /></button>
       </div>
-      <div ref={hostRef} className="min-h-0 flex-1 bg-[#0b0f16] p-1" />
+      <div ref={hostRef} onContextMenu={openTerminalMenu} className="min-h-0 flex-1 bg-[#0b0f16] p-1" />
     </div>
   );
 }

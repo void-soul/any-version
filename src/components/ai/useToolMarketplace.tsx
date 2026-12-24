@@ -216,7 +216,7 @@ export function useToolMarketplace({ selectedTool }: {
                     {marketKind === "claude" && (claudeStatus?.marketplaces.length ?? 0) > 0 && (
                       <div className="flex items-center gap-1.5 flex-wrap">
                         {claudeStatus!.marketplaces.map((m) => (
-                          <span key={m}
+                          <span data-ctx-row key={m}
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-ctl bg-white/5 border border-white/5 text-micro text-slate-300">
                             <span className="font-mono">{m}</span>
                             <button onClick={() => void removeMarketplace(selectedTool, m)} disabled={marketplaceBusy}
@@ -252,10 +252,10 @@ export function useToolMarketplace({ selectedTool }: {
                             <p className="text-micro text-slate-500">{t("toollaunch.pluginEmpty")}</p>
                           ) : (
                             pluginGroups.map(([group, items]) => (
-                              <div key={group} className="space-y-1">
+                              <div data-ctx-row key={group} className="space-y-1">
                                 <div className="text-micro text-slate-500 font-semibold">{group}</div>
                                 {items.map((p) => (
-                                  <div
+                                  <div data-ctx-row
                                     key={p.key}
                                     className="flex items-start gap-2 px-2 py-1 rounded-ctl bg-slate-900/40 border border-white/5"
                                   >

@@ -182,7 +182,7 @@ export function VarInput({ value, onChange, envVars, placeholder, className, dis
             const expanded = isRandom && expandedIdx === i;
             const exampleVal = isRandom && hoverExample?.idx === i ? hoverExample.value : isRandom ? exampleFn() : "";
             return (
-              <div key={c.label + c.desc}>
+              <div data-ctx-row key={c.label + c.desc}>
                 <button
                   type="button"
                   onMouseDown={(e) => { e.preventDefault(); insert(c.token); }}
@@ -537,7 +537,7 @@ export function KvEditor({ items, onChange, placeholderKey, placeholderValue, wi
           {items.map((kv, i) => {
             const locked = !!kv.from_template;
             return (
-              <div key={i} className="flex items-center gap-1.5">
+              <div data-ctx-row key={i} className="flex items-center gap-1.5">
                 <input
                   type="checkbox"
                   checked={kv.enabled}
@@ -619,7 +619,7 @@ export function FormDataEditor({ items, onChange, envVars = {} }: { items: FormD
       {items.map((kv, i) => {
         const locked = !!kv.from_template;
         return (
-          <div key={i} className="flex items-center gap-1.5">
+          <div data-ctx-row key={i} className="flex items-center gap-1.5">
             <input
               type="checkbox"
               checked={kv.enabled}

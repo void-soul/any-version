@@ -161,7 +161,7 @@ export default function PickyWidget() {
         ) : (
           <div className="flex flex-col gap-0.5">
             {snapshot.recent.map((bookmark) => (
-              <div
+              <div data-ctx-row
                 key={bookmark.id}
                 className="group flex items-center gap-1 rounded-ctl px-1 py-1 transition-colors hover:bg-white/5"
               >

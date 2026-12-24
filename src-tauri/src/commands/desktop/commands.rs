@@ -379,6 +379,27 @@ pub async fn desktop_set_feature_enabled(
     Ok(layout)
 }
 
+/// 设置组件是否与系统原生桌面内容同时显示；切换失败时回滚设置。
+#[tauri::command]
+pub async fn desktop_set_show_native_icons(
+    app: AppHandle,
+    show: bool,
+) -> Result<DesktopLayout, String> {
+    let set = |value: bool| {
+        mutate_and_save(&app, |layout, _| {
+            Ok(std::mem::replace(&mut layout.show_native_icons, value))
+        })
+    };
+    let (layout, previous) = set(show)?;
+    if let Err(err) = native_icons::try_apply_for_layout(&layout) {
+        set(previous)?;
+        return Err(err);
+    }
+    runtime::sync(&app, &layout);
+    emit_layout(&app, &layout);
+    Ok(layout)
+}
+
 #[tauri::command]
 pub fn desktop_open_module(app: AppHandle, module_id: String) -> Result<(), String> {
     if !crate::module_policy::MODULE_IDS.contains(&module_id.as_str()) {

@@ -148,7 +148,7 @@ export default function RtspServerWidget() {
         ) : (
           <div className="flex flex-col gap-1">
             {servers.map((server) => (
-              <div key={server.id} className="rounded-ctl bg-white/[0.03] px-2 py-1.5">
+              <div data-ctx-row key={server.id} className="rounded-ctl bg-white/[0.03] px-2 py-1.5">
                 <div className="flex items-center gap-1.5">
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
                   <span className="min-w-0 flex-1 truncate text-caption text-slate-200" title={titleOf(server)}>

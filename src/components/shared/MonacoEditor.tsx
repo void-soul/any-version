@@ -16,6 +16,8 @@
 // 只在 editor 挂载时注册全局语言/补全、不持有 editor 的调用方（如
 // mihomo 订阅/覆写、项目配置编辑）不需要这两步。
 import React, { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { openDevtools } from "./contextMenu";
 
 type MonacoEditorProps = {
   height?: string | number;
@@ -81,7 +83,8 @@ export default function MonacoEditor(props: MonacoEditorProps) {
   return <EditorHost Comp={Comp} {...props} />;
 }
 
-function EditorHost({ Comp, onUnmount, ...rest }: MonacoEditorProps & { Comp: React.ComponentType<any> }) {
+function EditorHost({ Comp, onUnmount, onMount, ...rest }: MonacoEditorProps & { Comp: React.ComponentType<any> }) {
+  const { t } = useTranslation();
   const unmountRef = useRef(onUnmount);
   unmountRef.current = onUnmount;
   useEffect(
@@ -90,5 +93,15 @@ function EditorHost({ Comp, onUnmount, ...rest }: MonacoEditorProps & { Comp: Re
     },
     [],
   );
-  return <Comp {...rest} />;
+  // Monaco 有自己的右键菜单（格式化、查找等），只需补上「开发者工具」
+  const handleMount = (editor: any, monaco: any) => {
+    editor.addAction({
+      id: "kira.open-devtools",
+      label: t("contextMenu.devtools"),
+      contextMenuGroupId: "z_devtools",
+      run: openDevtools,
+    });
+    onMount?.(editor, monaco);
+  };
+  return <Comp {...rest} onMount={handleMount} />;
 }

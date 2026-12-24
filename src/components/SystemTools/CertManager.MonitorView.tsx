@@ -73,7 +73,7 @@ export function MonitorView() {
           const d = m.days_left;
           const tone = d == null ? "text-slate-400" : d <= 7 ? "text-rose-400" : d <= 30 ? "text-amber-400" : "text-emerald-400";
           return (
-            <div key={m.id} className="rounded-ctl border border-white/5 bg-white/5 p-3">
+            <div data-ctx-row key={m.id} className="rounded-ctl border border-white/5 bg-white/5 p-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-body font-semibold text-slate-200 truncate">

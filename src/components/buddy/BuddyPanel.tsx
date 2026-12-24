@@ -735,7 +735,7 @@ export default function BuddyPanel() {
                         })
                     : undefined;
                   return (
-                    <div
+                    <div data-ctx-row
                       key={acc.id}
                       // 当前账号 = **整行的绿色描边**（原来是一个「当前」标签：它挤在账号名
                       // 旁边，占了本就不够的账号列宽度，而且不如整行描边一眼可见）。

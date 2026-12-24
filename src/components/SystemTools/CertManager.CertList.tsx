@@ -223,7 +223,7 @@ export function CertList() {
           </thead>
           <tbody>
             {certs.map((c) => (
-              <tr key={c.id} className="border-t border-white/5">
+              <tr data-ctx-row key={c.id} className="border-t border-white/5">
                 <td className="px-3 py-2">{c.domains.join(", ")}</td>
                 <td className="px-3 py-2">{c.ca}</td>
                 <td className="px-3 py-2">{c.dns_provider || "-"}</td>
@@ -395,7 +395,7 @@ export function CertList() {
                 <div className="text-caption text-slate-500">{t("certmgr.pemEmpty")}</div>
               )}
               {Object.entries(detail.pems).map(([name, content]) => (
-                <div
+                <div data-ctx-row
                   key={name}
                   className="rounded-ctl border border-white/10 bg-black/20 overflow-hidden"
                 >

@@ -130,7 +130,7 @@ export function ProjectCard({
   }, [logs]);
 
   return (
-    <div className="rounded-panel border border-white/10 bg-white/[0.02] overflow-hidden">
+    <div data-ctx-row className="rounded-panel border border-white/10 bg-white/[0.02] overflow-hidden">
       {/* 卡片头部 */}
       <div className="flex items-center gap-3 px-5 py-4">
         <div className="w-10 h-10 rounded-card bg-[color-mix(in_srgb,var(--module-accent)_15%,transparent)] border border-[var(--module-accent-ring)] flex items-center justify-center">

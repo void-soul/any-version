@@ -196,7 +196,7 @@ function VirtualJsonTree({ value, searchMatches, collapsed, largeDocument, expan
           const keyClass = hit ? "text-[var(--module-accent)] bg-[var(--module-accent-soft)] rounded px-0.5" : "text-sky-300";
           const type = typeOf(row.value);
           return (
-            <div
+            <div data-ctx-row
               key={row.path}
               className="group absolute inset-x-0 flex items-center gap-1 rounded px-1 text-body hover:bg-white/[0.06]"
               style={{ top: absoluteIndex * TREE_ROW_HEIGHT, height: TREE_ROW_HEIGHT, paddingLeft: `${row.depth * 15 + 2}px` }}
@@ -668,7 +668,7 @@ export default function JsonBrowser() {
 
       <div className="flex min-h-8 shrink-0 items-stretch gap-0.5 overflow-x-auto border-b border-white/10 bg-slate-950/35 px-2 pt-1">
         {tabs.map((tab) => (
-          <div key={tab.id} className={`group flex max-w-[220px] shrink-0 items-center gap-1 rounded-t-md border border-b-0 px-2 py-1 text-caption ${tab.id === activeId ? "border-white/10 bg-white/[0.08] text-white" : "border-transparent text-slate-500 hover:bg-white/[0.04] hover:text-slate-300"}`}>
+          <div data-ctx-row key={tab.id} className={`group flex max-w-[220px] shrink-0 items-center gap-1 rounded-t-md border border-b-0 px-2 py-1 text-caption ${tab.id === activeId ? "border-white/10 bg-white/[0.08] text-white" : "border-transparent text-slate-500 hover:bg-white/[0.04] hover:text-slate-300"}`}>
             <button type="button" onClick={() => setActiveId(tab.id)} className="min-w-0 truncate" title={tab.path ?? tab.name}>{tab.name}{tab.savedText !== null && tab.savedText !== tab.text ? " •" : ""}</button>
             <button type="button" disabled={saving} onClick={() => void closeTab(tab.id)} className="shrink-0 text-slate-600 opacity-0 transition-opacity hover:text-red-300 group-hover:opacity-100" title={t("jsonb.closeTab")} aria-label={t("jsonb.closeTabAria", { name: tab.name })}><X className="h-3 w-3" /></button>
           </div>

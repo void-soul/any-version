@@ -113,7 +113,7 @@ export function BuddyManualCheckinSection({
       <div className="text-micro text-slate-500 mb-1.5">{t("buddy.manualCheckin.cnTitle")}</div>
       <div className="grid grid-cols-4 gap-1.5 items-start">
         {cnAccounts.map((acc) => (
-          <div
+          <div data-ctx-row
             key={acc.id}
             className="rounded-ctl border border-white/5 bg-black/20 px-2.5 py-2 min-w-0"
           >

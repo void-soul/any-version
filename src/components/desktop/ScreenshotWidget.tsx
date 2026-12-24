@@ -141,7 +141,7 @@ export default function ScreenshotWidget() {
         ) : (
           <div className="flex flex-col gap-1">
             {entries.map((entry) => (
-              <div
+              <div data-ctx-row
                 key={entry.id}
                 className="flex items-center gap-1.5 rounded-ctl bg-white/[0.03] px-2 py-1.5"
               >

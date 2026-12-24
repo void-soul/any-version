@@ -43,6 +43,7 @@ pub async fn npm_open_window(app: tauri::AppHandle, project_id: String) -> Resul
     tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::External(parsed))
         .title(format!("{} — Kira", def.display_name))
         .inner_size(1280.0, 820.0)
+        .initialization_script(crate::commands::webview_tools::external_window_menu_script())
         .build()
         .map_err(|e| format!("创建窗口失败: {}", e))?;
     Ok(())

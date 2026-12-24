@@ -490,7 +490,7 @@ export default function CertReceiverView() {
               </thead>
               <tbody className="text-slate-300">
                 {stored.map((c) => (
-                  <tr key={c.dir} className="border-t border-white/5">
+                  <tr data-ctx-row key={c.dir} className="border-t border-white/5">
                     <td className="py-1 pr-2 break-all">{c.certificate_id}</td>
                     <td className="py-1 pr-2 break-all">{c.domains.join(", ")}</td>
                     <td className="py-1 pr-2 whitespace-nowrap">

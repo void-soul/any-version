@@ -1,3 +1,4 @@
+import { DevtoolsMenuItem } from "../shared/contextMenu";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -370,14 +371,12 @@ export function useFavoriteCategories({ stats, refresh, providerId, modelId, run
           )}
         </div>);
 
-const renderCategoryMenu = () => catMenu && (<div
+const renderCategoryMenu = () => catMenu && (<div role="menu"
           className="fixed z-[300] bg-surface-panel border border-white/15 rounded-ctl shadow-2xl py-1 text-caption min-w-[140px]"
           style={{ left: catMenu.x, top: catMenu.y }}
           onMouseLeave={() => setCatMenu(null)}
         >
-          <div className="px-2 py-1 text-slate-500 truncate border-b border-white/5 mb-1">
-            {catMenu.name}
-          </div>
+          <div className="px-2 py-1 text-slate-500 truncate border-b border-white/5 mb-1">{catMenu.name}</div>
           <button className="w-full text-left px-2 py-1 hover:bg-white/10 text-slate-200 cursor-pointer"
             onClick={() => { const id = catMenu.id; setCatMenu(null); void createCat(id); }}>
             {t("favorites.newSubCategory")}
@@ -402,6 +401,7 @@ const renderCategoryMenu = () => catMenu && (<div
               </button>
             </>
           )}
+          <DevtoolsMenuItem className="flex w-full items-center gap-1.5 text-left px-2 py-1 hover:bg-white/10 text-slate-200 cursor-pointer" onDone={() => setCatMenu(null)} />
         </div>);
 
 const renderOrganizeDialog = () => (<div className="w-full max-w-xl bg-surface-panel border border-white/15 rounded-panel p-4 shadow-2xl space-y-3 text-body">

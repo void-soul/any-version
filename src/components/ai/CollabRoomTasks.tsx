@@ -34,7 +34,7 @@ export function CollabRoomTasks({ setTasksOpen, tasks, tasksOpen, taskAction, ne
             <p className="text-tiny text-slate-500">{t("collab.noTasks")}</p>
           )}
           {tasks.map((task) => (
-            <div key={task.id} className="rounded border border-white/5 bg-slate-800/40 p-2 space-y-1">
+            <div data-ctx-row key={task.id} className="rounded border border-white/5 bg-slate-800/40 p-2 space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-caption text-slate-200 font-medium truncate">{task.title}</span>
                 <TaskBadge status={task.status} />

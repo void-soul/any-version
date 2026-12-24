@@ -222,7 +222,7 @@ export default function MindmapNodePopup() {
               </button>
               {(docs ?? []).map((d) => {
                 return (
-                  <div key={d.id}>
+                  <div data-ctx-row key={d.id}>
                     <button type="button" onClick={() => pickDoc(d.id)}
                       className={`flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-caption hover:bg-white/[0.06] ${docId === d.id && !creatingRoot ? "text-[var(--module-accent)]" : "text-slate-200"}`}>
                       <ListTree className="h-3 w-3 shrink-0 text-slate-500" />

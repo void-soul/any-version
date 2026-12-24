@@ -328,7 +328,7 @@ export default function OnlineSearch({ onPlayer, onLibrary }: Props) {
                   ? Math.min(100, Math.round((progress.received / progress.total) * 100))
                   : null;
               return (
-                <div
+                <div data-ctx-row
                   key={key}
                   // 双击整行播放：行本身没有别的操作，双击是比瞄准小按钮省事的入口。
                   // isPlaying 期间忽略（按钮此时已禁用），避免双击按钮再冒泡触发第二次播放。

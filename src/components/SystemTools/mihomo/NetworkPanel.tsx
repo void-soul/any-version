@@ -205,7 +205,7 @@ const TopoNodeRow: React.FC<{
   const isCollapsed = collapsed.has(node.id);
   const showChildren = hasChildren && !isCollapsed;
   return (
-    <div>
+    <div data-ctx-row>
       <div
         className={`flex items-center gap-2 py-1 pr-2 rounded-md hover:bg-white/5 ${
           hasChildren ? "cursor-pointer" : ""
@@ -419,7 +419,7 @@ export default function NetworkPanel() {
         const info = ipInfos[p.key]?.[type];
         const err = ipInfos[p.key]?.error;
         return (
-          <div key={p.key} className="mb-2 last:mb-0">
+          <div data-ctx-row key={p.key} className="mb-2 last:mb-0">
             <div className="flex items-center justify-between">
               <span className="text-caption text-slate-400">{p.label}</span>
               {info?.ip && (
@@ -495,7 +495,7 @@ export default function NetworkPanel() {
         </div>
         <div className="space-y-1.5">
           {latencyTargets.map((t, i) => (
-            <div key={i} className="flex items-center gap-2">
+            <div data-ctx-row key={i} className="flex items-center gap-2">
               <input
                 className={`${inputCls} !w-24`}
                 value={t.name}

@@ -628,7 +628,7 @@ export default function FavoritesPanel() {
           {vlist.visible.map(({ item, key, index }) => {
             const badge = statusBadge(item.status);
             return (
-              <div
+              <div data-ctx-row
                 key={key}
                 ref={vlist.measureRef(key)}
                 // 行内边距走密度 token（行高由 useVirtualList 实测，改密度不需要改测量逻辑）

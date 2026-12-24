@@ -318,7 +318,7 @@ const renderSessionsWorkspace = () => (<>
                 {buildSessionGroups(sessions).map((group) => {
                   const isExpanded = expandedGroups.has(group.cwd);
                   return (
-                    <div
+                    <div data-ctx-row
                       key={group.cwd || "__empty__"}
                       className="rounded-card border border-white/10 bg-white/[0.03] overflow-hidden"
                     >
@@ -359,7 +359,7 @@ const renderSessionsWorkspace = () => (<>
                       {isExpanded && (
                         <div className="border-t border-white/5 divide-y divide-white/5">
                           {group.sessions.map((s) => (
-                            <div
+                            <div data-ctx-row
                               key={s.conversationId}
                               className="px-3 py-2.5 hover:bg-white/[0.03] transition flex items-start gap-3"
                             >

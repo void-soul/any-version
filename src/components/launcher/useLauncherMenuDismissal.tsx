@@ -28,9 +28,12 @@ export function useLauncherMenuDismissal({ setItemContextMenu, setCategoryContex
       }
     };
     window.addEventListener("click", closeMenu);
+    // 在别处再次右键时先收起旧菜单（捕获阶段，早于条目自己打开新菜单）
+    window.addEventListener("contextmenu", closeMenu, true);
     document.addEventListener("mousedown", onClickOutside);
     return () => {
       window.removeEventListener("click", closeMenu);
+      window.removeEventListener("contextmenu", closeMenu, true);
       document.removeEventListener("mousedown", onClickOutside);
     };
   }, []);

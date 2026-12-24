@@ -49,7 +49,7 @@ export function TagModal({
           {allTags.map((tg) => {
             const on = selectedIds.includes(tg.id);
             return (
-              <span key={tg.id} className="inline-flex items-center gap-1">
+              <span data-ctx-row key={tg.id} className="inline-flex items-center gap-1">
                 <button
                   onClick={() => onToggle(tg.id)}
                   className={`vex-chip px-2.5 py-1 rounded-full text-tiny border transition-colors cursor-pointer ${

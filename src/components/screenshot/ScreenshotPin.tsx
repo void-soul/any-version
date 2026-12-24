@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { LogicalSize, PhysicalPosition } from "@tauri-apps/api/dpi";
+import { openDevtools } from "../shared/contextMenu";
 import {
   closePin,
   getPinBlob,
@@ -247,6 +248,10 @@ export default function ScreenshotPin() {
       resetPreviewSize();
       return;
     }
+    if (action === "devtools") {
+      openDevtools();
+      return;
+    }
     if (action === "close") closeSelf();
   };
 
@@ -280,6 +285,7 @@ export default function ScreenshotPin() {
         opacity: t("screenshot.pinOpacity"),
         resetSize: t("screenshot.pinResetSize"),
         openFolder: t("screenshot.pinOpenFolder"),
+        devtools: t("contextMenu.devtools"),
         close: t("screenshot.pinClose"),
       },
       invertRef.current,

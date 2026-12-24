@@ -114,7 +114,7 @@ export default function DnsPanel() {
     const items: string[] = values[type];
     const showNewLine = items.every((i) => (typeof i === "string" ? i.trim() !== "" : true));
     return [...items, ...(showNewLine ? [""] : [])].map((item, index) => (
-      <div key={index} className="mt-1.5 flex gap-2">
+      <div data-ctx-row key={index} className="mt-1.5 flex gap-2">
         <input className={inputCls} placeholder={placeholder} value={item as string}
           onChange={(e) => handleListChange(type, e.target.value, index)} />
         {index < items.length && (
@@ -139,7 +139,7 @@ export default function DnsPanel() {
   const renderKvInputs = (type: "nameserverPolicy" | "hosts", dph: string, vph: string) => (
     <>
       {[...values[type], { domain: "", value: "" }].map(({ domain, value }: KV, index: number) => (
-        <div key={index} className="flex mb-1.5 items-center gap-2">
+        <div data-ctx-row key={index} className="flex mb-1.5 items-center gap-2">
           <input className={`${inputCls} !w-2/5`} placeholder={dph} value={domain}
             onChange={(e) => handleSubkeyChange(type, e.target.value, Array.isArray(value) ? value.join(",") : value, index)} />
           <span className="text-slate-500">:</span>

@@ -706,7 +706,7 @@ export default function McpManager() {
             return (
               /* 单行紧凑：与技能库列表同一套节奏。原先每条一张p-4 卡片 + 三行，
                  六个 MCP 就要占满整屏，真正的信息（名字 / 传输方式 / 装没装）反而被摊薄。 */
-              <div
+              <div data-ctx-row
                 key={s.id}
                 className="flex items-center gap-1.5 px-1.5 py-1 rounded-ctl bg-white/[0.03] hover:bg-white/[0.06] transition-colors"
               >
@@ -818,7 +818,7 @@ export default function McpManager() {
               const viewing = selProject === p.id;
               const n = projCounts[p.id] ?? 0;
               return (
-                <div
+                <div data-ctx-row
                   key={p.id}
                   className={`flex items-center gap-1.5 px-1.5 py-1.5 rounded-ctl border transition-colors ${
                     viewing
@@ -902,7 +902,7 @@ export default function McpManager() {
               ) : (
                 <div className="space-y-1">
                   {projMcps.map((m) => (
-                    <div key={m.name} className="flex items-center gap-2 rounded-ctl bg-slate-900/40 border border-white/5 px-2.5 py-1.5">
+                    <div data-ctx-row key={m.name} className="flex items-center gap-2 rounded-ctl bg-slate-900/40 border border-white/5 px-2.5 py-1.5">
                       <Plug className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
                       <span className="text-tiny font-bold text-slate-200 font-mono truncate">{m.name}</span>
                       <span className="text-[8px] font-bold px-1.5 py-0.5 rounded-full bg-blue-500/15 text-blue-400 flex-shrink-0">

@@ -72,7 +72,7 @@ export function TaskDetailPanel({
             <span className="text-slate-500">{t("taskPlan.topLevel")}</span>
           ) : (
             ancestors.map((a) => (
-              <span key={a.id} className="flex items-center gap-1">
+              <span data-ctx-row key={a.id} className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => onSelectTask(a.id)}

@@ -21,7 +21,7 @@ export function AiResultMarkdown({ text }: { text: string }) {
             );
           case "item":
             return (
-              <div key={i} className="flex items-start gap-1.5 text-caption">
+              <div data-ctx-row key={i} className="flex items-start gap-1.5 text-caption">
                 <span className="text-slate-600 mt-[3px]">•</span>
                 <button
                   onClick={() => { void openUrl(parsed.url).catch((e) => { reportInvokeError(e, "src/components/favorites/FavoritesPanel.AiResultMarkdown.tsx:26"); }); }}

@@ -166,7 +166,7 @@ export function useBuddyExpiryColumns({ platform, showMsg, setAccounts }: {
                     {t("buddy.expiresAt")}
                   </div>
                   {expiryColumns.map((col) => (
-                    <div key={col.id} style={{ width: COL_W }} className="px-1 py-1 flex-shrink-0 border-l border-white/5 relative">
+                    <div data-ctx-row key={col.id} style={{ width: COL_W }} className="px-1 py-1 flex-shrink-0 border-l border-white/5 relative">
                       {editingColumnId === col.id ? (
                         // 改名框要打得下整列名，72px 的列放不下 → 浮出列外（改完即收）
                         <div className="absolute left-0 top-0 z-20 flex items-center gap-1 w-40 bg-slate-900 border border-white/15 rounded px-1 py-1 shadow-lg">

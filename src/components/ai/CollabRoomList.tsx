@@ -30,7 +30,7 @@ export function CollabRoomList({ onRoomsScroll, rooms, loadingMore, activeRoom, 
         />
       )}
       {rooms.map((r) => (
-        <div
+        <div data-ctx-row="click"
           key={r.id}
           className={`group flex items-center gap-1 px-2 py-1.5 rounded-ctl cursor-pointer text-caption ${
             activeRoom?.id === r.id

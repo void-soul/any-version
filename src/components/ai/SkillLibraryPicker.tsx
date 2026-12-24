@@ -17,7 +17,7 @@ export function SkillLibraryPicker({ libFiltered, pickedLib, toggleLibPick, open
       {libFiltered.map((s) => {
         const on = pickedLib.has(s.id);
         return (
-          <div
+          <div data-ctx-row
             key={s.id}
             className={`flex items-center gap-1 px-1.5 py-1 rounded-ctl transition-colors ${
               on ? 'bg-emerald-500/15' : 'bg-white/5 hover:bg-white/10'

@@ -100,7 +100,7 @@ function ContactGroup({
           <div className="py-2 text-tiny text-slate-500">{emptyText}</div>
         ) : (
           items.map((person) => (
-            <div
+            <div data-ctx-row
               key={person.id}
               className="group flex items-center gap-2.5 rounded-ctl border border-white/5 bg-white/[0.03] px-2.5 py-1.5"
             >

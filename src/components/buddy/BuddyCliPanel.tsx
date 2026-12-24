@@ -187,7 +187,7 @@ export function BuddyCliPanel({ onMessage }: { onMessage: (ok: boolean, text: st
       ) : (
         <div className="rounded-ctl border border-white/10 divide-y divide-white/5">
           {cli.accounts.map((account) => (
-            <div
+            <div data-ctx-row
               key={account.id}
               className={`flex items-center gap-2 px-3 py-2 text-tiny ${
                 account.isCurrent

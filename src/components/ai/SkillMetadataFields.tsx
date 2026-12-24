@@ -31,7 +31,7 @@ export function SkillMetadataFields({ edCat, setEdCat, edTags, removeTag, tagInp
         <label className="text-tiny text-slate-400 mb-1 block">{t("skillmgr.tags")}</label>
         <div className="flex flex-wrap gap-1 mb-2">
           {edTags.map((t) => (
-            <span key={t} className="px-2 py-0.5 rounded bg-[color-mix(in_srgb,var(--module-accent)_20%,transparent)] text-[var(--module-accent)] text-tiny flex items-center gap-1">
+            <span data-ctx-row key={t} className="px-2 py-0.5 rounded bg-[color-mix(in_srgb,var(--module-accent)_20%,transparent)] text-[var(--module-accent)] text-tiny flex items-center gap-1">
               #{t}
               <button onClick={() => removeTag(t)} className="hover:text-red-300">
                 <X className="w-2.5 h-2.5" />

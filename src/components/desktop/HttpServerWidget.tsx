@@ -123,7 +123,7 @@ export default function HttpServerWidget() {
         ) : (
           <div className="flex flex-col gap-1">
             {servers.map((server) => (
-              <div key={server.port} className="rounded-ctl bg-white/[0.03] px-2 py-1.5">
+              <div data-ctx-row key={server.port} className="rounded-ctl bg-white/[0.03] px-2 py-1.5">
                 <div className="flex items-center gap-1.5">
                   <span className="font-mono text-caption font-semibold tabular-nums text-slate-100">
                     :{server.port}

@@ -22,7 +22,7 @@ export function MarkdownOutlineSidebar({ outlineRows, activeHeading, collapsed, 
         const isActive = h.id === activeHeading;
         const isCollapsed = collapsed.has(h.id);
         return (
-          <div
+          <div data-ctx-row
             key={h.id}
             className={`group flex items-center pr-1 transition-colors ${
               isActive ? "bg-emerald-600/15 text-emerald-200" : "text-slate-500 hover:bg-white/5"

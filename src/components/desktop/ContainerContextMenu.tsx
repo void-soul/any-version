@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { DevtoolsMenuItem } from "../shared/contextMenu";
 import type { DesktopItem } from "./desktopApi";
 import { UNGROUPED_TAB, tabOfItem, type ContainerConfig } from "./containerGroups";
 
@@ -14,10 +15,11 @@ interface Props {
   onOpen: (item: DesktopItem) => void;
   onReveal: (item: DesktopItem) => void;
   onMove: (item: DesktopItem, groupId: string | null) => void;
+  onClose: () => void;
 }
 
 /** 桌面项右键菜单：打开、打开所在位置、移动分组。 */
-export default function ContainerContextMenu({ menu, config, onOpen, onReveal, onMove }: Props) {
+export default function ContainerContextMenu({ menu, config, onOpen, onReveal, onMove, onClose }: Props) {
   const { t } = useTranslation();
   return (
     <div
@@ -25,7 +27,7 @@ export default function ContainerContextMenu({ menu, config, onOpen, onReveal, o
       className="fixed z-50 min-w-36 rounded-card border border-white/10 bg-[var(--color-surface-panel)] p-1 shadow-2xl"
       style={{
         left: Math.max(4, Math.min(menu.x, window.innerWidth - 168)),
-        top: Math.max(4, Math.min(menu.y, window.innerHeight - 230)),
+        top: Math.max(4, Math.min(menu.y, window.innerHeight - 262)),
       }}
       onMouseDown={(event) => event.stopPropagation()}
       onContextMenu={(event) => event.preventDefault()}
@@ -69,6 +71,10 @@ export default function ContainerContextMenu({ menu, config, onOpen, onReveal, o
           </button>
         ))}
       </div>
+      <DevtoolsMenuItem
+        className="flex w-full items-center gap-1.5 rounded-ctl px-2 py-1 text-left text-tiny text-slate-200 hover:bg-white/10"
+        onDone={onClose}
+      />
     </div>
   );
 }

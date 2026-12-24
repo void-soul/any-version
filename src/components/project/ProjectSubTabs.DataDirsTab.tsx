@@ -555,7 +555,7 @@ export function DataDirsTab({ project, def, onRefresh }: { project: ProjectStatu
               const kindLabel = dirKindLabel(dir.kind);
               const sourceLabel = dirSourceLabel(dir.source);
               return (
-                <div key={dir.id + "_" + dir.path} className="p-4 bg-black/20 rounded-card border border-white/5 space-y-3 animate-fadeIn">
+                <div data-ctx-row key={dir.id + "_" + dir.path} className="p-4 bg-black/20 rounded-card border border-white/5 space-y-3 animate-fadeIn">
                   <div className="flex items-start justify-between">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">

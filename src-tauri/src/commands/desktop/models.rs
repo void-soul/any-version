@@ -225,6 +225,9 @@ pub struct DesktopLayout {
     /// 桌面组件功能总开关：关闭后关闭全部组件窗口并恢复系统原生桌面内容（组件布局保留）。
     #[serde(default = "default_true")]
     pub enabled: bool,
+    /// 组件与系统原生桌面内容（图标）同时显示；默认关闭，即有组件时只显示组件。
+    #[serde(default)]
+    pub show_native_icons: bool,
     #[serde(default)]
     pub widgets: Vec<DesktopWidget>,
 }
@@ -234,6 +237,7 @@ impl Default for DesktopLayout {
         Self {
             version: LAYOUT_VERSION,
             enabled: true,
+            show_native_icons: false,
             widgets: Vec::new(),
         }
     }

@@ -150,7 +150,7 @@ export default function ClipboardWidget() {
         ) : (
           <div className="flex flex-col gap-0.5">
             {items.map((item) => (
-              <div
+              <div data-ctx-row
                 key={item.id}
                 className="group flex items-center gap-1 rounded-ctl px-1.5 py-1 transition-colors hover:bg-white/5"
               >

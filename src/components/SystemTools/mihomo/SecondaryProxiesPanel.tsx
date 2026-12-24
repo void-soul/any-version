@@ -197,7 +197,7 @@ export default function SecondaryProxiesPanel({ running }: { running: boolean })
           const d = lastDelay(p);
           const testingNow = !!testing[s.id];
           return (
-            <div
+            <div data-ctx-row="click"
               key={s.id}
               onClick={() => toggleActive(s.id)}
               className={`px-2.5 py-2 rounded-card border cursor-pointer transition-all ${
@@ -454,7 +454,7 @@ function SecondaryPresetPanel({ profileId }: { running: boolean; profileId: stri
           const allSelected = item.domains.every((d) => checked.has(d));
           const cnt = countByCat(item.cat);
           return (
-            <div key={item.cat} className="rounded-ctl border border-white/5 bg-white/[0.02] p-2">
+            <div data-ctx-row key={item.cat} className="rounded-ctl border border-white/5 bg-white/[0.02] p-2">
               <div className="flex items-center gap-1.5">
                 <input
                   type="checkbox"

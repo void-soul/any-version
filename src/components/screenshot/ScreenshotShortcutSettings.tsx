@@ -91,7 +91,7 @@ export default function ScreenshotShortcutSettings({
           const defs = SHORTCUT_DEFINITIONS.filter((def) => def.group === group);
           if (defs.length === 0) return null;
           return (
-            <div
+            <div data-ctx-row
               key={group}
               className="rounded-lg border border-white/10 bg-black/20 p-2.5 space-y-1.5"
             >
@@ -100,7 +100,7 @@ export default function ScreenshotShortcutSettings({
                 const binding = bindingFor(overrides, def.id);
                 const overridden = hasShortcutOverride(overrides, def.id);
                 return (
-                  <div key={def.id} className="flex items-center justify-between gap-2">
+                  <div data-ctx-row key={def.id} className="flex items-center justify-between gap-2">
                     <span className="flex min-w-0 items-center gap-1.5 text-caption text-slate-300">
                       <span className="truncate">{t(def.labelKey)}</span>
                       {overridden && !binding && (

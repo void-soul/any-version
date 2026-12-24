@@ -713,7 +713,7 @@ export default function MindmapPanel() {
               {filteredDocs.map(d => {
                 const IconFn = DOC_SOURCE_ICONS[d.sourceType] ?? DOC_SOURCE_ICONS.manual;
                 return (
-                <div key={d.id} className={`group mb-1 flex items-center gap-1.5 rounded-md border px-2.5 py-2 transition select-none ${full?.document.id === d.id ? "border-[var(--module-accent-ring)] bg-[var(--module-accent-soft)]" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.06]"}`}
+                <div data-ctx-row key={d.id} className={`group mb-1 flex items-center gap-1.5 rounded-md border px-2.5 py-2 transition select-none ${full?.document.id === d.id ? "border-[var(--module-accent-ring)] bg-[var(--module-accent-soft)]" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.06]"}`}
                   title={t("mindmap.docHint")}
                   data-drop-root
                   onMouseDown={(e) => { if (renamingDocId === d.id) return; startDragHandle(e, "doc", d.id, d.name); }}

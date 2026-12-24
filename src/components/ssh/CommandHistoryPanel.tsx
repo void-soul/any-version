@@ -72,7 +72,7 @@ export function CommandHistoryPanel({ connectionId, items, onRun, onChanged }: {
         ) : (
           <ul className="space-y-0.5">
             {list.map((cmd, i) => (
-              <li key={`${i}-${cmd}`}>
+              <li data-ctx-row key={`${i}-${cmd}`}>
                 <button
                   className="w-full truncate rounded px-1 py-0.5 text-left font-mono text-micro text-slate-300 hover:bg-white/10 hover:text-slate-100"
                   title={t("cmdHistory.run", { cmd })}

@@ -19,7 +19,7 @@ export function ApiExtractRulesEditor({ draft, updateExtractRule, removeExtractR
       <div className="text-tiny text-slate-500 leading-relaxed">{t("api.extractHint")}</div>
       <div className="space-y-1.5">
         {(draft.extract_rules ?? []).map((rule, i) => (
-          <div key={i} className="flex items-center gap-1.5">
+          <div data-ctx-row key={i} className="flex items-center gap-1.5">
             <input
               type="checkbox"
               checked={rule.enabled}

@@ -134,7 +134,7 @@ export default function FieldTable({
               </tr>
             ) : null}
             {fields.map((f, i) => (
-              <tr key={`${f.name}-${i}`} className="group">
+              <tr data-ctx-row key={`${f.name}-${i}`} className="group">
                 <td className={tdCls}>
                   <input
                     defaultValue={f.name}

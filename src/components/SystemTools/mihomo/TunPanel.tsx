@@ -201,7 +201,7 @@ export default function TunPanel() {
         {excludeInputs.map((address, index) => {
           const invalid = address.trim() !== "" && !ipCIDRValidator(address.trim());
           return (
-            <div key={index} className="mb-1.5">
+            <div data-ctx-row key={index} className="mb-1.5">
               <div className="flex gap-2">
                 <input
                   className={`${inputCls} ${invalid ? "!border-rose-500" : ""}`}

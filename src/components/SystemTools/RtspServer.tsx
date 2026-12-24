@@ -75,7 +75,7 @@ export default function RtspServer() {
           const isLocked = isRunning || inst.actionLoading || batchBusy;
 
           return (
-            <div
+            <div data-ctx-row
               key={inst.id}
               className={`glass-panel border rounded-panel transition-all overflow-hidden ${
                 isRunning
