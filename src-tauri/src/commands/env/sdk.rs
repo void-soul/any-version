@@ -25,8 +25,10 @@ pub fn sdk_env_var_value(
     var_info: &crate::commands::project::types::EnvVarDef,
 ) -> String {
     if let Some(ref sub) = var_info.sub_dir {
-        let home = crate::commands::config::get_cache_root().join(sub);
+        let cache_root = crate::commands::config::get_cache_root();
+        let home = cache_root.join(sub);
         let _ = std::fs::create_dir_all(&home);
+        ensure_sub_bin_dir(var_info, &cache_root);
         home.to_string_lossy().to_string()
     } else {
         link_dir.to_string()
@@ -131,6 +133,120 @@ pub fn remove_sdk_env_vars(sdk_id: &str) -> Result<(), String> {
     let _ = remove_from_user_path(&cache_bin_paths);
 
     Ok(())
+}
+
+/// 托管时写入 PATH：SDK 自身 bin 插到最前；已委托的缓存型 bin（如 `caches\cargo\bin`）追加到末尾。
+/// 缓存型 bin 放末尾可保证 `sdk\<id>\bin` 优先解析 cargo/rustc，而 cargo-binstall 等子命令仍可直达。
+pub fn add_managed_sdk_paths(
+    id: &str,
+    link_str: &str,
+    def: &crate::commands::project::types::ProjectDef,
+    delegation: &crate::commands::config::ProjectDelegation,
+) -> Result<(), String> {
+    // MSIX 型不做 junction、不写 PATH（可执行文件由 Windows 应用执行别名提供）。
+    if def.is_msix() {
+        return Ok(());
+    }
+    if let Some(ref dirs) = def.bin_dirs {
+        let mut add_paths = Vec::new();
+        for bin_dir in dirs {
+            if delegation.path_vars.contains(bin_dir) {
+                let path_val = if bin_dir.is_empty() {
+                    link_str.to_string()
+                } else {
+                    format!("{}\\{}", link_str, bin_dir)
+                };
+                add_paths.push(path_val);
+            }
+        }
+        if !add_paths.is_empty() {
+            if def.requires_system_path {
+                // 构建工具（如 Flutter 启动的 cmake 子进程）只读取系统级 PATH 视图，需写 HKLM。
+                add_to_system_path(&add_paths).map_err(|e| {
+                    format!(
+                        "已将 {} 添加到用户级 PATH，但写入系统级 PATH 失败（{}）。\n请「以管理员身份运行」Kira 后重新托管该项目，否则 Flutter/cmake 等构建子进程将无法找到其可执行文件。",
+                        id, e
+                    )
+                })?;
+            } else {
+                let _ = add_to_user_path(&add_paths);
+            }
+        }
+    }
+
+    let cache_bins = delegated_sub_dir_bin_paths(
+        &def.env_vars,
+        &delegation.env_vars,
+        &crate::commands::config::get_cache_root(),
+    );
+    let _ = append_to_user_path(&cache_bins);
+    Ok(())
+}
+
+/// 与 `add_managed_sdk_paths` 完全对称：取消托管时同时撤下 SDK 自身 bin 与已委托的缓存型 bin。
+pub fn remove_managed_sdk_paths(
+    link_str: &str,
+    def: &crate::commands::project::types::ProjectDef,
+    delegation: &crate::commands::config::ProjectDelegation,
+) {
+    if def.is_msix() {
+        return;
+    }
+    if let Some(ref dirs) = def.bin_dirs {
+        let mut remove_paths = Vec::new();
+        for bin_dir in dirs {
+            if delegation.path_vars.contains(bin_dir) {
+                remove_paths.push(if bin_dir.is_empty() {
+                    link_str.to_string()
+                } else {
+                    format!("{}\\{}", link_str, bin_dir)
+                });
+            }
+        }
+        if !remove_paths.is_empty() {
+            let _ = remove_from_user_path(&remove_paths);
+            if def.requires_system_path {
+                // 若曾注册到系统级 PATH，也一并清理（失败忽略，避免卸载受阻）
+                let _ = remove_from_system_path(&remove_paths);
+            }
+        }
+    }
+
+    let cache_bins = delegated_sub_dir_bin_paths(
+        &def.env_vars,
+        &delegation.env_vars,
+        &crate::commands::config::get_cache_root(),
+    );
+    let _ = remove_from_user_path(&cache_bins);
+}
+
+/// 启动自愈：已托管并委托了缓存型环境变量（如 `CARGO_HOME`）的项目，确保其 `bin` 子目录已建好
+/// 且已追加到用户 PATH 末尾。`append_to_user_path` 在结果无变化时不写注册表，重复执行无副作用。
+pub fn heal_managed_cache_bin_paths() {
+    use crate::commands::project::{registry, scanner};
+    let config = load_config();
+    let cache_root = crate::commands::config::get_cache_root();
+    let mut all_bins: Vec<String> = Vec::new();
+    for id in &config.managed_items {
+        let Some(def) = registry::find_by_id(id) else {
+            continue;
+        };
+        if def.is_msix() {
+            continue;
+        }
+        let delegation = scanner::get_project_delegation(&config, id, &def);
+        for var in &def.env_vars {
+            if var.sub_dir.is_some() && delegation.env_vars.contains(&var.name) {
+                ensure_sub_bin_dir(var, &cache_root);
+            }
+        }
+        for path in delegated_sub_dir_bin_paths(&def.env_vars, &delegation.env_vars, &cache_root) {
+            if !all_bins.iter().any(|p| p.eq_ignore_ascii_case(&path)) {
+                all_bins.push(path);
+            }
+        }
+    }
+    let _ = append_to_user_path(&all_bins);
 }
 
 /// 获取指定项目可配置的运行时环境变量（user_configurable_vars）的当前值

@@ -101,3 +101,50 @@ fn test_sub_dir_bin_paths_empty_when_nothing_matches() {
     assert!(sub_dir_bin_paths(&vars, &root).is_empty());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn test_ensure_sub_bin_dir_precreates_only_cargo_home_bin() {
+    let root = temp_cache_root("cargo-bin-prepare");
+    std::fs::create_dir_all(&root).unwrap();
+    let cargo = var("CARGO_HOME", Some("cargo"));
+    let rustup = var("RUSTUP_HOME", Some("rustup"));
+
+    // 首次 cargo install 之前还没建 bin 目录，预创建后即可立即被 sub_dir_bin_paths 收录
+    assert!(sub_dir_bin_paths(std::slice::from_ref(&cargo), &root).is_empty());
+    ensure_sub_bin_dir(&cargo, &root);
+    ensure_sub_bin_dir(&rustup, &root);
+    assert_eq!(
+        sub_dir_bin_paths(std::slice::from_ref(&cargo), &root),
+        vec![root.join("cargo").join("bin").to_string_lossy().to_string()]
+    );
+    assert!(
+        !root.join("rustup").join("bin").exists(),
+        "RUSTUP_HOME 不应被预建多余的 bin 目录"
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn test_delegated_sub_dir_bin_paths_respects_env_delegation() {
+    let root = temp_cache_root("delegated-cache-bin");
+    std::fs::create_dir_all(root.join("cargo").join("bin")).unwrap();
+    std::fs::create_dir_all(root.join("rustup").join("bin")).unwrap();
+    let vars = vec![
+        var("CARGO_HOME", Some("cargo")),
+        var("RUSTUP_HOME", Some("rustup")),
+    ];
+
+    let only_cargo: std::collections::HashSet<String> =
+        ["CARGO_HOME".to_string()].into_iter().collect();
+    assert_eq!(
+        delegated_sub_dir_bin_paths(&vars, &only_cargo, &root),
+        vec![root.join("cargo").join("bin").to_string_lossy().to_string()],
+        "只委托 CARGO_HOME 时不应把未委托的 RUSTUP_HOME bin 加进 PATH"
+    );
+
+    let none: std::collections::HashSet<String> = std::collections::HashSet::new();
+    assert!(delegated_sub_dir_bin_paths(&vars, &none, &root).is_empty());
+
+    let _ = std::fs::remove_dir_all(&root);
+}

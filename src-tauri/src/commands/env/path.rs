@@ -106,6 +106,51 @@ pub(crate) fn sub_dir_bin_paths(
     out
 }
 
+/// 提前准备缓存型环境变量的 `bin` 子目录。
+/// Cargo 的 `$CARGO_HOME/bin` 是 `cargo install` 的默认可执行文件目录：托管时即使还没执行过
+/// `cargo install` 也提前建好，确保首次安装子命令前它已进入 PATH，不再弹「请加入 PATH」警告。
+/// RUSTUP_HOME / SCOOP 等不在自身 `bin` 下放工具，不预建。
+pub(crate) fn ensure_sub_bin_dir(
+    var: &crate::commands::project::types::EnvVarDef,
+    cache_root: &Path,
+) {
+    if let Some(ref sub) = var.sub_dir {
+        if var.name.eq_ignore_ascii_case("CARGO_HOME") {
+            let _ = std::fs::create_dir_all(cache_root.join(sub).join("bin"));
+        }
+    }
+}
+
+/// 仅计算已被用户勾选环境变量托管的 `sub_dir` 缓存 bin 目录（需目录已存在）。
+pub(crate) fn delegated_sub_dir_bin_paths(
+    env_vars: &[crate::commands::project::types::EnvVarDef],
+    delegated_names: &std::collections::HashSet<String>,
+    cache_root: &Path,
+) -> Vec<String> {
+    let filtered: Vec<crate::commands::project::types::EnvVarDef> = env_vars
+        .iter()
+        .filter(|v| v.sub_dir.is_some() && delegated_names.contains(&v.name))
+        .cloned()
+        .collect();
+    sub_dir_bin_paths(&filtered, cache_root)
+}
+
+/// 当前托管项目的全部缓存型 bin 目录（如 `data_dir\caches\cargo\bin`）。
+/// 供 `sync_process_path` 识别自家缓存 bin，避免被「外部 Rust 副本防劫持」规则误删。
+pub fn managed_cache_bin_paths() -> Vec<String> {
+    let config = load_config();
+    let cache_root = crate::commands::config::get_cache_root();
+    let mut out: Vec<String> = Vec::new();
+    for item_id in &config.managed_items {
+        if let Some(def) = crate::commands::project::registry::find_by_id(item_id) {
+            for path in sub_dir_bin_paths(&def.env_vars, &cache_root) {
+                push_unique_path(&mut out, path);
+            }
+        }
+    }
+    out
+}
+
 /// Kira 当前托管的全部 PATH 条目：各完全托管 SDK 的 bin 目录 + 其缓存型环境变量的 bin 目录。
 ///
 /// 供「冲突检测 / 一键停用」排除**自托管**条目使用：例如 rust 的 `caches\cargo\bin` 里有

@@ -67,6 +67,29 @@ pub fn sync_process_path() {
 
     let config = load_config();
     let links_dir_lower = config.links_dir.to_lowercase();
+    // Kira 托管的缓存型 bin（如 `caches\cargo\bin`）含 rustup 的 rustc.exe shim，不能走下面的外部防劫持过滤；
+    // 放在 other_paths 中保留，使其排在 av_paths（SDK 自身 bin）之后，不抢版本切换。
+    let managed_cache_bins: std::collections::HashSet<String> =
+        commands::env::managed_cache_bin_paths()
+            .into_iter()
+            .map(|s| s.to_lowercase())
+            .collect();
+    let has_exe = |dir: &std::path::Path, exe_name: &str| -> bool {
+        let mut check_names = vec![exe_name.to_string()];
+        #[cfg(windows)]
+        {
+            let exe_lower = exe_name.to_lowercase();
+            if !exe_lower.ends_with(".exe")
+                && !exe_lower.ends_with(".cmd")
+                && !exe_lower.ends_with(".bat")
+            {
+                check_names.push(format!("{}.exe", exe_name));
+                check_names.push(format!("{}.cmd", exe_name));
+                check_names.push(format!("{}.bat", exe_name));
+            }
+        }
+        check_names.iter().any(|name| dir.join(name).exists())
+    };
 
     let mut all_parts = Vec::new();
     if let Some(sys) = get_system_registry_env("PATH") {
@@ -92,8 +115,8 @@ pub fn sync_process_path() {
         if seen.insert(p_lower.clone()) {
             if p_lower.contains(&links_dir_lower) {
                 av_paths.push(p);
-            } else if is_app_execution_alias_dir(&p) {
-                // 系统别名目录：原样保留，不参与下面的「防劫持」过滤（见函数注释）
+            } else if is_app_execution_alias_dir(&p) || managed_cache_bins.contains(&p_lower) {
+                // 系统别名目录与 Kira 托管缓存 bin：原样保留，不参与下面的「防劫持」过滤
                 other_paths.push(p);
             } else {
                 // 检查是否匹配任何已托管项目的查找规则，若匹配则将其过滤掉以防进程命令劫持（例如过滤掉旧版 D:\tool\go\bin\go.exe）
@@ -108,52 +131,14 @@ pub fn sync_process_path() {
                                 commands::project::types::ResolvePattern::PathContains {
                                     path_key,
                                     exe_name,
-                                } => {
-                                    if p_lower.contains(&path_key.to_lowercase()) {
-                                        let mut check_names = vec![exe_name.clone()];
-                                        #[cfg(windows)]
-                                        {
-                                            let exe_lower = exe_name.to_lowercase();
-                                            if !exe_lower.ends_with(".exe")
-                                                && !exe_lower.ends_with(".cmd")
-                                                && !exe_lower.ends_with(".bat")
-                                            {
-                                                check_names.push(format!("{}.exe", exe_name));
-                                                check_names.push(format!("{}.cmd", exe_name));
-                                                check_names.push(format!("{}.bat", exe_name));
-                                            }
-                                        }
-                                        for name in &check_names {
-                                            if p.join(name).exists() {
-                                                matches_managed_rule = true;
-                                                break;
-                                            }
-                                        }
-                                    }
+                                } if p_lower.contains(&path_key.to_lowercase()) => {
+                                    matches_managed_rule = has_exe(&p, exe_name);
                                 }
                                 commands::project::types::ResolvePattern::FixedPath {
                                     path: fixed_path,
                                     exe_name,
                                 } if p_lower.contains(&fixed_path.to_lowercase()) => {
-                                    let mut check_names = vec![exe_name.clone()];
-                                    #[cfg(windows)]
-                                    {
-                                        let exe_lower = exe_name.to_lowercase();
-                                        if !exe_lower.ends_with(".exe")
-                                            && !exe_lower.ends_with(".cmd")
-                                            && !exe_lower.ends_with(".bat")
-                                        {
-                                            check_names.push(format!("{}.exe", exe_name));
-                                            check_names.push(format!("{}.cmd", exe_name));
-                                            check_names.push(format!("{}.bat", exe_name));
-                                        }
-                                    }
-                                    for name in &check_names {
-                                        if p.join(name).exists() {
-                                            matches_managed_rule = true;
-                                            break;
-                                        }
-                                    }
+                                    matches_managed_rule = has_exe(&p, exe_name);
                                 }
                                 _ => {}
                             }
@@ -176,7 +161,6 @@ pub fn sync_process_path() {
 
     let mut final_paths = av_paths;
     final_paths.extend(other_paths);
-
     if let Ok(full_path) = std::env::join_paths(final_paths) {
         std::env::set_var("PATH", &full_path);
     }
@@ -290,6 +274,7 @@ pub fn run() {
         }
     }
     cleanup_legacy_env_vars();
+    commands::env::heal_managed_cache_bin_paths();
     sync_process_path();
     commands::module_lifecycle::initialize();
 

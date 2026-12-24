@@ -116,9 +116,7 @@ pub fn project_manage(
     delegation: crate::commands::config::ProjectDelegation,
 ) -> Result<(), String> {
     use crate::commands::config::{load_config, save_config};
-    use crate::commands::env::{
-        add_to_system_path, add_to_user_path, get_registry_env_any, set_registry_env,
-    };
+    use crate::commands::env::{get_registry_env_any, set_registry_env};
     use crate::commands::project::registry;
     use std::path::Path;
 
@@ -225,40 +223,8 @@ pub fn project_manage(
         }
     }
 
-    // 5. 添加被勾选的 bin 路径到 PATH
-    //
-    //    MSIX 型（如 WinGet）**不写**：它是系统级安装，不做 junction，
-    //    `links_dir/<id>` 永远不会存在 —— 写进去就是一条永远解析不到的条目。
-    //    它的可执行文件由 Windows 的应用执行别名（WindowsApps）提供，本来就不需要 PATH。
-    if !def.is_msix() {
-        if let Some(ref dirs) = def.bin_dirs {
-            let mut add_paths = Vec::new();
-            for bin_dir in dirs {
-                if delegation.path_vars.contains(bin_dir) {
-                    let path_val = if bin_dir.is_empty() {
-                        link_str.clone()
-                    } else {
-                        format!("{}\\{}", link_str, bin_dir)
-                    };
-                    add_paths.push(path_val);
-                }
-            }
-            if !add_paths.is_empty() {
-                if def.requires_system_path {
-                    // 构建工具（如 Flutter 启动的 cmake 子进程）只读取系统级 PATH 视图，
-                    // 必须写入 HKLM PATH 才能被 find_program 找到。需要管理员权限。
-                    add_to_system_path(&add_paths).map_err(|e| {
-                        format!(
-                            "已将 {} 添加到用户级 PATH，但写入系统级 PATH 失败（{}）。\n请「以管理员身份运行」Kira 后重新托管该项目，否则 Flutter/cmake 等构建子进程将无法找到其可执行文件。",
-                            id, e
-                        )
-                    })?;
-                } else {
-                    let _ = add_to_user_path(&add_paths);
-                }
-            }
-        }
-    }
+    // 5. 添加被勾选的 bin 路径到 PATH（含 CARGO_HOME/bin 等已委托缓存 bin；MSIX 内部跳过）
+    crate::commands::env::add_managed_sdk_paths(&id, &link_str, &def, &delegation)?;
 
     // 5.5 安装根布局（scoop 这类把「本体位置」写死在目录结构里的工具：
     //     `<root>\apps\<id>\current` junction + `<root>\shims\<name>.cmd` 包装）。
@@ -323,9 +289,7 @@ pub fn project_repair_env_vars(id: String) -> Result<(), String> {
 #[tauri::command]
 pub fn project_unmanage(app: tauri::AppHandle, id: String) -> Result<(), String> {
     use crate::commands::config::{load_config, save_config};
-    use crate::commands::env::{
-        add_to_user_path, remove_from_system_path, remove_from_user_path, set_registry_env,
-    };
+    use crate::commands::env::{add_to_user_path, set_registry_env};
     use crate::commands::project::registry;
     use std::path::Path;
 
@@ -350,30 +314,12 @@ pub fn project_unmanage(app: tauri::AppHandle, id: String) -> Result<(), String>
         }
     }
 
-    // 2. 从 PATH 中移除 AnyVersion 添加 of 条目
-    let link_dir = Path::new(&config.links_dir).join(&id);
-    let link_str = link_dir.to_string_lossy().to_string();
-
-    if let Some(ref dirs) = def.bin_dirs {
-        let mut remove_paths = Vec::new();
-        for bin_dir in dirs {
-            if delegation.path_vars.contains(bin_dir) {
-                let path_val = if bin_dir.is_empty() {
-                    link_str.clone()
-                } else {
-                    format!("{}\\{}", link_str, bin_dir)
-                };
-                remove_paths.push(path_val);
-            }
-        }
-        if !remove_paths.is_empty() {
-            let _ = remove_from_user_path(&remove_paths);
-            // 若曾注册到系统级 PATH，也一并清理（失败静默忽略，避免卸载受阻）
-            if def.requires_system_path {
-                let _ = remove_from_system_path(&remove_paths);
-            }
-        }
-    }
+    // 2. 从 PATH 中移除 AnyVersion 添加的条目（SDK 自身 bin 与已委托缓存 bin 一并撤下）
+    let link_str = Path::new(&config.links_dir)
+        .join(&id)
+        .to_string_lossy()
+        .to_string();
+    crate::commands::env::remove_managed_sdk_paths(&link_str, &def, &delegation);
 
     // 3. 还原原始环境变量
     for var_def in &def.env_vars {
