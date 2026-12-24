@@ -262,7 +262,7 @@ export default function TranslateWidget({ widget }: WidgetProps) {
           ) : (
             <div className="flex flex-col gap-0.5">
               {history.slice(0, 20).map((entry) => (
-                <div
+                <div data-ctx-row
                   key={entry.id}
                   className="group flex items-center gap-1 rounded-ctl px-1 py-1 hover:bg-white/5"
                 >
@@ -297,7 +297,7 @@ export default function TranslateWidget({ widget }: WidgetProps) {
       ) : (
         <div className="desktop-widget-scroll min-h-0 flex-1 overflow-y-auto rounded-ctl border border-white/5 bg-white/[0.03] px-2 py-1.5 text-caption">
           {result ? (
-            <div className="whitespace-pre-wrap break-words text-slate-200">{result}</div>
+            <div className="select-text cursor-text whitespace-pre-wrap break-words text-slate-200">{result}</div>
           ) : (
             <div className="text-tiny text-slate-500">{t("desktop.translate.resultPlaceholder")}</div>
           )}

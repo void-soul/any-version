@@ -445,9 +445,9 @@ export default function TranslatePanel() {
               {t("tranpanel.translating")}
             </div>
           ) : error ? (
-            <div role="alert" className="flex-1 text-body text-red-400 leading-relaxed break-words">{error}</div>
+            <div role="alert" className="flex-1 select-text cursor-text text-body text-red-400 leading-relaxed break-words">{error}</div>
           ) : result ? (
-            <div className="flex-1 text-body text-slate-100 leading-relaxed whitespace-pre-wrap break-words">{result}</div>
+            <div className="flex-1 select-text cursor-text text-body text-slate-100 leading-relaxed whitespace-pre-wrap break-words">{result}</div>
           ) : (
             <div className="flex-1 flex items-center justify-center text-slate-600 text-body">{t("tranpanel.resultPlaceholder")}</div>
           )}
@@ -522,7 +522,7 @@ export default function TranslatePanel() {
 
           <div className="space-y-2 pr-1">
             {filteredHistory.map((h) => (
-              <div
+              <div data-ctx-row
                 key={h.id}
                 className="bg-white/[0.02] border border-white/5 rounded-ctl p-3 space-y-1.5 hover:border-white/15 transition"
               >
@@ -574,8 +574,8 @@ export default function TranslatePanel() {
                     </button>
                   </div>
                 </div>
-                <p className="text-tiny text-slate-400 line-clamp-2">{h.source}</p>
-                <p className="text-body text-slate-100 leading-relaxed">{h.result}</p>
+                <p className="select-text cursor-text text-tiny text-slate-400 line-clamp-2">{h.source}</p>
+                <p className="select-text cursor-text text-body text-slate-100 leading-relaxed">{h.result}</p>
               </div>
             ))}
             {filteredHistory.length === 0 && (

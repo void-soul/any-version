@@ -241,6 +241,10 @@ export default function TranslatePopup() {
     // 快捷键：Ctrl+C 复制译文、Ctrl+Enter 翻译（弹框只允许通过关闭按钮关闭，不响应 ESC）
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && (e.key === "c" || e.key === "C")) {
+        // 手动选中了文字（译文或原文框）时按系统默认复制选中部分；没选中才复制整段译文
+        const field = document.activeElement;
+        const fieldSelected = field instanceof HTMLTextAreaElement && field.selectionStart !== field.selectionEnd;
+        if (fieldSelected || window.getSelection()?.toString()) return;
         e.preventDefault();
         copyResultRef.current();
       } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
@@ -463,11 +467,11 @@ export default function TranslatePopup() {
               {translating ? (
                 <VexBusy text={t("translate.busy")} avatarSize={32} />
               ) : result?.error ? (
-                <div className="text-caption text-red-400 leading-relaxed whitespace-pre-wrap break-words">
+                <div className="select-text cursor-text text-caption text-red-400 leading-relaxed whitespace-pre-wrap break-words">
                   {result.result}
                 </div>
               ) : (
-                <div className="text-body text-slate-100 leading-relaxed whitespace-pre-wrap break-words">
+                <div className={`text-body text-slate-100 leading-relaxed whitespace-pre-wrap break-words ${result?.result ? "select-text cursor-text" : ""}`}>
                   {result?.result || (sourceText ? t("translate.waiting") : t("translate.selectFirst"))}
                 </div>
               )}
