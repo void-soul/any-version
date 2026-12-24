@@ -6996,20 +6996,17 @@
       "unmute": "Unmute"
     },
     "tasks": {
-      "today": "Today",
+      "pending": "To do",
+      "openDetail": "Open details: {{title}}",
       "overdue": "Overdue",
-      "empty": "No tasks for today",
       "openTasks": "Open Tasks",
       "loadFailed": "Failed to load tasks",
       "updateFailed": "Failed to update task",
       "complete": "Mark complete",
       "reopen": "Reopen",
-      "viewToday": "Today",
-      "viewAll": "All",
       "emptyAll": "No tasks",
       "addPlaceholder": "Add a task and press Enter",
       "add": "Add",
-      "noDate": "No date",
       "createFailed": "Failed to create task"
     },
     "favorites": {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Archive,
@@ -70,6 +70,17 @@ export function TaskTreePanel({
     [tasks, filter, search, collapsedIds],
   );
 
+  // 选中项变化后滚动到可见处（从桌面组件打开时它可能在视野外）；每次选中只滚一次。
+  const listRef = useRef<HTMLDivElement>(null);
+  const scrolledIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (scrolledIdRef.current === selectedId) return;
+    const row = listRef.current?.querySelector("[data-selected]");
+    if (!row) return;
+    scrolledIdRef.current = selectedId;
+    row.scrollIntoView({ block: "nearest" });
+  }, [selectedId, rows]);
+
   const toggleCollapse = (id: string) => {
     setCollapsedIds((prev) => {
       const next = new Set(prev);
@@ -118,7 +129,7 @@ export function TaskTreePanel({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {rows.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center text-caption text-slate-500">
             <span>{tasks.length === 0 ? t("taskPlan.empty") : t("taskPlan.emptyFilter")}</span>
@@ -136,6 +147,7 @@ export function TaskTreePanel({
             return (
               <div data-ctx-row
                 key={task.id}
+                data-selected={selected || undefined}
                 className={`group relative mb-0.5 flex h-8 items-center gap-1 rounded-ctl border pr-1.5 transition-colors ${
                   selected
                     ? "border-[var(--module-accent)]/45 bg-[var(--module-accent-soft)]"

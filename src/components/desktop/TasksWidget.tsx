@@ -1,22 +1,22 @@
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, CircleAlert, Plus, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Circle, CircleAlert, Plus, RefreshCw } from "lucide-react";
 import { desktopApi } from "./desktopApi";
+import { openModuleSafely } from "./widgetUtils";
+import { clearOpenRequest, requestOpenTask } from "../tasks/openTask";
+import { buildVisibleRows, type OutlineRow } from "../tasks/taskTree";
 import { tasksApi, todayStr, type TaskItem } from "../tasks/types";
 import { useVisibleInterval } from "../../utils/useVisibleInterval";
 import { reportInvokeError } from "../../utils/invokeOrReport";
 
-type TaskView = "today" | "all";
+/** 每级缩进（组件较窄，比任务模块的 18px 更紧凑） */
+const INDENT = 14;
 
-function isActiveTask(task: TaskItem): boolean {
-  return task.status !== "archived";
-}
-
-/** 任务小组件：展示今日/全部任务与逾期项，支持勾选完成与快速新增。 */
+/** 任务小组件：与任务计划模块一致的树形结构（不含归档），支持勾选、快速新增、点击打开详情。 */
 export default function TasksWidget() {
   const { t } = useTranslation();
   const [tasks, setTasks] = useState<TaskItem[]>([]);
-  const [view, setView] = useState<TaskView>("today");
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
   const [newTitle, setNewTitle] = useState("");
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -40,42 +40,28 @@ export default function TasksWidget() {
 
   useVisibleInterval(refresh, 20000);
 
-  const compare = useCallback(
-    (a: TaskItem, b: TaskItem) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt),
-    [],
+  const rows = useMemo(
+    () => buildVisibleRows(tasks, { filter: "default", collapsedIds }),
+    [tasks, collapsedIds],
   );
+  const isOverdue = (task: TaskItem) =>
+    task.status === "not_started" && !!task.scheduledDate && task.scheduledDate < today;
+  const pendingCount = tasks.filter((task) => task.status === "not_started").length;
+  const overdueCount = tasks.filter(isOverdue).length;
 
-  const visible = useMemo(() => {
-    const todayList: TaskItem[] = [];
-    const overdueList: TaskItem[] = [];
-    const allList: TaskItem[] = [];
-    for (const task of tasks) {
-      if (!isActiveTask(task)) continue;
-      allList.push(task);
-      if (task.scheduledDate === today) {
-        todayList.push(task);
-      } else if (task.scheduledDate && task.scheduledDate < today && task.status !== "completed") {
-        overdueList.push(task);
-      }
-    }
-    overdueList.sort(
-      (a, b) => (a.scheduledDate ?? "").localeCompare(b.scheduledDate ?? "") || compare(a, b),
-    );
-    todayList.sort(compare);
-    allList.sort(
-      (a, b) =>
-        (a.scheduledDate ?? "9999-99-99").localeCompare(b.scheduledDate ?? "9999-99-99") ||
-        compare(a, b),
-    );
-    return { todayList, overdueList, allList };
-  }, [tasks, today, compare]);
+  const toggleCollapse = (id: string) => {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  };
 
   const toggle = (task: TaskItem) => {
     if (busyId) return;
     setBusyId(task.id);
-    const done = task.status === "completed";
     tasksApi
-      .setStatus(task.id, done ? "not_started" : "completed")
+      .setStatus(task.id, task.status === "not_started" ? "completed" : "not_started")
       .then(() => refresh())
       .catch((err) =>
         reportInvokeError(err, {
@@ -92,7 +78,7 @@ export default function TasksWidget() {
     if (!title || creating) return;
     setCreating(true);
     tasksApi
-      .create({ title, scheduledDate: today })
+      .create({ title })
       .then(() => {
         setNewTitle("");
         refresh();
@@ -107,83 +93,123 @@ export default function TasksWidget() {
       .finally(() => setCreating(false));
   };
 
-  const openTasks = () => {
-    desktopApi.openModule("tasks").catch((err) => reportInvokeError(err, "desktop.tasks.open"));
+  const openTasks = () =>
+    openModuleSafely("tasks", "desktop.tasks.open", t("desktop.openModuleFailed"));
+
+  const openDetail = (task: TaskItem) => {
+    requestOpenTask(task.id);
+    desktopApi.openModule("tasks").catch((err) => {
+      clearOpenRequest();
+      reportInvokeError(err, {
+        context: "desktop.tasks.openDetail",
+        notify: true,
+        message: t("desktop.openModuleFailed"),
+      });
+    });
   };
 
-  const pendingToday = visible.todayList.filter((task) => task.status !== "completed").length;
-
-  const renderTask = (task: TaskItem, showDate: boolean) => {
+  const renderRow = ({ task, depth, hasChildren, childCount, contextOnly }: OutlineRow) => {
     const done = task.status === "completed";
+    const collapsed = collapsedIds.has(task.id);
+    const foldLabel = collapsed ? t("taskPlan.expand") : t("taskPlan.collapse");
+    const statusLabel =
+      task.status === "not_started" ? t("desktop.tasks.complete") : t("desktop.tasks.reopen");
     return (
-      <div data-ctx-row
+      <div
+        data-ctx-row
         key={task.id}
-        className="group flex items-center gap-2 rounded-ctl px-1.5 py-1 transition-colors hover:bg-white/5"
+        className={`relative flex h-7 items-center gap-1 rounded-ctl pr-1.5 transition-colors hover:bg-white/5 ${
+          contextOnly ? "opacity-60" : ""
+        }`}
+        style={{ paddingLeft: depth * INDENT }}
       >
+        {/* 竖向父子引导线 */}
+        {Array.from({ length: depth }, (_, level) => (
+          <span
+            key={level}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 w-px bg-white/10"
+            style={{ left: level * INDENT + 8 }}
+          />
+        ))}
+        {hasChildren ? (
+          <button
+            type="button"
+            aria-expanded={!collapsed}
+            aria-label={foldLabel}
+            title={foldLabel}
+            onClick={() => toggleCollapse(task.id)}
+            className="flex h-5 w-4 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-white/10 hover:text-slate-100"
+          >
+            {collapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+          </button>
+        ) : (
+          <span className="w-4 shrink-0" aria-hidden="true" />
+        )}
         <button
           type="button"
-          aria-label={done ? t("desktop.tasks.reopen") : t("desktop.tasks.complete")}
-          title={done ? t("desktop.tasks.reopen") : t("desktop.tasks.complete")}
+          aria-label={statusLabel}
+          title={statusLabel}
           disabled={busyId === task.id}
           onClick={() => toggle(task)}
-          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
-            done
-              ? "border-emerald-400 bg-emerald-500/25 text-emerald-300"
-              : "border-white/20 text-transparent hover:border-emerald-400/70"
+          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors ${
+            done ? "text-emerald-300 hover:bg-emerald-500/20" : "text-slate-500 hover:text-emerald-300"
           }`}
         >
-          <Check className="h-3 w-3" />
+          {done ? (
+            <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-400 text-slate-950">
+              <Check className="h-2.5 w-2.5 stroke-[3]" />
+            </span>
+          ) : (
+            <Circle className="h-3.5 w-3.5" />
+          )}
         </button>
-        <span
-          className={`min-w-0 flex-1 truncate text-caption ${
+        <button
+          type="button"
+          onClick={() => openDetail(task)}
+          aria-label={t("desktop.tasks.openDetail", { title: task.title })}
+          title={task.title}
+          className={`h-full min-w-0 flex-1 truncate text-left text-caption hover:text-white ${
             done ? "text-slate-500 line-through" : "text-slate-200"
           }`}
-          title={task.title}
         >
           {task.title}
-        </span>
-        {showDate && (
-          <span className="shrink-0 rounded bg-white/5 px-1 text-micro tabular-nums text-slate-400">
-            {task.scheduledDate || t("desktop.tasks.noDate")}
+        </button>
+        {childCount > 0 && (
+          <span
+            title={t("taskPlan.subtasksCount", { count: childCount })}
+            className="shrink-0 rounded bg-white/5 px-1 text-micro tabular-nums text-slate-400"
+          >
+            {childCount}
+          </span>
+        )}
+        {task.scheduledDate && (
+          <span
+            title={task.scheduledDate}
+            className={`shrink-0 rounded px-1 text-micro tabular-nums ${
+              isOverdue(task) ? "bg-rose-500/15 text-rose-300" : "bg-white/5 text-slate-400"
+            }`}
+          >
+            {task.scheduledDate.slice(5)}
           </span>
         )}
       </div>
     );
   };
 
-  const empty =
-    view === "today"
-      ? visible.todayList.length === 0 && visible.overdueList.length === 0
-      : visible.allList.length === 0;
-
   return (
     <div className="flex h-full min-h-0 flex-col px-2.5 pb-2">
       <div className="flex shrink-0 items-center justify-between gap-2 py-1.5">
         <div className="flex min-w-0 items-center gap-1.5 text-tiny text-slate-400">
-          <div className="flex shrink-0 rounded-ctl bg-white/5 p-0.5">
-            {(["today", "all"] as TaskView[]).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={view === value}
-                onClick={() => setView(value)}
-                className={`rounded-ctl px-1.5 h-5 text-tiny transition-colors ${
-                  view === value
-                    ? "bg-[var(--module-accent,#ff2d95)] text-white"
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                {value === "today" ? t("desktop.tasks.viewToday") : t("desktop.tasks.viewAll")}
-              </button>
-            ))}
-          </div>
-          <span className="rounded bg-white/10 px-1.5 font-semibold text-slate-200">
-            {pendingToday}
-          </span>
-          {visible.overdueList.length > 0 && (
-            <span className="flex items-center gap-1 truncate rounded bg-rose-500/15 px-1.5 text-rose-300">
+          <span>{t("desktop.tasks.pending")}</span>
+          <span className="rounded bg-white/10 px-1.5 font-semibold text-slate-200">{pendingCount}</span>
+          {overdueCount > 0 && (
+            <span
+              title={t("desktop.tasks.overdue")}
+              className="flex items-center gap-1 rounded bg-rose-500/15 px-1.5 text-rose-300"
+            >
               <CircleAlert className="h-3 w-3 shrink-0" />
-              {visible.overdueList.length}
+              {overdueCount}
             </span>
           )}
         </div>
@@ -211,7 +237,7 @@ export default function TasksWidget() {
           value={newTitle}
           onChange={(event) => setNewTitle(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter") {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
               event.preventDefault();
               createTask();
             }
@@ -240,35 +266,12 @@ export default function TasksWidget() {
           <div className="flex h-full items-center justify-center text-caption text-slate-500">
             {t("desktop.loading")}
           </div>
-        ) : empty ? (
+        ) : rows.length === 0 ? (
           <div className="flex h-full items-center justify-center text-caption text-slate-500">
-            {view === "today" ? t("desktop.tasks.empty") : t("desktop.tasks.emptyAll")}
-          </div>
-        ) : view === "today" ? (
-          <div className="flex flex-col gap-0.5">
-            {visible.overdueList.length > 0 && (
-              <>
-                <div className="px-1.5 pt-1 text-micro font-semibold uppercase tracking-wide text-rose-300/80">
-                  {t("desktop.tasks.overdue")}
-                </div>
-                {visible.overdueList.map((task) => renderTask(task, true))}
-              </>
-            )}
-            {visible.todayList.length > 0 && (
-              <>
-                {visible.overdueList.length > 0 && (
-                  <div className="px-1.5 pt-1.5 text-micro font-semibold uppercase tracking-wide text-slate-500">
-                    {t("desktop.tasks.today")}
-                  </div>
-                )}
-                {visible.todayList.map((task) => renderTask(task, false))}
-              </>
-            )}
+            {t("desktop.tasks.emptyAll")}
           </div>
         ) : (
-          <div className="flex flex-col gap-0.5">
-            {visible.allList.map((task) => renderTask(task, true))}
-          </div>
+          rows.map(renderRow)
         )}
       </div>
     </div>

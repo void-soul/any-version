@@ -6,6 +6,7 @@ import { reportInvokeError } from "../../utils/invokeOrReport";
 import { TaskTreePanel } from "./TaskTreePanel";
 import { TaskDetailPanel } from "./TaskDetailPanel";
 import { TaskEditorModal, type TaskEditorSaveValues } from "./TaskEditorModal";
+import { onOpenTaskRequest } from "./openTask";
 import type { TaskFilter } from "./taskTree";
 import { tasksApi, type TaskDetail, type TaskItem, type TaskStatus } from "./types";
 
@@ -82,6 +83,20 @@ export default function TaskListPanel() {
       }
     },
     [loadDetail, notifyError],
+  );
+
+  // 桌面组件点了某个任务：清掉会挡住它的筛选，刷新后选中。须写在初始化之前 ——
+  // 首次加载时只记下选中项，由下面的初始化统一读取。
+  useEffect(
+    () =>
+      onOpenTaskRequest((id) => {
+        setFilter("default");
+        setSearch("");
+        selectedIdRef.current = id;
+        setSelectedId(id);
+        if (initRef.current) void refresh(id);
+      }),
+    [refresh],
   );
 
   useEffect(() => {

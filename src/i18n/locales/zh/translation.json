@@ -6924,20 +6924,17 @@
       "unmute": "取消静音"
     },
     "tasks": {
-      "today": "今日",
+      "pending": "待办",
+      "openDetail": "打开详情：{{title}}",
       "overdue": "已逾期",
-      "empty": "今日没有待办任务",
       "openTasks": "打开任务",
       "loadFailed": "读取任务失败",
       "updateFailed": "更新任务失败",
       "complete": "标记完成",
       "reopen": "重新打开",
-      "viewToday": "今日",
-      "viewAll": "全部",
       "emptyAll": "暂无任务",
       "addPlaceholder": "添加任务后回车",
       "add": "添加",
-      "noDate": "无日期",
       "createFailed": "创建任务失败"
     },
     "favorites": {
