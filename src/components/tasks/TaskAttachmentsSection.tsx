@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { openPath } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
-import { ExternalLink, FileText, Paperclip, Plus, Trash2 } from "lucide-react";
+import { ExternalLink, FileText, FolderOpen, Paperclip, Plus, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { reportInvokeError } from "../../utils/invokeOrReport";
 import { formatDateTime, formatFileSize, tasksApi, type TaskAttachment } from "./types";
@@ -44,9 +43,17 @@ export function TaskAttachmentsSection({ taskId, attachments, onChanged }: TaskA
 
   const openFile = async (att: TaskAttachment) => {
     try {
-      await openPath(att.filePath);
+      await tasksApi.openAttachment(att.id);
     } catch (err) {
       reportError("tasks.openAttachment", err);
+    }
+  };
+
+  const revealFile = async (att: TaskAttachment) => {
+    try {
+      await tasksApi.revealAttachment(att.id);
+    } catch (err) {
+      reportError("tasks.revealAttachment", err);
     }
   };
 
@@ -66,6 +73,7 @@ export function TaskAttachmentsSection({ taskId, attachments, onChanged }: TaskA
           {t("taskPlan.addAttachments")}
         </button>
       </div>
+      <p className="-mt-1.5 mb-3 text-micro text-slate-500">{t("taskPlan.attachmentManagedHint")}</p>
 
       {attachments.length === 0 ? (
         <div className="py-3 text-tiny text-slate-500">{t("taskPlan.attachmentEmpty")}</div>
@@ -93,6 +101,15 @@ export function TaskAttachmentsSection({ taskId, attachments, onChanged }: TaskA
               >
                 <ExternalLink className="h-3 w-3" />
                 {t("taskPlan.openAttachment")}
+              </button>
+              <button
+                type="button"
+                onClick={() => void revealFile(att)}
+                title={t("taskPlan.revealAttachment")}
+                aria-label={t("taskPlan.revealAttachment")}
+                className="rounded p-1.5 text-slate-400 hover:bg-sky-500/15 hover:text-sky-300"
+              >
+                <FolderOpen className="h-4 w-4" />
               </button>
               <button
                 type="button"

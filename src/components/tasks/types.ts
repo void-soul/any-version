@@ -136,4 +136,6 @@ export const tasksApi = {
   addAttachments: (taskId: string, paths: string[]) =>
     invoke<TaskAttachment[]>("tasks_add_attachments", { taskId, paths }),
   removeAttachment: (id: string) => invoke<void>("tasks_remove_attachment", { id }),
+  openAttachment: (id: string) => invoke<void>("tasks_open_attachment", { id }),
+  revealAttachment: (id: string) => invoke<void>("tasks_reveal_attachment", { id }),
 };

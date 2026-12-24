@@ -183,6 +183,8 @@ mod tests {
             ("buddy_oauth_start", "buddy"),
             ("tasks_set_status", "tasks"),
             ("tasks_add_note", "tasks"),
+            ("tasks_open_attachment", "tasks"),
+            ("tasks_reveal_attachment", "tasks"),
             ("music_play", "music"),
             ("ws_connect", "wsDebugger"),
         ] {

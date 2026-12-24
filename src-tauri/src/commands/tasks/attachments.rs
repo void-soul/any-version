@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{params, Connection};
 
 use super::commands::get_task;
-use super::db::{new_id, now_ts, with_transaction};
+use super::db::{new_id, now_ts, with_conn, with_transaction};
 use super::logs::record_op;
 use super::models::TaskAttachment;
 
@@ -165,7 +165,11 @@ pub(crate) fn add_attachments_from(
 /// 仅删除存储在任务附件目录下的副本，绝不触碰用户原始文件。
 pub(crate) fn remove_managed_file(base: &Path, task_id: &str, stored: &str) {
     if let Some(path) = managed_path(base, task_id, stored) {
-        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(&path);
+        // 仅在任务附件目录已清空时删除该子目录，不影响其他文件。
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::remove_dir(dir);
+        }
     }
 }
 
@@ -212,4 +216,60 @@ pub fn tasks_remove_attachment(id: String) -> Result<(), String> {
     })?;
     remove_managed_file(&attachments_root(), &removed.task_id, &removed.file_path);
     Ok(())
+}
+
+/// 按附件 ID 读取并把 `file_path` 解析为当前附件存储目录中的副本位置。
+fn resolved_attachment(conn: &Connection, id: &str) -> Result<TaskAttachment, String> {
+    let base = attachments_root();
+    let mut item = get_attachment(conn, id)?;
+    item.file_path = resolve_path(&base, &item.task_id, &item.file_path);
+    Ok(item)
+}
+
+fn checked_copy_path(id: &str) -> Result<PathBuf, String> {
+    let item = with_conn(|conn| resolved_attachment(conn, id))?;
+    let path = PathBuf::from(&item.file_path);
+    if !path.is_file() {
+        return Err(format!("附件副本不存在或已被移动：{}", item.file_path));
+    }
+    Ok(path)
+}
+
+/// 用 Win32 ShellExecute 原生打开附件副本，绕开 `plugin-opener` 未配置路径 scope 导致的拦截。
+#[tauri::command]
+pub fn tasks_open_attachment(id: String) -> Result<(), String> {
+    let path = checked_copy_path(&id)?;
+    let path_str = path.to_string_lossy().to_string();
+    crate::commands::launcher::windows::shell_execute("open", &path_str, "", None)
+}
+
+/// 在资源管理器中定位并选中附件副本文件，方便确认副本就在软件数据目录下。
+#[tauri::command]
+pub fn tasks_reveal_attachment(id: String) -> Result<(), String> {
+    let path = checked_copy_path(&id)?;
+    #[cfg(windows)]
+    {
+        use crate::commands::launcher::windows::CommandExtDetached;
+        use std::os::windows::process::CommandExt;
+        let raw = path
+            .canonicalize()
+            .map(|c| c.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| path.to_string_lossy().into_owned());
+        let clean = raw.strip_prefix(r"\\?\").unwrap_or(&raw).to_string();
+        let param = format!("/select,{clean}");
+        std::process::Command::new("explorer.exe")
+            .raw_arg(param)
+            .creation_flags_detached()
+            .spawn()
+            .map_err(|e| format!("打开资源管理器失败: {e}"))?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let parent = path
+            .parent()
+            .map(|d| d.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.to_string_lossy().into_owned());
+        crate::commands::launcher::windows::shell_execute("open", &parent, "", None)
+    }
 }

@@ -26,6 +26,8 @@ where
         crate::commands::tasks::contacts::tasks_remove_contact,
         crate::commands::tasks::attachments::tasks_add_attachments,
         crate::commands::tasks::attachments::tasks_remove_attachment,
+        crate::commands::tasks::attachments::tasks_open_attachment,
+        crate::commands::tasks::attachments::tasks_reveal_attachment,
     ];
     move |invoke| {
         if invoke.message.command().starts_with("tasks_") {

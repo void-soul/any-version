@@ -306,3 +306,36 @@ fn failed_batch_removes_only_its_own_copies() {
 
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn attachment_copy_opens_from_managed_dir_after_source_deleted() {
+    let conn = setup();
+    let (task_id, root, src) = task_with_source(&conn, "independent-copy");
+    let base = root.join("attachments");
+
+    let added = attachments::add_attachments_from(
+        &conn,
+        &task_id,
+        &base,
+        &[src.clone()],
+        &mut Vec::new(),
+    )
+    .unwrap();
+    let copy_path = PathBuf::from(&added[0].file_path);
+    assert!(copy_path.is_file());
+
+    // 删除源文件后，列表解析出的路径必须仍是数据目录中的独立副本，且内容不变。
+    std::fs::remove_file(&src).unwrap();
+    assert!(!std::path::Path::new(&src).exists());
+
+    let items = attachments::list_attachments_in(&conn, &task_id, &base).unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(PathBuf::from(&items[0].file_path), copy_path);
+    assert_eq!(std::fs::read(&items[0].file_path).unwrap(), b"content");
+
+    // 清理最后一个副本后，空任务目录也一并移除。
+    attachments::remove_managed_file(&base, &task_id, &items[0].file_path);
+    assert!(!base.join(&task_id).exists());
+
+    std::fs::remove_dir_all(&root).ok();
+}

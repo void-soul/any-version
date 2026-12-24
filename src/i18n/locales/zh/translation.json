@@ -1750,6 +1750,8 @@
     "attachmentEmpty": "暂无附件。可添加多个本地文件，系统会复制保存到数据目录。",
     "pickFilesTitle": "选择要附加的文件（可多选）",
     "openAttachment": "打开",
+    "revealAttachment": "所在文件夹",
+    "attachmentManagedHint": "副本已自动复制到软件数据目录的独立文件夹中，删除或移动原文件都不影响打开。",
     "removeAttachment": "移除附件",
     "removeAttachmentHint": "将从任务中移除并删除附件副本，不影响你的原始文件。",
     "logsTitle": "操作日志",

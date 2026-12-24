@@ -1744,6 +1744,8 @@
     "attachmentEmpty": "No attachments. Add multiple local files; copies are stored in the app data folder.",
     "pickFilesTitle": "Select files to attach (multiple allowed)",
     "openAttachment": "Open",
+    "revealAttachment": "Show in folder",
+    "attachmentManagedHint": "A copy is automatically stored in an independent folder under the app data directory; moving or deleting the source file does not affect it.",
     "removeAttachment": "Remove attachment",
     "removeAttachmentHint": "Removes the stored copy only; your original file is untouched.",
     "logsTitle": "Operation Log",
