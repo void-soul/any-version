@@ -3294,7 +3294,7 @@ dependencies = [
 
 [[package]]
 name = "kira"
-version = "2.11.5"
+version = "2.11.7"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
