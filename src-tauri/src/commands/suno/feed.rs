@@ -60,9 +60,10 @@ pub(super) async fn fetch_feed_page(
     target_user_id: &str,
     device_id: &str,
     cursor: &str,
+    feed_id: &str,
 ) -> Result<(Vec<SunoSong>, String), String> {
     let body = serde_json::json!({
-        "feed_id": "user_songs",
+        "feed_id": feed_id,
         "cursor": cursor,
         "page_size": PAGE_SIZE,
         "request_metadata": { "sort_by": "created_at" },
@@ -121,14 +122,15 @@ pub(super) async fn fetch_feed_page(
 }
 
 /// 逐页拉完整个主页（去重）。`Err` 只在第一页就失败时返回——翻页中途断掉就把已有的交出去。
-pub(super) async fn fetch_all_songs(
+pub(super) async fn fetch_all_songs_for(
     client: &reqwest::Client,
     target_user_id: &str,
+    feed_id: &str,
 ) -> Result<Vec<SunoSong>, String> {
     let device_id = new_uuid_v4()?;
     collect_pages(|cursor| {
         let device_id = &device_id;
-        async move { fetch_feed_page(client, target_user_id, device_id, &cursor).await }
+        async move { fetch_feed_page(client, target_user_id, device_id, &cursor, feed_id).await }
     }).await
 }
 

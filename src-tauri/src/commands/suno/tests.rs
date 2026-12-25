@@ -104,7 +104,7 @@ fn parses_unified_feed_page_shape() {
         .collect();
     assert_eq!(songs.len(), 1, "草稿应被过滤");
     assert_eq!(songs[0].title, "第一首");
-    assert_eq!(songs[0].audio_url, "https://cdn1.suno.ai/clip-1.mp4");
+    assert_eq!(songs[0].audio_url, "https://cdn1.suno.ai/clip-1.mp4"); // 无 media_urls 时回退 video_url
     assert_eq!(page["feed"]["next_cursor"].as_str(), Some("20"));
 }
 
@@ -133,7 +133,10 @@ fn parses_songs_from_rsc_payload() {
     assert_eq!(songs.len(), 1, "草稿应被过滤");
     assert_eq!(songs[0].title, "我的歌");
     assert_eq!(songs[0].id, "abc-123");
-    assert_eq!(songs[0].audio_url, "https://cdn1.suno.ai/abc-123.mp4");
+    assert_eq!(
+        songs[0].audio_url, "https://d2lwuy8qc234o3.cloudfront.net/1/clip/abc-123.m4a",
+        "优先取 media_urls 的 m4a 下载源"
+    );
     assert_eq!(songs[0].play_count, 12);
     assert!(songs[0]
         .image_url
@@ -254,4 +257,77 @@ fn temp_test_dir(prefix: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("{prefix}_{}_{}", std::process::id(), stamp));
     std::fs::create_dir_all(&dir).unwrap();
     dir
+}
+
+fn hex_bytes(s: &str) -> Vec<u8> {
+    assert_eq!(s.len() % 2, 0);
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+#[test]
+fn mango_unwraps_license_key_and_iv_with_fixed_node_vector() {
+    let license = json!({
+        "key": "AQIDBAUGBwgJCgsMDqBU0nNA7w3PofSol90aw/GPJEJTi5xFlUYGgwXf3KY=",
+        "iv": "DAsKCQgHBgUEAwIB2ZtuVHo9xTM276UtoO2G4kzORI4535j+V3vOnMnHovI=",
+        "glt": "test-guest-token-for-kira-mango"
+    });
+    let cid = "c44fa5c0-7891-4e0d-96d0-ebf480657a5d";
+    let (key, iv) = super::mango::unwrap_content_key_and_iv(&license, cid).unwrap();
+    assert_eq!(key.to_vec(), hex_bytes("00112233445566778899aabbccddeeff"));
+    assert_eq!(iv.to_vec(), hex_bytes("ffeeddccbbaa99887766554433221100"));
+
+    assert!(
+        super::mango::unwrap_content_key_and_iv(&license, "wrong-id").is_err(),
+        "AAD 为歌曲 id，换 id 必须解包失败"
+    );
+    let no_glt = json!({"key": license["key"], "iv": license["iv"]});
+    assert!(super::mango::unwrap_content_key_and_iv(&no_glt, cid).is_err());
+}
+
+#[test]
+fn mango_aes128_ctr_decrypts_stream_and_partial_tail() {
+    let ct = hex_bytes("722139257ed6340d67909d4f0bcb690659960170a222ef1b4e0f2ec979a6ce5ddf71857852ad6a2d3fa4627b1edec924da0c");
+    let expected = hex_bytes("0000001c6674797069736f6d3031323334353637383961626364656630313233343536373839616263646566464544434241");
+    let key: [u8; 16] = hex_bytes("00112233445566778899aabbccddeeff")
+        .try_into()
+        .unwrap();
+    let iv: [u8; 16] = hex_bytes("ffeeddccbbaa99887766554433221100")
+        .try_into()
+        .unwrap();
+    let plain = super::mango::decrypt_aes128_ctr(&ct, &key, &iv);
+    assert_eq!(plain, expected);
+    assert_eq!(
+        super::mango::decrypt_aes128_ctr(&plain, &key, &iv),
+        ct,
+        "同参数再次运行是加密的逆运算"
+    );
+}
+
+#[test]
+fn plain_audio_container_magic_detection() {
+    use super::mango::is_plain_audio_container as is_plain;
+    assert!(is_plain(b"\x00\x00\x00\x1cftypisom----"));
+    assert!(is_plain(&[0x1A, 0x45, 0xDF, 0xA3, 0, 0, 0, 0]));
+    assert!(!is_plain(&[0xd2, 0x4c, 0x8e, 0x38, 0x55, 0x23, 0x29, 0x15]));
+    assert!(!is_plain(b"abc"));
+}
+
+#[test]
+fn parses_new_rsc_string_ref_and_camel_case_content_item() {
+    let html = r#"\"items\":[{\"content_id\":\"camel-1\",\"content_type\":\"clip\",\"content_item\":\"$40:props:prefetched:dehydratedState:queries:7:state:data\"},{\"contentId\":\"camel-1\",\"contentType\":\"clip\",\"contentItem\":{\"status\":\"complete\",\"title\":\"Camel 歌\",\"playCount\":5,\"id\":\"camel-1\",\"videoUrl\":\"https://cdn1.suno.ai/camel-1.mp4\",\"mediaUrls\":[{\"url\":\"https://d2lwuy8qc234o3.cloudfront.net/1/clip/camel-1.m4a\",\"content_type\":\"m4a-opus\",\"delivery\":\"progressive\"}],\"imageLargeUrl\":\"https://cdn2.suno.ai/big.jpeg\"}}]}"#;
+    let songs = parse_profile_html(html).unwrap();
+    assert_eq!(songs.len(), 1);
+    assert_eq!(songs[0].title, "Camel 歌");
+    assert_eq!(
+        songs[0].audio_url,
+        "https://d2lwuy8qc234o3.cloudfront.net/1/clip/camel-1.m4a"
+    );
+    assert_eq!(songs[0].play_count, 5);
+    assert_eq!(
+        songs[0].image_url.as_deref(),
+        Some("https://cdn2.suno.ai/big.jpeg")
+    );
 }

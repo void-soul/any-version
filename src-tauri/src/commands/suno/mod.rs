@@ -32,6 +32,7 @@ mod parsing;
 pub use parsing::*;
 mod feed;
 use feed::*;
+mod mango;
 
 #[cfg(test)]
 mod tests;

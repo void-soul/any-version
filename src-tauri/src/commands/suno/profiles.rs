@@ -74,27 +74,46 @@ pub async fn suno_parse_profile(url: String) -> Result<Vec<SunoSong>, String> {
         }
         let head: String = html.chars().take(800).collect();
         eprintln!("[Suno] HTML 开头 800 字符:\n{head}");
-        let mut songs = parse_profile_html(&html)?;
+        let mut songs = parse_profile_html(&html).unwrap_or_default();
 
         // 主页 SSR 只内嵌前 ~20 首，其余靠翻页接口补齐。
         // 翻页失败不当作错误：宁可少几首，也别让已经解析出来的结果全废掉。
         match extract_target_user_id(&html) {
-            Some(uid) => match fetch_all_songs(&client, &uid).await {
-                Ok(paged) if !paged.is_empty() => {
-                    eprintln!("[Suno] 翻页补齐 {} 首（接口）", paged.len());
+            Some(uid) => {
+                match fetch_all_songs_for(&client, &uid, "user_songs").await {
+                    Ok(paged) if !paged.is_empty() => {
+                        eprintln!("[Suno] 分页接口拉取 {} 首", paged.len());
+                        let mut seen: std::collections::HashSet<String> =
+                            songs.iter().map(|s| s.id.clone()).collect();
+                        for song in paged {
+                            if songs.len() >= PAGE_MAX_ITEMS { break; }
+                            if seen.insert(song.id.clone()) {
+                                songs.push(song);
+                            }
+                        }
+                    }
+                    Ok(_) => eprintln!("[Suno] 分页接口没返回歌曲，沿用 SSR 结果"),
+                    Err(e) if songs.is_empty() => {
+                        return Err(format!("解析主页失败：SSR 未解析到歌曲，分页接口也失败（{e}）"));
+                    }
+                    Err(e) => eprintln!("[Suno] 分页失败（沿用 SSR 的 {} 首）：{e}", songs.len()),
+                }
+                // 置顶歌补充到最前（失败不影响主列表）
+                if let Ok(pinned) = fetch_all_songs_for(&client, &uid, "user_pinned_songs").await {
                     let mut seen: std::collections::HashSet<String> =
                         songs.iter().map(|s| s.id.clone()).collect();
-                    for song in paged {
+                    for song in pinned.into_iter().rev() {
                         if songs.len() >= PAGE_MAX_ITEMS { break; }
                         if seen.insert(song.id.clone()) {
-                            songs.push(song);
+                            songs.insert(0, song);
                         }
                     }
                 }
-                Ok(_) => eprintln!("[Suno] 翻页接口没返回歌曲，沿用 SSR 结果"),
-                Err(e) => eprintln!("[Suno] 翻页失败（沿用 SSR 的 {} 首）：{e}", songs.len()),
-            },
-            None => eprintln!("[Suno] 未从页面提取到 target_user_id，跳过翻页"),
+            }
+            None if songs.is_empty() => {
+                return Err("没有解析到任何歌曲（未找到用户 id，SSR 也无歌曲，或该主页没有公开歌曲）".to_string());
+            }
+            None => eprintln!("[Suno] 未从页面提取到 target_user_id，沿用 SSR 解析结果"),
         }
 
         // 标记已下载（本地缓存）

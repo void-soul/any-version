@@ -22,7 +22,7 @@ pub fn parse_profile_html(html: &str) -> Result<Vec<SunoSong>, String> {
             continue;
         };
         // 只前进一个字符，不跳过整段对象：`content_item` 可能是 feed 容器
-        // （内层 `items[]` 里还嵌套每首歌自己的 `content_item`），跳过去会漏掉全部歌曲。
+        // （内层 `items[]` 里还嵌套每首歌自己的 `content_item`/`contentItem`），跳过去会漏掉全部歌曲。
         search_from = pos + 1;
 
         let Ok(value) = serde_json::from_str::<serde_json::Value>(obj) else {
@@ -41,25 +41,34 @@ pub fn parse_profile_html(html: &str) -> Result<Vec<SunoSong>, String> {
     Ok(songs)
 }
 
-/// 在文本里找 `"content_item":{` 中 `{` 的下标。
-pub(super) fn find_content_item_brace(text: &str, from: usize) -> Option<usize> {
-    let tail = &text[from..];
-    let marker = "\"content_item\":";
-    let rel = tail.find(marker)?;
-    let mut idx = from + rel + marker.len();
-    // 跳过空白，定位到 `{`
-    while idx < text.len() {
-        let c = text.as_bytes()[idx] as char;
-        if c == '{' {
-            return Some(idx);
+/// 在文本里找下一个歌曲条目的 JSON 对象 `{` 下标。
+/// 新版 RSC 里内层项常是 `"content_item":"$40:props:..."` 字符串引用——遇到非 `{` 必须
+/// 跳过继续找，不能返回 None 提前终止整页扫描。同时兼容 React Query 脱水数据的 camelCase `contentItem`。
+pub(super) fn find_content_item_brace(text: &str, mut from: usize) -> Option<usize> {
+    let markers = ["\"content_item\":", "\"contentItem\":"];
+    loop {
+        if from >= text.len() { return None; }
+        let tail = &text[from..];
+        let mut best: Option<(usize, usize)> = None;
+        for (mi, marker) in markers.iter().enumerate() {
+            if let Some(rel) = tail.find(marker) {
+                if best.map(|(b, _)| rel < b).unwrap_or(true) {
+                    best = Some((rel, mi));
+                }
+            }
         }
-        if c == ' ' || c == '\n' || c == '\r' || c == '\t' {
-            idx += 1;
-        } else {
-            break;
+        let (rel, mi) = best?;
+        let marker_start = from + rel;
+        let mut idx = marker_start + markers[mi].len();
+        while idx < text.len() {
+            match text.as_bytes()[idx] {
+                b'{' => return Some(idx),
+                b' ' | b'\n' | b'\r' | b'\t' => idx += 1,
+                _ => break,
+            }
         }
+        from = marker_start + 1;
     }
-    None
 }
 
 /// 从 `{` 开始提取配对的 JSON 对象子串（处理字符串里的 `{}` 与转义）。
@@ -95,7 +104,8 @@ pub(super) fn extract_json_object(text: &str, start: usize) -> Option<&str> {
     None
 }
 
-/// 从 `content_item` 对象里提取歌曲字段（`status != complete` 的草稿/生成中跳过）。
+/// 从 `content_item`（snake_case）或 `contentItem`（camelCase）对象提取歌曲字段（`status != complete` 跳过）。
+/// 音源优先取 `media_urls`/`mediaUrls` 里 progressive 的 m4a（新版匿名可下的加密 m4a），无则回退 `video_url`。
 pub(super) fn parse_content_item(item: &serde_json::Value) -> Option<SunoSong> {
     let status = item.get("status").and_then(|v| v.as_str()).unwrap_or("");
     if status != "complete" {
@@ -108,16 +118,35 @@ pub(super) fn parse_content_item(item: &serde_json::Value) -> Option<SunoSong> {
         .filter(|s| !s.trim().is_empty())
         .unwrap_or("Untitled")
         .to_string();
-    // 注意：`media_urls[0].url` 的 m4a 是加密的（DRM，头部是密文、无 ftyp/moov，ffmpeg 打不开）；
-    // `audio_url` 匿名时是 forbidden 占位。真正可用的是 `video_url`（mp4，内嵌 AAC 音频轨），
-    // 下载后用 ffmpeg `-vn` 提音轨转 mp3。
-    let audio_url = item.get("video_url")?.as_str()?.to_string();
+    let media_key = if item.get("media_urls").is_some() { "media_urls" } else { "mediaUrls" };
+    let media_url = item
+        .get(media_key)
+        .and_then(|v| v.as_array())
+        .and_then(|arr| {
+            arr.iter()
+                .find(|m| m.get("delivery").and_then(|d| d.as_str()) == Some("progressive"))
+                .or_else(|| arr.first())
+        })
+        .and_then(|m| m.get("url"))
+        .and_then(|u| u.as_str())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
+    let audio_url = match media_url.or_else(|| item.get("video_url").and_then(|v| v.as_str()).map(|s| s.to_string())) {
+        Some(u) => u,
+        None => return None,
+    };
     let image_url = item
         .get("image_large_url")
+        .or_else(|| item.get("imageLargeUrl"))
         .or_else(|| item.get("image_url"))
+        .or_else(|| item.get("imageUrl"))
         .and_then(|v| v.as_str())
         .map(|s| s.to_string());
-    let play_count = item.get("play_count").and_then(|v| v.as_i64()).unwrap_or(0);
+    let play_count = item
+        .get("play_count")
+        .or_else(|| item.get("playCount"))
+        .and_then(|v| v.as_i64())
+        .unwrap_or(0);
     Some(SunoSong {
         id,
         title,

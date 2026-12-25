@@ -6,7 +6,7 @@ use super::*;
 pub struct SunoSong {
     pub id: String,
     pub title: String,
-    /// 歌曲视频直链（`video_url`，mp4 内嵌 AAC 音频轨；`media_urls[0]` 的 m4a 是 DRM 加密的不可用）
+    /// 加密 m4a 直链（`media_urls` 的 progressive m4a，下载时需经 /api/mango/rights 解密；无则回退 video_url）
     pub audio_url: String,
     pub image_url: Option<String>,
     pub play_count: i64,

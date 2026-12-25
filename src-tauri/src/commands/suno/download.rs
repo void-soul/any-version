@@ -81,7 +81,7 @@ pub async fn suno_download_songs(
     .await
 }
 
-/// 下载一首：mp4 落临时文件 → ffmpeg 提音轨转 mp3 → 清理临时文件。
+/// 下载一首：加密 m4a 下载 → 需要时经 mango/rights 解密 → ffmpeg 转 mp3 → 清理临时文件。
 pub(super) async fn download_one(
     app: &tauri::AppHandle,
     song: &DownloadRef,
@@ -90,7 +90,8 @@ pub(super) async fn download_one(
     total: usize,
 ) -> Result<(), String> {
     let scratch = owned_process::ScratchDir::new("suno-download")?;
-    let tmp = scratch.path().join("audio.mp4");
+    let tmp = scratch.path().join("audio_dl.m4a");
+    let dec_tmp = scratch.path().join("audio_dec.m4a");
     let cover_tmp = scratch.path().join("cover");
 
     let _ = app.emit(
@@ -103,6 +104,25 @@ pub(super) async fn download_one(
         },
     );
     download_file(&song.audio_url, &tmp, 256 * 1024 * 1024).await?;
+    // 新版 m4a 是 AES-CTR 加密流；若已是明文容器头（旧缓存或未加密条目）直接用，否则经 mango 解密。
+    let raw = std::fs::read(&tmp).map_err(|e| format!("读取临时音频失败: {e}"))?;
+    let audio_input = if super::mango::is_plain_audio_container(&raw) {
+        tmp.clone()
+    } else {
+        let (key, iv) = match super::mango::fetch_content_key(&http_client(), &song.id).await {
+            Ok(pair) => Ok(pair),
+            Err(e) => {
+                eprintln!("[Suno] 经代理获取音频许可证失败（{e}），改走直连重试");
+                super::mango::fetch_content_key(&direct_client(), &song.id).await
+            }
+        }?;
+        let plain = super::mango::decrypt_aes128_ctr(&raw, &key, &iv);
+        if !super::mango::is_plain_audio_container(&plain) {
+            return Err("音频解密结果不是有效的 m4a 容器（密钥与文件不匹配）".to_string());
+        }
+        std::fs::write(&dec_tmp, &plain).map_err(|e| format!("写入解密音频失败: {e}"))?;
+        dec_tmp.clone()
+    };
 
     // 封面可选：下载失败不阻断音频下载，只是不带封面
     let cover = match &song.image_url {
@@ -126,8 +146,9 @@ pub(super) async fn download_one(
     // 原子占位（避免并发下载同名的 TOCTOU）
     let out = unique_path(out)?;
     let mut pending = PendingOutput(Some(out.clone()));
-    let result = transcode_to_mp3(&tmp, cover, &out);
+    let result = transcode_to_mp3(&audio_input, cover, &out);
     let _ = std::fs::remove_file(&tmp);
+    let _ = std::fs::remove_file(&dec_tmp);
     let _ = std::fs::remove_file(&cover_tmp);
     if result.is_err() {
         // 转码失败要把占位的 0 字节文件删掉，否则目录里留下残件
