@@ -29,7 +29,7 @@ pub(super) fn platform_chat_user_agent(platform: BuddyPlatform, domain: Option<&
     }
 }
 
-/// 平台对应的 `X-IDE-Version` 值：WorkBuddy 5.13.2 vs Code CN 插件 5.1.0。
+/// 平台对应的 `X-IDE-Version` 值：WorkBuddy 5.13.2 vs Code CN 插件 5.1.1。
 pub(super) fn platform_ide_version(platform: BuddyPlatform) -> String {
     match platform {
         BuddyPlatform::Workbuddy => outbound_ua::client_version(),
@@ -68,6 +68,58 @@ pub(super) fn attach_user_and_domain(
         .filter(|d| !d.is_empty())
         .unwrap_or_else(|| client_auth_host(platform));
     req.header("X-Domain", d)
+}
+
+/// 生成 Code CN 业务请求的 `X-Request-Trace-Id`（带连字符 UUID v4，每次请求随机生成）。
+fn code_cn_request_trace_id() -> String {
+    let hex = random_hex(16);
+    let mut chars: Vec<char> = hex.chars().collect();
+    chars[12] = '4';
+    let variant = u32::from_str_radix(&hex[16..17], 16).unwrap_or(0) % 4;
+    chars[16] = ['8', '9', 'a', 'b'][variant as usize];
+    let s: String = chars.into_iter().collect();
+    format!(
+        "{}-{}-{}-{}-{}",
+        &s[0..8],
+        &s[8..12],
+        &s[12..16],
+        &s[16..20],
+        &s[20..32]
+    )
+}
+
+/// Code CN 插件业务指纹头（5.1.1 `/v2/chat/rate-limit/progress` 抓包对齐）；WorkBuddy 原样返回。
+pub(super) fn attach_code_cn_business_headers(
+    req: reqwest::RequestBuilder,
+    platform: BuddyPlatform,
+) -> reqwest::RequestBuilder {
+    match platform {
+        BuddyPlatform::CodebuddyCn => {
+            let version = outbound_ua::code_cn_version();
+            req.header("X-IDE-Name", "CodeBuddyIDE")
+                .header("X-IDE-Type", "CodeBuddyIDE")
+                .header("X-IDE-Version", version.clone())
+                .header("X-Product-Version", version)
+                .header("X-Env-ID", "production")
+                .header("X-Product", "SaaS")
+                .header("X-Request-Trace-Id", code_cn_request_trace_id())
+        }
+        BuddyPlatform::Workbuddy => req,
+    }
+}
+
+/// 账号列表 `/accounts` 请求：Code CN 走插件 UA + 业务指纹头，WorkBuddy 保持原 UA + Authorization。
+pub(super) fn accounts_request(
+    client: &reqwest::Client,
+    url: &str,
+    platform: BuddyPlatform,
+    access_token: &str,
+) -> reqwest::RequestBuilder {
+    let req = client
+        .get(url)
+        .header("User-Agent", platform_chat_user_agent(platform, None))
+        .header("Authorization", format!("Bearer {}", access_token));
+    attach_code_cn_business_headers(req, platform)
 }
 
 /// 仅在 `enterprise_id` 非空白时附加 `X-Enterprise-Id` 与 `X-Tenant-Id`。
@@ -171,10 +223,83 @@ mod tests {
         assert!(platform_chat_user_agent(BuddyPlatform::Workbuddy, None)
             .starts_with("WorkBuddy/5.13.2"));
         assert!(platform_chat_user_agent(BuddyPlatform::CodebuddyCn, None)
-            .starts_with("CodeBuddyIDE/5.1.0"));
+            .starts_with("CodeBuddyIDE/5.1.1"));
         assert_eq!(platform_ide_version(BuddyPlatform::Workbuddy), "5.13.2");
-        assert_eq!(platform_ide_version(BuddyPlatform::CodebuddyCn), "5.1.0");
+        assert_eq!(platform_ide_version(BuddyPlatform::CodebuddyCn), "5.1.1");
         assert!(checkin_user_agent().contains("WorkBuddy/5.13.2 "));
         assert_eq!(billing_query_user_agent(), "axios/1.16.1");
+    }
+
+    fn assert_uuid_v4_shape(value: &str) {
+        assert_eq!(value.len(), 36, "{value}");
+        for i in [8, 13, 18, 23] {
+            assert_eq!(value.as_bytes()[i], b'-', "{value}");
+        }
+        let hex: String = value.chars().filter(|c| *c != '-').collect();
+        assert_eq!(hex.len(), 32, "{value}");
+        assert!(hex.bytes().all(|b| b.is_ascii_hexdigit()), "{value}");
+        assert_eq!(hex.as_bytes()[12], b'4', "{value}");
+        assert!(
+            matches!(hex.as_bytes()[16], b'8' | b'9' | b'a' | b'b'),
+            "{value}"
+        );
+    }
+
+    #[test]
+    fn code_cn_accounts_request_matches_5_1_1_business_capture() {
+        let client = reqwest::Client::new();
+        let url = "https://copilot.tencent.com/v2/plugin/accounts";
+        let pairs = header_values(accounts_request(
+            &client,
+            url,
+            BuddyPlatform::CodebuddyCn,
+            "tok",
+        ));
+        assert_eq!(
+            get(&pairs, "user-agent"),
+            Some(
+                "CodeBuddyIDE/5.1.1 CodeBuddy/5.1.1 Agent/CBC/0.2.0-snapshot-714220af3889215050c0d2e03f6803edebd59e51"
+            )
+        );
+        assert_eq!(get(&pairs, "authorization"), Some("Bearer tok"));
+        assert_eq!(get(&pairs, "x-ide-name"), Some("CodeBuddyIDE"));
+        assert_eq!(get(&pairs, "x-ide-type"), Some("CodeBuddyIDE"));
+        assert_eq!(get(&pairs, "x-ide-version"), Some("5.1.1"));
+        assert_eq!(get(&pairs, "x-product-version"), Some("5.1.1"));
+        assert_eq!(get(&pairs, "x-env-id"), Some("production"));
+        assert_eq!(get(&pairs, "x-product"), Some("SaaS"));
+        assert_eq!(get(&pairs, "x-request-id"), None);
+        assert_eq!(get(&pairs, "x-client-version"), None);
+
+        let trace = get(&pairs, "x-request-trace-id").expect("带 X-Request-Trace-Id");
+        assert_uuid_v4_shape(trace);
+        let second = header_values(accounts_request(
+            &client,
+            url,
+            BuddyPlatform::CodebuddyCn,
+            "tok",
+        ));
+        assert_ne!(get(&second, "x-request-trace-id"), Some(trace));
+    }
+
+    #[test]
+    fn workbuddy_accounts_request_keeps_existing_headers() {
+        let client = reqwest::Client::new();
+        let pairs = header_values(accounts_request(
+            &client,
+            "https://copilot.tencent.com/v2/plugin/accounts",
+            BuddyPlatform::Workbuddy,
+            "tok",
+        ));
+        assert!(get(&pairs, "user-agent")
+            .unwrap_or("")
+            .starts_with("WorkBuddy/"));
+        assert_eq!(get(&pairs, "authorization"), Some("Bearer tok"));
+        assert_eq!(get(&pairs, "x-ide-name"), None);
+        assert_eq!(get(&pairs, "x-ide-type"), None);
+        assert_eq!(get(&pairs, "x-product-version"), None);
+        assert_eq!(get(&pairs, "x-env-id"), None);
+        assert_eq!(get(&pairs, "x-product"), None);
+        assert_eq!(get(&pairs, "x-request-trace-id"), None);
     }
 }

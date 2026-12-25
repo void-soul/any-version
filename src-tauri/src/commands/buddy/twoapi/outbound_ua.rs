@@ -7,7 +7,7 @@
 //! - 签到 `/v2/billing/meter/daily-checkin` / `checkin-activity-status` 用带 `WorkBuddy/<ver>`
 //!   的 **Electron/Chromium UA**（见 [`checkin_ua`]）。
 //! - 配额查询与账号列表用 **`axios/1.16.1`**（见 [`BILLING_QUERY_UA`]）。
-//! - Code CN（IDE 5.1.0，显示名 WorkBuddy Code CN）插件请求 UA 见 [`code_cn_ua`]。
+//! - Code CN（IDE 5.1.1，显示名 WorkBuddy Code CN）插件请求 UA 见 [`code_cn_ua`]。
 //!
 //! **品牌段按 realm 切换**（镜像参考 `realm.py::has_global_domain` 与上游 `IsGlobal`）：
 //! CN = `WorkBuddy`，国际版（`workbuddy.ai` 及其子域）= `WorkBuddy AI`。
@@ -23,11 +23,11 @@ pub const DEFAULT_CLIENT_VERSION: &str = "5.13.2";
 pub const DEFAULT_CLI_VERSION: &str = "2.185.0";
 
 /// Code CN（WorkBuddy Code CN IDE）默认插件版本（genie `genieVersion` 实测）。
-pub const DEFAULT_CODE_CN_VERSION: &str = "5.1.0";
+pub const DEFAULT_CODE_CN_VERSION: &str = "5.1.1";
 
-/// Code CN 插件 UA 中 `Agent/CBC/<tag>` 段（5.1.0 抓包实测构建标识）。
+/// Code CN 插件 UA 中 `Agent/CBC/<tag>` 段（5.1.1 抓包实测构建标识）。
 pub const DEFAULT_CODE_CN_AGENT_TAG: &str =
-    "0.2.0-snapshot-4575579a54041c096d63fc330e6554d271dacc5a";
+    "0.2.0-snapshot-714220af3889215050c0d2e03f6803edebd59e51";
 
 /// 配额查询与账号列表出站 UA（官方 axios 默认 UA，5.13.2 抓包实测）。
 pub const BILLING_QUERY_UA: &str = "axios/1.16.1";
@@ -234,7 +234,11 @@ mod tests {
             ua.starts_with(&format!("CodeBuddyIDE/{v} CodeBuddy/{v} Agent/CBC/")),
             "{ua}"
         );
-        assert_eq!(code_cn_version(), "5.1.0");
+        assert_eq!(code_cn_version(), "5.1.1");
+        assert_eq!(
+            DEFAULT_CODE_CN_AGENT_TAG,
+            "0.2.0-snapshot-714220af3889215050c0d2e03f6803edebd59e51"
+        );
         assert!(is_code_cn_domain("www.codebuddy.cn"));
         assert!(is_code_cn_domain(" CodeBuddy.CN "));
         assert!(!is_code_cn_domain("www.workbuddy.cn"));

@@ -429,13 +429,7 @@ pub async fn build_payload_from_token(
     let client = build_client()?;
     let url = format!("{}{}/accounts", api_endpoint(platform), API_PREFIX);
 
-    let resp = client
-        .get(&url)
-        .header(
-            "User-Agent",
-            request_headers::platform_chat_user_agent(platform, None),
-        )
-        .header("Authorization", format!("Bearer {}", access_token))
+    let resp = request_headers::accounts_request(&client, &url, platform, access_token)
         .send()
         .await
         .map_err(|e| format!("请求 accounts 失败: {}", e))?;
