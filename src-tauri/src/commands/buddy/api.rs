@@ -300,32 +300,17 @@ pub async fn refresh_token(
     uid: Option<&str>,
 ) -> Result<Value, String> {
     let client = build_client()?;
-    let url = format!(
-        "{}{}/auth/token/refresh",
-        api_endpoint(platform),
-        API_PREFIX
-    );
-
-    let req = client
-        .post(&url)
-        .header(
-            "User-Agent",
-            request_headers::platform_chat_user_agent(platform, domain),
-        )
-        .header("Authorization", format!("Bearer {}", access_token))
-        .header("X-Refresh-Token", refresh_token)
-        .header("X-Auth-Refresh-Source", "ide-main")
-        .header(
-            "X-IDE-Version",
-            request_headers::platform_ide_version(platform),
-        );
-
-    let req = request_headers::attach_user_and_domain(req, uid, domain, platform);
-
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| format!("刷新 token 失败: {}", e))?;
+    let resp = request_headers::token_refresh_request(
+        &client,
+        platform,
+        access_token,
+        refresh_token,
+        domain,
+        uid,
+    )
+    .send()
+    .await
+    .map_err(|e| format!("刷新 token 失败: {}", e))?;
 
     // 先拿状态码与原文：401 时网关可能返回 HTML（不是 JSON），
     // 以前直接 `.json()` 会退化成"解析刷新响应失败"，把"登录态被吊销"这个真因埋掉。

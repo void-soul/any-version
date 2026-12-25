@@ -29,14 +29,6 @@ pub(super) fn platform_chat_user_agent(platform: BuddyPlatform, domain: Option<&
     }
 }
 
-/// 平台对应的 `X-IDE-Version` 值：WorkBuddy 5.13.2 vs Code CN 插件 5.1.1。
-pub(super) fn platform_ide_version(platform: BuddyPlatform) -> String {
-    match platform {
-        BuddyPlatform::Workbuddy => outbound_ua::client_version(),
-        BuddyPlatform::CodebuddyCn => outbound_ua::code_cn_version(),
-    }
-}
-
 /// 附加 `X-Client-Version` / `X-Client-Platform` / `X-Client-Product` / `X-Request-ID`（仅 WorkBuddy 族）。
 pub(super) fn attach_client_headers(
     req: reqwest::RequestBuilder,
@@ -120,6 +112,74 @@ pub(super) fn accounts_request(
         .header("User-Agent", platform_chat_user_agent(platform, None))
         .header("Authorization", format!("Bearer {}", access_token));
     attach_code_cn_business_headers(req, platform)
+}
+
+fn workbuddy_refresh_host(domain: Option<&str>) -> String {
+    let host = domain
+        .map(str::trim)
+        .unwrap_or("")
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .trim_end_matches('/')
+        .trim()
+        .to_string();
+    if host.is_empty() {
+        client_auth_host(BuddyPlatform::Workbuddy).to_string()
+    } else {
+        host
+    }
+}
+
+/// 续期 URL：WorkBuddy 打账号认证域（默认 `www.workbuddy.cn`，2026-12-25 重启实抓 `#145`）；
+/// Code CN 打插件网关 `https://copilot.tencent.com`（`product.json` `endpoint` + `prefixPath`），
+/// `X-Domain` 仍由 `attach_user_and_domain` 保持 `www.codebuddy.cn`。
+pub(super) fn token_refresh_url(platform: BuddyPlatform, domain: Option<&str>) -> String {
+    match platform {
+        BuddyPlatform::Workbuddy => format!(
+            "https://{}{}/auth/token/refresh",
+            workbuddy_refresh_host(domain),
+            super::API_PREFIX
+        ),
+        BuddyPlatform::CodebuddyCn => {
+            format!(
+                "https://copilot.tencent.com{}/auth/token/refresh",
+                super::API_PREFIX
+            )
+        }
+    }
+}
+
+/// Token 续期请求（`X-Auth-Refresh-Source: plugin`、body `{}`，分平台对齐官方 UA 与头族）。
+pub(super) fn token_refresh_request(
+    client: &reqwest::Client,
+    platform: BuddyPlatform,
+    access_token: &str,
+    refresh_token: &str,
+    domain: Option<&str>,
+    uid: Option<&str>,
+) -> reqwest::RequestBuilder {
+    let url = token_refresh_url(platform, domain);
+    let req = client
+        .post(&url)
+        .header("Authorization", format!("Bearer {}", access_token))
+        .header("X-Refresh-Token", refresh_token)
+        .header("X-Auth-Refresh-Source", "plugin")
+        .json(&serde_json::json!({}));
+    match platform {
+        BuddyPlatform::Workbuddy => {
+            let host = workbuddy_refresh_host(domain);
+            let req = attach_user_and_domain(req, uid, Some(&host), platform)
+                .header("User-Agent", outbound_ua::cli_ua_for(&host))
+                .header("Accept", "application/json, text/plain, */*")
+                .header("X-Product", "SaaS");
+            attach_client_headers(req, platform)
+        }
+        BuddyPlatform::CodebuddyCn => {
+            let req = attach_user_and_domain(req, uid, domain, platform)
+                .header("User-Agent", platform_chat_user_agent(platform, None));
+            attach_code_cn_business_headers(req, platform)
+        }
+    }
 }
 
 /// 仅在 `enterprise_id` 非空白时附加 `X-Enterprise-Id` 与 `X-Tenant-Id`。
@@ -219,13 +279,11 @@ mod tests {
     }
 
     #[test]
-    fn platform_user_agents_and_ide_versions_differ() {
+    fn platform_user_agents_differ() {
         assert!(platform_chat_user_agent(BuddyPlatform::Workbuddy, None)
             .starts_with("WorkBuddy/5.13.2"));
         assert!(platform_chat_user_agent(BuddyPlatform::CodebuddyCn, None)
             .starts_with("CodeBuddyIDE/5.1.1"));
-        assert_eq!(platform_ide_version(BuddyPlatform::Workbuddy), "5.13.2");
-        assert_eq!(platform_ide_version(BuddyPlatform::CodebuddyCn), "5.1.1");
         assert!(checkin_user_agent().contains("WorkBuddy/5.13.2 "));
         assert_eq!(billing_query_user_agent(), "axios/1.16.1");
     }
@@ -301,5 +359,120 @@ mod tests {
         assert_eq!(get(&pairs, "x-env-id"), None);
         assert_eq!(get(&pairs, "x-product"), None);
         assert_eq!(get(&pairs, "x-request-trace-id"), None);
+    }
+
+    fn req_header<'a>(req: &'a reqwest::Request, name: &str) -> Option<&'a str> {
+        req.headers().get(name).and_then(|v| v.to_str().ok())
+    }
+
+    fn body_str(req: &reqwest::Request) -> Option<&str> {
+        req.body()
+            .and_then(|b| b.as_bytes())
+            .and_then(|b| std::str::from_utf8(b).ok())
+    }
+
+    #[test]
+    fn workbuddy_token_refresh_request_matches_5_13_2_restart_capture() {
+        let client = reqwest::Client::new();
+        let builder = token_refresh_request(
+            &client,
+            BuddyPlatform::Workbuddy,
+            "acc-tok",
+            "ref-tok",
+            Some("www.workbuddy.cn"),
+            Some("uid-1"),
+        );
+        let req = builder.build().expect("构建 WorkBuddy 刷新请求");
+        assert_eq!(
+            req.url().as_str(),
+            "https://www.workbuddy.cn/v2/plugin/auth/token/refresh"
+        );
+        assert_eq!(req.method(), reqwest::Method::POST);
+        assert_eq!(body_str(&req), Some("{}"));
+        assert_eq!(req_header(&req, "content-type"), Some("application/json"));
+        assert_eq!(
+            req_header(&req, "user-agent"),
+            Some("WorkBuddy/5.13.2 WorkBuddy/5.13.2 CLI/2.185.0")
+        );
+        assert_eq!(
+            req_header(&req, "accept"),
+            Some("application/json, text/plain, */*")
+        );
+        assert_eq!(req_header(&req, "authorization"), Some("Bearer acc-tok"));
+        assert_eq!(req_header(&req, "x-refresh-token"), Some("ref-tok"));
+        assert_eq!(req_header(&req, "x-auth-refresh-source"), Some("plugin"));
+        assert_eq!(req_header(&req, "x-client-version"), Some("5.13.2"));
+        assert_eq!(req_header(&req, "x-client-platform"), Some("windows"));
+        assert_eq!(req_header(&req, "x-client-product"), Some("WorkBuddy"));
+        assert_eq!(req_header(&req, "x-product"), Some("SaaS"));
+        assert_eq!(req_header(&req, "x-user-id"), Some("uid-1"));
+        assert_eq!(req_header(&req, "x-domain"), Some("www.workbuddy.cn"));
+        let rid = req_header(&req, "x-request-id").expect("带 X-Request-ID");
+        assert_eq!(rid.len(), 32);
+        assert!(rid.bytes().all(|b| b.is_ascii_hexdigit()));
+        // 官方 WorkBuddy 续期不带 IDE 指纹头，也不伪造设备指纹头。
+        assert_eq!(req_header(&req, "x-ide-version"), None);
+        assert_eq!(req_header(&req, "x-ide-name"), None);
+        assert_eq!(req_header(&req, "x-ide-type"), None);
+        assert_eq!(req_header(&req, "x-request-trace-id"), None);
+        assert_eq!(req_header(&req, "x-device-token"), None);
+    }
+
+    #[test]
+    fn code_cn_token_refresh_request_matches_plugin_refresh_source() {
+        let client = reqwest::Client::new();
+        let builder = token_refresh_request(
+            &client,
+            BuddyPlatform::CodebuddyCn,
+            "acc-tok",
+            "ref-tok",
+            Some("www.codebuddy.cn"),
+            Some("uid-9"),
+        );
+        let req = builder.build().expect("构建 Code CN 刷新请求");
+        assert_eq!(
+            req.url().as_str(),
+            "https://copilot.tencent.com/v2/plugin/auth/token/refresh"
+        );
+        assert_eq!(body_str(&req), Some("{}"));
+        assert_eq!(req_header(&req, "content-type"), Some("application/json"));
+        assert_eq!(
+            req_header(&req, "user-agent"),
+            Some(outbound_ua::code_cn_ua().as_str())
+        );
+        assert_eq!(req_header(&req, "authorization"), Some("Bearer acc-tok"));
+        assert_eq!(req_header(&req, "x-refresh-token"), Some("ref-tok"));
+        assert_eq!(req_header(&req, "x-auth-refresh-source"), Some("plugin"));
+        assert_eq!(req_header(&req, "x-user-id"), Some("uid-9"));
+        assert_eq!(req_header(&req, "x-domain"), Some("www.codebuddy.cn"));
+        assert_eq!(req_header(&req, "x-ide-name"), Some("CodeBuddyIDE"));
+        assert_eq!(req_header(&req, "x-ide-type"), Some("CodeBuddyIDE"));
+        assert_eq!(req_header(&req, "x-ide-version"), Some("5.1.1"));
+        assert_eq!(req_header(&req, "x-product-version"), Some("5.1.1"));
+        assert_eq!(req_header(&req, "x-env-id"), Some("production"));
+        assert_eq!(req_header(&req, "x-product"), Some("SaaS"));
+        assert_eq!(req_header(&req, "x-client-version"), None);
+        assert_eq!(req_header(&req, "x-device-token"), None);
+        assert_uuid_v4_shape(req_header(&req, "x-request-trace-id").expect("带 Trace ID"));
+    }
+
+    #[test]
+    fn token_refresh_url_handles_blank_and_scheme_prefixed_domain() {
+        assert_eq!(
+            token_refresh_url(BuddyPlatform::Workbuddy, None),
+            "https://www.workbuddy.cn/v2/plugin/auth/token/refresh"
+        );
+        assert_eq!(
+            token_refresh_url(BuddyPlatform::Workbuddy, Some("  ")),
+            "https://www.workbuddy.cn/v2/plugin/auth/token/refresh"
+        );
+        assert_eq!(
+            token_refresh_url(BuddyPlatform::Workbuddy, Some("https://www.workbuddy.ai/")),
+            "https://www.workbuddy.ai/v2/plugin/auth/token/refresh"
+        );
+        assert_eq!(
+            token_refresh_url(BuddyPlatform::CodebuddyCn, Some("www.codebuddy.cn")),
+            "https://copilot.tencent.com/v2/plugin/auth/token/refresh"
+        );
     }
 }
