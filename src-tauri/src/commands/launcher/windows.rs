@@ -158,6 +158,10 @@ mod execution;
 pub use execution::*;
 mod applications;
 pub use applications::*;
+mod scan_apps;
+pub use scan_apps::*;
+#[cfg(test)]
+mod application_tests;
 mod metadata;
 pub use metadata::*;
 mod hotkeys;

@@ -695,6 +695,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::launcher::commands::launcher_check_items,
         commands::launcher::commands::launcher_stop_check,
         commands::launcher::commands::launcher_scan_start_menu,
+        commands::launcher::commands::launcher_scan_desktop,
         commands::launcher::commands::launcher_scan_appx,
         commands::launcher::commands::launcher_scan_folder,
         commands::launcher::commands::launcher_get_settings,

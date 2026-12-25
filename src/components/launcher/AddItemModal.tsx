@@ -1,12 +1,13 @@
 import { useId, useRef, useState } from "react";
 import { btnPrimary, btnSecondary, inputCls, labelCls } from "../shared/Button";
 import { useTranslation } from "react-i18next";
-import { X, FileText, Folder, Globe, Settings as SettingsIcon, Layers, Shield, Search, Upload, Sparkles, RefreshCw, Plus, Trash2, Check, Package, AppWindow, Image as ImageIcon, RotateCcw, Link2, Download } from "lucide-react";
+import { X, FileText, Folder, Globe, Settings as SettingsIcon, Layers, Shield, Search, Upload, Sparkles, RefreshCw, Plus, Trash2, Check, Package, AppWindow, Monitor, Image as ImageIcon, RotateCcw, Link2, Download } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Item, ItemData, MultiItemEntry, ScannedProgram, AppxItem, UrlMetadata, ShortcutInfo } from "./types";
 import CategoryTreeSelect from "./CategoryTreeSelect";
 import ShortcutRecorder from "./ShortcutRecorder";
+import DesktopAppsTab from "./DesktopAppsTab";
 import { isGlobalSafeCombo } from "./hotkey";
 import { PRESET_SYSTEM_TOOLS, type AddItemModalProps } from "./AddItemModal.model";
 export default function AddItemModal({
@@ -34,21 +35,15 @@ export default function AddItemModal({
   const [htmlIcon, setHtmlIcon] = useState<string | null>(editingItem?.data?.htmlIcon || null);
   const [iconBg, setIconBg] = useState<boolean>(!!editingItem?.data?.iconBackgroundColor);
   // 图标背景色块色值（hex），默认 Windows 蓝
-  const [iconBgValue, setIconBgValue] = useState<string>(
-    editingItem?.data?.iconBackgroundColorValue || "#0078D7"
-  );
+  const [iconBgValue, setIconBgValue] = useState<string>(editingItem?.data?.iconBackgroundColorValue || "#0078D7");
   // 网络图标下载
   const [netIconOpen, setNetIconOpen] = useState(false);
   const [netIconUrl, setNetIconUrl] = useState("");
   const [netIconLoading, setNetIconLoading] = useState(false);
   const [netIconError, setNetIconError] = useState<string | null>(null);
   const [remark, setRemark] = useState(editingItem?.data?.remark || "");
-  const [shortcutKey, setShortcutKey] = useState<string | null>(
-    editingItem?.shortcutKey || null
-  );
-  const [globalShortcut, setGlobalShortcut] = useState(
-    !!editingItem?.globalShortcutKey
-  );
+  const [shortcutKey, setShortcutKey] = useState<string | null>(editingItem?.shortcutKey || null);
+  const [globalShortcut, setGlobalShortcut] = useState(!!editingItem?.globalShortcutKey);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const saveInFlight = useRef(false);
@@ -70,8 +65,6 @@ export default function AddItemModal({
   const [multiItems, setMultiItems] = useState<MultiItemEntry[]>(editingItem?.data?.multiItems || []);
 
   // State is already cleanly initialized from props in useState() upon modal mount (via key)
-
-
   if (!isOpen) return null;   // 选择文件 / 快捷方式
   const handleSelectFile = async () => {
     try {
@@ -248,7 +241,7 @@ export default function AddItemModal({
     setSaving(true);
     try {
       let finalItemType = activeTab;
-      if (activeTab === 5) finalItemType = 0; // 开始菜单作为普通文件/程序
+      if (activeTab === 5 || activeTab === 7) finalItemType = 0; // 开始菜单/桌面作为普通文件/程序
       if (activeTab === 6) finalItemType = 5; // 多项目
 
       const data: ItemData = {
@@ -338,6 +331,7 @@ export default function AddItemModal({
             { id: 4, label: t("additem.tabAppx"), icon: <Package className="w-3.5 h-3.5" /> },
             { id: 5, label: t("additem.tabStartMenu"), icon: <AppWindow className="w-3.5 h-3.5" /> },
             { id: 6, label: t("additem.tabMulti"), icon: <Layers className="w-3.5 h-3.5" /> },
+            { id: 7, label: t("additem.tabDesktop"), icon: <Monitor className="w-3.5 h-3.5" /> },
           ].map((t) => (
             <button
               type="button"
@@ -798,6 +792,12 @@ export default function AddItemModal({
                   ))}
               </div>
             </div>
+          )}
+
+          {activeTab === 7 && (
+            <DesktopAppsTab selectedTarget={target} onSelect={(prog) => {
+              setName(prog.name); setTarget(prog.target); setParams(prog.params || ""); if (prog.icon) setIcon(prog.icon);
+            }} />
           )}
 
           {/* TAB 6: Multi-Item */}

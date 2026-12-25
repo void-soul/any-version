@@ -10,8 +10,8 @@ use super::models::{
 };
 use super::windows::{
     extract_file_icon, fetch_url_metadata, fetch_url_metadata_with_timeout, resolve_shortcut,
-    scan_appx_list, scan_associated_folder, scan_start_menu, shell_execute, system_item_execute,
-    CommandExtDetached,
+    scan_appx_list, scan_associated_folder, scan_desktop, scan_start_menu, shell_execute,
+    system_item_execute, CommandExtDetached,
 };
 
 #[tauri::command]
@@ -752,6 +752,10 @@ fn check_local_target_exists(item: &Item) -> bool {
 #[tauri::command]
 pub async fn launcher_scan_start_menu() -> Result<Vec<ScannedProgram>, String> {
     Ok(scan_start_menu())
+}
+#[tauri::command]
+pub async fn launcher_scan_desktop() -> Result<Vec<ScannedProgram>, String> {
+    Ok(scan_desktop())
 }
 
 #[tauri::command]
