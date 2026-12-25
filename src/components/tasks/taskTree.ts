@@ -107,6 +107,16 @@ export function buildVisibleRows(
   return rows;
 }
 
+/** 返回所有含直接子任务的任务 id（升序去重），供「折叠全部」使用。 */
+export function collectCollapsibleIds(tasks: TaskItem[]): string[] {
+  const childrenMap = childrenMapOf(tasks);
+  const ids: string[] = [];
+  for (const [parentId, list] of childrenMap) {
+    if (parentId && list.length > 0) ids.push(parentId);
+  }
+  return ids.sort();
+}
+
 /** 返回 root → … → 父任务 的祖先链（不含自身），用于面包屑。 */
 export function ancestorChain(tasks: TaskItem[], taskId: string): TaskItem[] {
   const byId = new Map(tasks.map((t) => [t.id, t]));

@@ -3,16 +3,20 @@ import { useTranslation } from "react-i18next";
 import {
   Archive,
   ArchiveRestore,
+  BookOpenText,
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Circle,
   CornerDownLeft,
+  Flag,
   Pencil,
   Plus,
   Trash2,
 } from "lucide-react";
-import { buildVisibleRows, type TaskFilter } from "./taskTree";
+import { buildVisibleRows, collectCollapsibleIds, type TaskFilter } from "./taskTree";
 import { STATUS_META, todayStr, type TaskItem } from "./types";
 
 interface TaskTreePanelProps {
@@ -81,6 +85,10 @@ export function TaskTreePanel({
     row.scrollIntoView({ block: "nearest" });
   }, [selectedId, rows]);
 
+  const collapsibleIds = useMemo(() => collectCollapsibleIds(tasks), [tasks]);
+  const allCollapsed =
+    collapsibleIds.length > 0 && collapsibleIds.every((id) => collapsedIds.has(id));
+
   const toggleCollapse = (id: string) => {
     setCollapsedIds((prev) => {
       const next = new Set(prev);
@@ -88,6 +96,10 @@ export function TaskTreePanel({
       else next.add(id);
       return next;
     });
+  };
+
+  const toggleAll = () => {
+    setCollapsedIds(allCollapsed ? new Set() : new Set(collapsibleIds));
   };
 
   const submitQuick = () => {
@@ -125,6 +137,20 @@ export function TaskTreePanel({
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-ctl bg-[var(--module-accent)] text-white disabled:opacity-40"
           >
             <CornerDownLeft className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={collapsibleIds.length === 0}
+            onClick={toggleAll}
+            title={allCollapsed ? t("taskPlan.expandAll") : t("taskPlan.collapseAll")}
+            aria-label={allCollapsed ? t("taskPlan.expandAll") : t("taskPlan.collapseAll")}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-ctl border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 disabled:opacity-40"
+          >
+            {allCollapsed ? (
+              <ChevronsUpDown className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronsDownUp className="h-3.5 w-3.5" />
+            )}
           </button>
         </div>
       </div>
@@ -231,6 +257,26 @@ export function TaskTreePanel({
                     title={t("taskPlan.subtasksCount", { count: row.childCount })}
                   >
                     {row.childCount}
+                  </span>
+                )}
+                {task.milestoneCount > 0 && (
+                  <span
+                    className="flex shrink-0 items-center gap-0.5 rounded bg-amber-500/10 px-1 text-micro tabular-nums text-amber-300"
+                    title={t("taskPlan.milestoneCountTitle", { count: task.milestoneCount })}
+                    data-milestone-count={task.milestoneCount}
+                  >
+                    <Flag className="h-2.5 w-2.5" />
+                    {task.milestoneCount}
+                  </span>
+                )}
+                {task.noteCount > 0 && (
+                  <span
+                    className="flex shrink-0 items-center gap-0.5 rounded bg-white/5 px-1 text-micro tabular-nums text-slate-400"
+                    title={t("taskPlan.notesCount", { count: task.noteCount })}
+                    data-note-count={task.noteCount}
+                  >
+                    <BookOpenText className="h-3 w-3" />
+                    {task.noteCount}
                   </span>
                 )}
                 {task.scheduledDate && (

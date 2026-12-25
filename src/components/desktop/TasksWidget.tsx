@@ -1,10 +1,22 @@
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, ChevronDown, ChevronRight, Circle, CircleAlert, Plus, RefreshCw } from "lucide-react";
+import {
+  BookOpenText,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Circle,
+  CircleAlert,
+  Flag,
+  Plus,
+  RefreshCw,
+} from "lucide-react";
 import { desktopApi } from "./desktopApi";
 import { openModuleSafely } from "./widgetUtils";
 import { clearOpenRequest, requestOpenTask } from "../tasks/openTask";
-import { buildVisibleRows, type OutlineRow } from "../tasks/taskTree";
+import { buildVisibleRows, collectCollapsibleIds, type OutlineRow } from "../tasks/taskTree";
 import { tasksApi, todayStr, type TaskItem } from "../tasks/types";
 import { useVisibleInterval } from "../../utils/useVisibleInterval";
 import { reportInvokeError } from "../../utils/invokeOrReport";
@@ -49,12 +61,20 @@ export default function TasksWidget() {
   const pendingCount = tasks.filter((task) => task.status === "not_started").length;
   const overdueCount = tasks.filter(isOverdue).length;
 
+  const collapsibleIds = useMemo(() => collectCollapsibleIds(tasks), [tasks]);
+  const allCollapsed =
+    collapsibleIds.length > 0 && collapsibleIds.every((id) => collapsedIds.has(id));
+
   const toggleCollapse = (id: string) => {
     setCollapsedIds((prev) => {
       const next = new Set(prev);
       if (!next.delete(id)) next.add(id);
       return next;
     });
+  };
+
+  const toggleAll = () => {
+    setCollapsedIds(allCollapsed ? new Set() : new Set(collapsibleIds));
   };
 
   const toggle = (task: TaskItem) => {
@@ -183,6 +203,26 @@ export default function TasksWidget() {
             {childCount}
           </span>
         )}
+        {task.milestoneCount > 0 && (
+          <span
+            title={t("taskPlan.milestoneCountTitle", { count: task.milestoneCount })}
+            data-milestone-count={task.milestoneCount}
+            className="flex shrink-0 items-center gap-0.5 rounded bg-amber-500/10 px-1 text-micro tabular-nums text-amber-300"
+          >
+            <Flag className="h-2.5 w-2.5" />
+            {task.milestoneCount}
+          </span>
+        )}
+        {task.noteCount > 0 && (
+          <span
+            title={t("taskPlan.notesCount", { count: task.noteCount })}
+            data-note-count={task.noteCount}
+            className="flex shrink-0 items-center gap-0.5 rounded bg-white/5 px-1 text-micro tabular-nums text-slate-400"
+          >
+            <BookOpenText className="h-3 w-3" />
+            {task.noteCount}
+          </span>
+        )}
         {task.scheduledDate && (
           <span
             title={task.scheduledDate}
@@ -214,6 +254,20 @@ export default function TasksWidget() {
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            disabled={collapsibleIds.length === 0}
+            onClick={toggleAll}
+            title={allCollapsed ? t("taskPlan.expandAll") : t("taskPlan.collapseAll")}
+            aria-label={allCollapsed ? t("taskPlan.expandAll") : t("taskPlan.collapseAll")}
+            className="flex h-6 w-6 items-center justify-center rounded-ctl text-slate-400 hover:bg-white/10 hover:text-slate-200 disabled:opacity-40"
+          >
+            {allCollapsed ? (
+              <ChevronsUpDown className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronsDownUp className="h-3.5 w-3.5" />
+            )}
+          </button>
           <button
             type="button"
             title={t("desktop.refresh")}

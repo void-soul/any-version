@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { STATUS_META, STATUS_ORDER, type TaskItem, type TaskStatus } from "../types";
-import { buildVisibleRows, candidateParentOptions, matchesFilter } from "../taskTree";
+import {
+  buildVisibleRows,
+  candidateParentOptions,
+  collectCollapsibleIds,
+  matchesFilter,
+} from "../taskTree";
 
 function item(id: string, overrides: Partial<TaskItem> = {}): TaskItem {
   return {
@@ -13,6 +18,8 @@ function item(id: string, overrides: Partial<TaskItem> = {}): TaskItem {
     createdAt: `2026-12-${id.replace(/\D/g, "").padStart(2, "0") || "01"}T00:00:00Z`,
     updatedAt: "2026-12-01T00:00:00Z",
     completedAt: null,
+    noteCount: 0,
+    milestoneCount: 0,
     ...overrides,
   };
 }
@@ -86,5 +93,26 @@ describe("outline tree", () => {
     expect(opts).not.toContain("2");
     expect(opts).not.toContain("3");
     expect(opts).toContain("4");
+  });
+
+  it("collectCollapsibleIds returns only branch tasks for collapse-all", () => {
+    expect(collectCollapsibleIds(tree)).toEqual(["1", "2"]);
+    expect(collectCollapsibleIds([])).toEqual([]);
+    expect(collectCollapsibleIds([item("solo", { noteCount: 3 })])).toEqual([]);
+  });
+
+  it("collapsing every branch id leaves only root rows and keeps noteCount", () => {
+    const withNotes = [
+      ...tree,
+      item("9", { title: "带备注根", noteCount: 4, sortOrder: 9 }),
+    ];
+    const collapsed = new Set(collectCollapsibleIds(withNotes));
+    const rows = buildVisibleRows(withNotes, {
+      filter: "default",
+      collapsedIds: collapsed,
+    });
+    expect(rows.map((r) => r.task.id)).toEqual(["1", "4", "9"]);
+    expect(rows[0].hasChildren).toBe(true);
+    expect(rows[2].task.noteCount).toBe(4);
   });
 });
