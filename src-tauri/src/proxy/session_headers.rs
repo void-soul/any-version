@@ -15,8 +15,10 @@
 //! 1. **派生值**必须是严格 32 位小写 hex（上游按形态校验）；
 //! 2. **客户端透传值**不做形态校验（`client-conv-1` 这种原样发出去）。
 //!
-//! 不发 `X-Root-Request-ID`：Go 侧补丁里没有它的依据，旁证仓（Python hub）把它取成
-//! 「等于轮级值」—— 少发一个比发一个猜出来的值强。
+//! 2026-12-25 官方 WorkBuddy 5.13.2 主对话 `/v2/chat/completions` 真机抓包复核：
+//! - 主对话恒发 `X-Root-Request-ID`，值与轮级 `X-Conversation-Request-ID` 相同；
+//! - `X-Conversation-Message-ID` / `X-Request-ID` 为 UUID v7 去连字符（32 位小写 hex，
+//!   前 12 位是 Unix 毫秒时间戳，第 13 位为 `7`，第 17 位为 RFC4122 变体 `8/9/a/b`）。
 
 use axum::http::HeaderMap;
 use serde_json::Value;
@@ -32,6 +34,7 @@ pub const HEADER_MESSAGE_ID: &str = "X-Conversation-Message-ID";
 pub const HEADER_TRACE_ID: &str = "X-Trace-ID";
 /// 5.13.2 抓包中 `X-Request-ID` 与 `X-Conversation-Message-ID` 同值（32 位 hex）。
 pub const HEADER_X_REQUEST_ID: &str = "X-Request-ID";
+pub const HEADER_ROOT_REQUEST_ID: &str = "X-Root-Request-ID";
 
 /// 一次客户端请求的会话标识。
 ///
@@ -65,10 +68,11 @@ impl SessionIds {
 
     /// 本次出站尝试要带的头。**调用一次就新生成一次 message / trace**。
     pub fn attempt_headers(&self) -> Vec<UpstreamHeader> {
-        let message_id = random_hex32();
+        let message_id = uuid_v7_hex32();
         vec![
             header(HEADER_CONVERSATION_ID, self.conversation_id.clone()),
             header(HEADER_REQUEST_ID, self.request_id.clone()),
+            header(HEADER_ROOT_REQUEST_ID, self.request_id.clone()),
             header(HEADER_MESSAGE_ID, message_id.clone()),
             header(HEADER_TRACE_ID, random_hex32()),
             header(HEADER_X_REQUEST_ID, message_id),
@@ -237,6 +241,20 @@ fn random_hex32() -> String {
     hex32(&format!("rand:{nanos}:{seq}"))
 }
 
+/// UUID v7 去连字符（32 位小写 hex）：前 12 位为 Unix 毫秒时间戳，版本 `7` + 随机位 + RFC4122 变体。
+fn uuid_v7_hex32() -> String {
+    let ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let mut s = random_hex32();
+    s.replace_range(0..12, &format!("{:012x}", ms & 0xffff_ffff_ffff));
+    s.replace_range(12..13, "7");
+    let variant = u32::from_str_radix(&s[16..17], 16).unwrap_or(0) % 4;
+    s.replace_range(16..17, ["8", "9", "a", "b"][variant as usize].to_string().as_str());
+    s
+}
+
 fn to_hex(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for b in bytes {
@@ -253,6 +271,26 @@ mod tests {
 
     fn is_hex32(s: &str) -> bool {
         s.len() == 32 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    }
+
+    fn is_uuid_v7_hex32(s: &str) -> bool {
+        if !is_hex32(s) {
+            return false;
+        }
+        let b = s.as_bytes();
+        if b[12] != b'7' || !matches!(b[16], b'8' | b'9' | b'a' | b'b') {
+            return false;
+        }
+        match u64::from_str_radix(&s[..12], 16) {
+            Ok(ms) => {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0);
+                ms.abs_diff(now) < 60_000
+            }
+            Err(_) => false,
+        }
     }
 
     fn conv_of(body: Value) -> String {
@@ -367,7 +405,7 @@ mod tests {
         let ids = SessionIds::from_request(&json!({}), &HeaderMap::new());
         let a = ids.attempt_headers();
         let b = ids.attempt_headers();
-        assert_eq!(a.len(), 5, "只发 5 个头（不发 X-Root-Request-ID）");
+        assert_eq!(a.len(), 6, "5.13.2 主对话会话头族（含 X-Root-Request-ID）");
         let get = |hs: &[UpstreamHeader], k: &str| {
             hs.iter().find(|h| h.key == k).map(|h| h.value.clone()).unwrap()
         };
@@ -382,6 +420,11 @@ mod tests {
         assert_ne!(get(&a, HEADER_TRACE_ID), get(&b, HEADER_TRACE_ID));
         // X-Request-ID 与 X-Conversation-Message-ID 同值（5.13.2 抓包实测）
         assert_eq!(get(&a, HEADER_X_REQUEST_ID), get(&a, HEADER_MESSAGE_ID));
+        // X-Root-Request-ID 与轮级 X-Conversation-Request-ID 同值（5.13.2 主对话实测）
+        assert_eq!(get(&a, "X-Root-Request-ID"), get(&a, HEADER_REQUEST_ID));
+        assert_eq!(get(&b, "X-Root-Request-ID"), get(&b, HEADER_REQUEST_ID));
+        assert!(is_uuid_v7_hex32(&get(&a, HEADER_MESSAGE_ID)), "消息 ID 应为 UUID v7 去连字符形态");
+        assert!(is_uuid_v7_hex32(&get(&a, HEADER_X_REQUEST_ID)), "X-Request-ID 应为 UUID v7 去连字符形态");
         // 四个基础值互不相同
         let conv = get(&a, HEADER_CONVERSATION_ID);
         for k in [HEADER_REQUEST_ID, HEADER_MESSAGE_ID, HEADER_TRACE_ID] {

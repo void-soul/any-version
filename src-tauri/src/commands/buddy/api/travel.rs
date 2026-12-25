@@ -141,6 +141,12 @@ pub(crate) async fn travel_request(
     Err(last_err.unwrap_or_else(|| format!("请求 {} 失败：所有候选域均不可用", path)))
 }
 
+/// 成长中心 / 旅行接口头（5.13.2 实测带 WorkBuddy 版本段的 Electron UA + x-client-platform: workbuddy）。
+fn attach_growth_headers(req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+    req.header("User-Agent", request_headers::checkin_user_agent())
+        .header("x-client-platform", "workbuddy")
+}
+
 /// 对单个 host 发一次请求（`travel_request` 的一次尝试）。
 pub(super) async fn travel_request_once(
     host: &str,
@@ -162,6 +168,7 @@ pub(super) async fn travel_request_once(
     }
     .header("Authorization", format!("Bearer {}", access_token))
     .header("Content-Type", "application/json");
+    let mut req = attach_growth_headers(req);
     if let Some(u) = uid {
         req = super::super::device_headers::attach(req.header("X-User-Id", u), u);
     }
@@ -269,6 +276,7 @@ async fn travel_request_once_raw(
     }
     .header("Authorization", format!("Bearer {}", access_token))
     .header("Content-Type", "application/json");
+    let mut req = attach_growth_headers(req);
     if let Some(u) = uid {
         req = super::super::device_headers::attach(req.header("X-User-Id", u), u);
     }
@@ -398,4 +406,66 @@ pub async fn travel_claim(
         .get("data")
         .and_then(|d| d.get("reward_credit"))
         .and_then(Value::as_i64))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn travel_request_sends_official_electron_ua_and_client_platform() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind local port");
+        let addr = listener.local_addr().expect("local addr");
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("accept");
+            let mut buf = vec![0u8; 8192];
+            let n = stream.read(&mut buf).await.expect("read request");
+            let raw = String::from_utf8_lossy(&buf[..n]).to_string();
+            let body = "{\"code\":0,\"data\":{}}";
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            stream
+                .write_all(resp.as_bytes())
+                .await
+                .expect("write response");
+            raw
+        });
+
+        let _ = travel_request_once(
+            &format!("http://{addr}"),
+            5,
+            reqwest::Method::GET,
+            "/activity/growth/buddy/travel/status",
+            None,
+            "tok",
+            Some("u1"),
+            None,
+            Some("www.workbuddy.cn"),
+        )
+        .await;
+        let raw = server.await.expect("join server").to_ascii_lowercase();
+        let ua_line = raw
+            .lines()
+            .find(|l| l.starts_with("user-agent:"))
+            .unwrap_or("");
+        assert!(
+            ua_line.contains("workbuddy/"),
+            "UA 缺少 WorkBuddy 段: {ua_line}"
+        );
+        assert!(
+            ua_line.contains("electron/"),
+            "UA 应为 Electron UA: {ua_line}"
+        );
+        assert!(
+            raw.lines().any(|l| l == "x-client-platform: workbuddy"),
+            "缺少 x-client-platform: workbuddy\n{raw}"
+        );
+    }
 }

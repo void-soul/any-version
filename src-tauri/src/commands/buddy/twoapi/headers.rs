@@ -6,7 +6,7 @@
 //! - `User-Agent` 为三段式 `WorkBuddy/<ver> WorkBuddy/<ver> CLI/<cliVer>`（不再单段）；
 //! - `X-IDE-Name` / `X-IDE-Type` = `WorkBuddy`，`X-IDE-Version` = 客户端版本；
 //! - `X-Client-Version` / `X-Client-Platform: windows` / `X-Client-Product: WorkBuddy`；
-//! - `X-Product: SaaS`、`X-Private-Data: true`、`X-Auth-Method: bearer`；
+//! - `X-Product: SaaS`、`X-Private-Data: true`、`X-Auth-Method: bearer`、`Accept: application/json`；
 //! - `X-Userinfo`：标准 base64 的 `{"uin":...,"token_source":"bearer"}`（uin 取 JWT `uin`/`sub` 或账号 uid）；
 //! - `X-Enterprise-Id` / `X-Tenant-Id` 仅非空时发送（个人账号官方不发空串头）；
 //! - 官方 5.13.2 不发 `X-Machine-ID` / `X-Session-ID`，这里同步不再注入。
@@ -43,6 +43,7 @@ pub fn workbuddy_headers(account: &credentials::Account) -> Vec<UpstreamHeader> 
         header("X-Product", "SaaS"),
         header("X-Private-Data", "true"),
         header("X-Auth-Method", "bearer"),
+        header("Accept", "application/json"),
         header("X-Domain", domain),
     ];
     if !account.uid.trim().is_empty() {
@@ -147,6 +148,14 @@ mod tests {
         let headers = workbuddy_headers(&personal);
         assert_eq!(header_of(&headers, "X-Enterprise-Id"), None);
         assert_eq!(header_of(&headers, "X-Tenant-Id"), None);
+    }
+
+    #[test]
+    fn sends_accept_application_json_like_official_chat() {
+        assert_eq!(
+            header_of(&workbuddy_headers(&account()), "Accept").as_deref(),
+            Some("application/json")
+        );
     }
 
     #[test]
