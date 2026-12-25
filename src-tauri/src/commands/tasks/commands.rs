@@ -7,8 +7,8 @@ use super::logs::{excerpt, list_ops, record_op};
 use super::models::*;
 use super::notes::list_notes;
 
-const TASK_SELECT: &str = "SELECT id, title, status, parent_id, scheduled_date, sort_order, created_at, updated_at, completed_at FROM tasks";
-const TASK_BY_ID_SQL: &str = "SELECT id, title, status, parent_id, scheduled_date, sort_order, created_at, updated_at, completed_at FROM tasks WHERE id = ?1";
+const TASK_SELECT: &str = "SELECT id, title, status, parent_id, scheduled_date, sort_order, created_at, updated_at, completed_at, (SELECT COUNT(*) FROM task_notes WHERE task_id = tasks.id), (SELECT COUNT(*) FROM task_notes WHERE task_id = tasks.id AND is_milestone = 1) FROM tasks";
+const TASK_BY_ID_SQL: &str = "SELECT id, title, status, parent_id, scheduled_date, sort_order, created_at, updated_at, completed_at, (SELECT COUNT(*) FROM task_notes WHERE task_id = tasks.id), (SELECT COUNT(*) FROM task_notes WHERE task_id = tasks.id AND is_milestone = 1) FROM tasks WHERE id = ?1";
 
 pub(crate) fn map_task(row: &rusqlite::Row<'_>) -> rusqlite::Result<TaskItem> {
     let status: String = row.get(2)?;
@@ -22,6 +22,8 @@ pub(crate) fn map_task(row: &rusqlite::Row<'_>) -> rusqlite::Result<TaskItem> {
         created_at: row.get(6)?,
         updated_at: row.get(7)?,
         completed_at: row.get(8)?,
+        note_count: row.get(9)?,
+        milestone_count: row.get(10)?,
     })
 }
 
@@ -243,6 +245,7 @@ pub(crate) fn get_detail(conn: &Connection, id: &str) -> Result<TaskDetail, Stri
         task: get_task(conn, id)?,
         notes: list_notes(conn, id)?,
         contacts: list_contacts(conn, id)?,
+        steps: super::steps::list_steps(conn, id)?,
         attachments: list_attachments(conn, id)?,
         logs: list_ops(conn, id, 300)?,
     })

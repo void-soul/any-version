@@ -13,6 +13,8 @@ export interface TaskItem {
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
+  noteCount: number;
+  milestoneCount: number;
 }
 
 export interface CreateTaskInput {
@@ -26,6 +28,20 @@ export interface TaskNote {
   taskId: string;
   content: string;
   noteDate: string;
+  createdAt: string;
+  updatedAt: string;
+  isMilestone: boolean;
+  isKeyPoint: boolean;
+}
+
+export interface TaskStep {
+  id: string;
+  taskId: string;
+  parentId: string | null;
+  text: string;
+  sortOrder: number;
+  posX: number | null;
+  posY: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -60,6 +76,7 @@ export interface TaskDetail {
   task: TaskItem;
   notes: TaskNote[];
   contacts: TaskContact[];
+  steps: TaskStep[];
   attachments: TaskAttachment[];
   logs: TaskOperationLog[];
 }
@@ -125,11 +142,39 @@ export const tasksApi = {
   reorder: (parentId: string | null, ids: string[]) =>
     invoke<void>("tasks_reorder", { parentId, ids }),
   remove: (id: string) => invoke<void>("tasks_delete", { id }),
-  addNote: (taskId: string, content: string, noteDate?: string | null) =>
-    invoke<TaskNote>("tasks_add_note", { taskId, content, noteDate: noteDate ?? null }),
-  updateNote: (id: string, content: string) =>
-    invoke<TaskNote>("tasks_update_note", { id, content }),
+  addNote: (taskId: string, content: string, noteDate?: string | null, isMilestone?: boolean, isKeyPoint?: boolean) =>
+    invoke<TaskNote>("tasks_add_note", {
+      taskId,
+      content,
+      noteDate: noteDate ?? null,
+      isMilestone: isMilestone ?? null,
+      isKeyPoint: isKeyPoint ?? null,
+    }),
+  updateNote: (
+    id: string,
+    content: string,
+    noteDate?: string | null,
+    isMilestone?: boolean,
+    isKeyPoint?: boolean,
+  ) =>
+    invoke<TaskNote>("tasks_update_note", {
+      id,
+      content,
+      noteDate: noteDate ?? null,
+      isMilestone: isMilestone ?? null,
+      isKeyPoint: isKeyPoint ?? null,
+    }),
   deleteNote: (id: string) => invoke<void>("tasks_delete_note", { id }),
+  addStep: (taskId: string, parentId: string | null, text: string) =>
+    invoke<TaskStep>("tasks_add_step", { taskId, parentId, text }),
+  updateStep: (id: string, text: string) => invoke<TaskStep>("tasks_update_step", { id, text }),
+  setStepPos: (id: string, x: number, y: number) =>
+    invoke<TaskStep>("tasks_set_step_pos", { id, x, y }),
+  resetStepPositions: (taskId: string) =>
+    invoke<TaskStep[]>("tasks_reset_step_positions", { taskId }),
+  removeStep: (id: string) => invoke<void>("tasks_remove_step", { id }),
+  importContactsToSteps: (taskId: string) =>
+    invoke<TaskStep[]>("tasks_import_contacts_to_steps", { taskId }),
   addContact: (taskId: string, role: ContactRole, name: string, remark?: string) =>
     invoke<TaskContact>("tasks_add_contact", { taskId, role, name, remark: remark || null }),
   removeContact: (id: string) => invoke<void>("tasks_remove_contact", { id }),

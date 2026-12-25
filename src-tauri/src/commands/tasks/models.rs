@@ -93,6 +93,12 @@ pub struct TaskItem {
     pub updated_at: String,
     #[serde(default)]
     pub completed_at: Option<String>,
+    /// 日记条数，查询时从 task_notes 聚合得到。
+    #[serde(default)]
+    pub note_count: i64,
+    /// 里程碑日记条数。
+    #[serde(default)]
+    pub milestone_count: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -112,6 +118,27 @@ pub struct TaskNote {
     pub task_id: String,
     pub content: String,
     pub note_date: String,
+    pub created_at: String,
+    pub updated_at: String,
+    #[serde(default)]
+    pub is_milestone: bool,
+    #[serde(default)]
+    pub is_key_point: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskStep {
+    pub id: String,
+    pub task_id: String,
+    #[serde(default)]
+    pub parent_id: Option<String>,
+    pub text: String,
+    pub sort_order: i64,
+    #[serde(default)]
+    pub pos_x: Option<f64>,
+    #[serde(default)]
+    pub pos_y: Option<f64>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -154,6 +181,7 @@ pub struct TaskDetail {
     pub task: TaskItem,
     pub notes: Vec<TaskNote>,
     pub contacts: Vec<TaskContact>,
+    pub steps: Vec<TaskStep>,
     pub attachments: Vec<TaskAttachment>,
     pub logs: Vec<TaskOperationLog>,
 }

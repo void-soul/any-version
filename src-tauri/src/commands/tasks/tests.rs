@@ -3,7 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::Connection;
 
-use super::{attachments, commands, contacts, db, models::*, notes};
+use super::{attachments, commands, contacts, db, models::*, notes, steps};
 
 fn setup() -> Connection {
     let conn = Connection::open_in_memory().unwrap();
@@ -338,4 +338,147 @@ fn attachment_copy_opens_from_managed_dir_after_source_deleted() {
     assert!(!base.join(&task_id).exists());
 
     std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn note_count_is_aggregated_in_list_and_item_queries() {
+    let conn = setup();
+    let parent = commands::insert_task(
+        &conn,
+        &CreateTaskInput {
+            title: "父任务".into(),
+            parent_id: None,
+            scheduled_date: None,
+        },
+    )
+    .unwrap();
+    let child = commands::insert_task(
+        &conn,
+        &CreateTaskInput {
+            title: "子任务".into(),
+            parent_id: Some(parent.id.clone()),
+            scheduled_date: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(parent.note_count, 0);
+
+    let n1 = notes::add_note(&conn, &parent.id, "第一条备注", None).unwrap();
+    let _n2 = notes::add_note(&conn, &parent.id, "第二条备注", None).unwrap();
+    notes::add_note(&conn, &child.id, "子任务备注", None).unwrap();
+
+    assert_eq!(commands::get_task(&conn, &parent.id).unwrap().note_count, 2);
+    assert_eq!(
+        commands::get_detail(&conn, &parent.id).unwrap().task.note_count,
+        2
+    );
+
+    let counts: std::collections::HashMap<String, i64> = commands::list_all(&conn)
+        .unwrap()
+        .into_iter()
+        .map(|t| (t.id, t.note_count))
+        .collect();
+    assert_eq!(counts.get(&parent.id), Some(&2));
+    assert_eq!(counts.get(&child.id), Some(&1));
+
+    conn.execute("DELETE FROM task_notes WHERE id = ?1", [&n1.id])
+        .unwrap();
+    let updated = commands::change_status(&conn, &parent.id, TaskStatus::Completed).unwrap();
+    assert_eq!(updated.note_count, 1);
+
+    let json = serde_json::to_value(&updated).unwrap();
+    assert_eq!(json.get("noteCount").and_then(|v| v.as_i64()), Some(1));
+}
+
+#[test]
+fn diary_flags_and_v2_in_place_upgrade_keep_existing_rows() {
+    let legacy = Connection::open_in_memory().unwrap();
+    legacy
+        .execute_batch(
+            "PRAGMA user_version = 2;
+             CREATE TABLE tasks (id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'not_started', parent_id TEXT, scheduled_date TEXT, sort_order INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, completed_at TEXT);
+             CREATE TABLE task_notes (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, content TEXT NOT NULL, note_date TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+             INSERT INTO tasks (id, title, created_at, updated_at) VALUES ('t1', '保留任务', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+             INSERT INTO task_notes (id, task_id, content, note_date, created_at, updated_at) VALUES ('n1', 't1', '老日记', '2026-01-01', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');",
+        )
+        .unwrap();
+    db::init_schema(&legacy).unwrap();
+    db::init_schema(&legacy).unwrap();
+    let old_note = notes::list_notes(&legacy, "t1").unwrap();
+    assert_eq!(old_note.len(), 1);
+    assert_eq!(old_note[0].content, "老日记");
+    assert!(!old_note[0].is_milestone && !old_note[0].is_key_point);
+    assert_eq!(commands::list_all(&legacy).unwrap().len(), 1);
+
+    let conn = setup();
+    let task = commands::insert_task(
+        &conn,
+        &CreateTaskInput {
+            title: "日记标记".into(),
+            parent_id: None,
+            scheduled_date: None,
+        },
+    )
+    .unwrap();
+    let m = notes::add_note_with_flags(&conn, &task.id, "上线里程碑", None, true, false).unwrap();
+    notes::add_note_with_flags(&conn, &task.id, "关键决策", None, false, true).unwrap();
+    notes::add_note_with_flags(&conn, &task.id, "双标签", None, true, true).unwrap();
+    assert!(m.is_milestone && !m.is_key_point);
+
+    let item = commands::get_task(&conn, &task.id).unwrap();
+    assert_eq!(item.note_count, 3);
+    assert_eq!(item.milestone_count, 2);
+
+    let toggled = notes::update_note(&conn, &m.id, &m.content, None, Some(false), None).unwrap();
+    assert!(!toggled.is_milestone);
+    assert_eq!(commands::get_task(&conn, &task.id).unwrap().milestone_count, 1);
+
+    let redated = notes::update_note(&conn, &m.id, "改后正文", Some("2026-06-01".into()), None, Some(true)).unwrap();
+    assert_eq!(redated.note_date, "2026-06-01");
+    assert!(redated.is_key_point);
+}
+
+#[test]
+fn step_nodes_single_line_tree_cascade_pos_and_import() {
+    let conn = setup();
+    let task = commands::insert_task(
+        &conn,
+        &CreateTaskInput {
+            title: "步骤画布".into(),
+            parent_id: None,
+            scheduled_date: None,
+        },
+    )
+    .unwrap();
+
+    let root_step = steps::add_step(&conn, &task.id, None, "  第一步\n换行  合并  ").unwrap();
+    assert_eq!(root_step.text, "第一步 换行 合并");
+    let child = steps::add_step(&conn, &task.id, Some(root_step.id.clone()), "子步骤").unwrap();
+    let grand = steps::add_step(&conn, &task.id, Some(child.id.clone()), "孙步骤").unwrap();
+    assert!(steps::add_step(&conn, &task.id, Some(root_step.id.clone()), "   ").is_err());
+
+    assert_eq!(commands::get_detail(&conn, &task.id).unwrap().steps.len(), 3);
+    steps::set_step_pos(&conn, &root_step.id, Some(120.5), Some(-30.0)).unwrap();
+    let positioned = steps::list_steps(&conn, &task.id).unwrap();
+    let p = positioned.iter().find(|s| s.id == root_step.id).unwrap();
+    assert_eq!((p.pos_x, p.pos_y), (Some(120.5), Some(-30.0)));
+
+    steps::reset_step_positions(&conn, &task.id).unwrap();
+    assert!(steps::list_steps(&conn, &task.id).unwrap().iter().all(|s| s.pos_x.is_none()));
+
+    steps::remove_step(&conn, &root_step.id).unwrap();
+    let remaining = steps::list_steps(&conn, &task.id).unwrap();
+    assert!(remaining.is_empty(), "子树应随根步骤一并删除: {remaining:?}");
+    let _ = (child, grand);
+
+    contacts::add_contact(&conn, &task.id, ContactRole::Owner, "张三", Some("后端".into())).unwrap();
+    contacts::add_contact(&conn, &task.id, ContactRole::Contact, "李四", None).unwrap();
+    let imported = steps::import_contacts_to_steps(&conn, &task.id).unwrap();
+    assert_eq!(imported.len(), 2);
+    assert!(imported.iter().any(|s| s.text == "负责人：张三（后端）"));
+    assert!(imported.iter().any(|s| s.text == "要找的人：李四"));
+    let again = steps::import_contacts_to_steps(&conn, &task.id).unwrap();
+    assert_eq!(again.len(), 2, "已有步骤时不得重复导入");
+
+    assert_eq!(commands::get_detail(&conn, &task.id).unwrap().steps.len(), 2);
 }

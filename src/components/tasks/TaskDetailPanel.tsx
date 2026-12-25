@@ -11,7 +11,7 @@ import {
   type TaskStatus,
 } from "./types";
 import { TaskNotesSection } from "./TaskNotesSection";
-import { TaskContactsSection } from "./TaskContactsSection";
+import { TaskStepsSection } from "./TaskStepsSection";
 import { TaskAttachmentsSection } from "./TaskAttachmentsSection";
 import { TaskOperationLogs } from "./TaskOperationLogs";
 
@@ -168,7 +168,14 @@ export function TaskDetailPanel({
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <TaskNotesSection key={`notes-${task.id}`} taskId={task.id} notes={detail.notes} onChanged={onDetailChanged} />
-        <TaskContactsSection key={`contacts-${task.id}`} taskId={task.id} contacts={detail.contacts} onChanged={onDetailChanged} />
+        <TaskStepsSection
+          key={`steps-${task.id}`}
+          taskId={task.id}
+          taskTitle={task.title}
+          steps={detail.steps}
+          legacyContacts={detail.contacts}
+          onChanged={onDetailChanged}
+        />
         <TaskAttachmentsSection key={`att-${task.id}`} taskId={task.id} attachments={detail.attachments} onChanged={onDetailChanged} />
         <TaskOperationLogs logs={detail.logs} />
       </div>

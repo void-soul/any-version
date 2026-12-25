@@ -47,14 +47,30 @@ const CREATE_SCHEMA_SQL: &str = r#"
     CREATE INDEX IF NOT EXISTS idx_tasks_date   ON tasks(scheduled_date);
 
     CREATE TABLE IF NOT EXISTS task_notes (
+        id           TEXT PRIMARY KEY,
+        task_id      TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        content      TEXT NOT NULL,
+        note_date    TEXT NOT NULL,
+        created_at   TEXT NOT NULL,
+        updated_at   TEXT NOT NULL,
+        is_milestone INTEGER NOT NULL DEFAULT 0,
+        is_key_point INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_task_notes_task ON task_notes(task_id);
+
+    CREATE TABLE IF NOT EXISTS task_step_nodes (
         id         TEXT PRIMARY KEY,
         task_id    TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-        content    TEXT NOT NULL,
-        note_date  TEXT NOT NULL,
+        parent_id  TEXT REFERENCES task_step_nodes(id) ON DELETE CASCADE,
+        text       TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        pos_x      REAL,
+        pos_y      REAL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
     );
-    CREATE INDEX IF NOT EXISTS idx_task_notes_task ON task_notes(task_id);
+    CREATE INDEX IF NOT EXISTS idx_task_step_nodes_task ON task_step_nodes(task_id);
+    CREATE INDEX IF NOT EXISTS idx_task_step_nodes_parent ON task_step_nodes(task_id, parent_id);
 
     CREATE TABLE IF NOT EXISTS task_contacts (
         id         TEXT PRIMARY KEY,
@@ -101,7 +117,28 @@ pub fn init_schema(conn: &Connection) -> Result<(), String> {
             .map_err(|e| format!("更新 schema 版本失败: {e}"))?;
     }
     conn.execute_batch(CREATE_SCHEMA_SQL)
-        .map_err(|e| format!("初始化任务表失败: {e}"))
+        .map_err(|e| format!("初始化任务表失败: {e}"))?;
+    // v2 老库原地补列（CREATE TABLE IF NOT EXISTS 不会改已有表），不删数据、不触发重建。
+    ensure_column(conn, "task_notes", "is_milestone", "INTEGER NOT NULL DEFAULT 0")?;
+    ensure_column(conn, "task_notes", "is_key_point", "INTEGER NOT NULL DEFAULT 0")
+}
+
+fn ensure_column(conn: &Connection, table: &str, column: &str, decl: &str) -> Result<(), String> {
+    let names = {
+        let mut stmt = conn
+            .prepare(&format!("PRAGMA table_info({table})"))
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(1))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|e| e.to_string())?
+    };
+    if names.iter().any(|name| name == column) {
+        return Ok(());
+    }
+    conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {decl}"))
+        .map_err(|e| format!("升级字段 {table}.{column} 失败: {e}"))
 }
 
 fn build_connection() -> Result<Connection, String> {
