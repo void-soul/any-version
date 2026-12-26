@@ -16,7 +16,7 @@ use crate::commands::ai::models::AiProvider;
 
 /// Agent 可用的工具（OpenAI function calling 格式）。
 pub const FAV_AGENT_TOOLS: &str = r##"[
-  { "type": "function", "function": { "name": "search_favorites", "description": "在本地收藏库里检索（匹配标题与简介）。关键词只给**核心名词**，多词会自动按空格/顿号拆开分别匹配并按命中数排序。关键词留空或不传 = 不按词过滤，按最近更新浏览一批（用于「我最近收藏了什么」这类需求，或关键词全落空时的兜底）。", "parameters": { "type": "object", "properties": { "keyword": { "type": "string", "description": "核心名词（可选；留空 = 浏览最近更新）" }, "tag": { "type": "string", "description": "只在该分类下找（可选，分类名或「父/子」路径；先用 list_favorite_tags 看有哪些）" }, "source": { "type": "string", "description": "只在该来源找：github / bilibili / zhihu（可选）" }, "limit": { "type": "integer", "description": "最多返回几条，默认 10，最多 20" } } } } },
+  { "type": "function", "function": { "name": "search_favorites", "description": "检索本地收藏库（本地多字段关键词 + 离线中日英同义词，匹配标题、简介、链接、分类和已缓存正文，无需向量服务）。跨语言需求可在 keywords 同时给中文、英文、日文核心名词以进一步提高召回。只有用户明确问「最近收藏/刚存的」时才让关键词留空浏览最近收藏。", "parameters": { "type": "object", "properties": { "keyword": { "type": "string", "description": "核心关键词（可选）" }, "keywords": { "type": "array", "items": { "type": "string" }, "description": "多语言核心词数组（建议同时给中/英/日词，如 [\"爬虫\",\"web scraping\",\"スクレイピング\"]），最多 8~12 个（可选）" }, "tag": { "type": "string", "description": "只在该分类下找（可选，分类名或「父/子」路径）" }, "source": { "type": "string", "description": "只在该来源找：github / bilibili / zhihu（可选）" }, "limit": { "type": "integer", "description": "最多返回几条，默认 10，最多 20" } } } } },
   { "type": "function", "function": { "name": "get_favorite_content", "description": "读取某条收藏缓存下来的正文（README 等），用于确认它到底讲什么、值不值得推荐。正文可能很长，只返回前若干字符。", "parameters": { "type": "object", "properties": { "id": { "type": "integer", "description": "收藏条目的 id（来自 search_favorites 的结果）" } }, "required": ["id"] } } },
   { "type": "function", "function": { "name": "list_favorite_tags", "description": "列出收藏库里的分类及各分类条数，用于判断从哪个分类入手。", "parameters": { "type": "object", "properties": {} , "required": [] } } }
 ]"##;
@@ -31,19 +31,12 @@ const TOOL_RESULT_CHAR_LIMIT: usize = 3000;
 /// 整个会话累计的检索结果字符预算：超了就把**最早**的检索结果压成「id + 标题」，
 /// 否则第 6 轮还在重发第 1 轮的 10 条完整记录（每轮都重发，token 是二次增长的）。
 const CONTEXT_CHAR_BUDGET: usize = 12_000;
-/// 检索默认 / 上限条数（20 条 × 完整 URL + 简介太重，10 条足够整理成清单）。
-const DEFAULT_SEARCH_LIMIT: usize = 10;
-const MAX_SEARCH_LIMIT: usize = 20;
-/// 简介最长字符（原 120 字是主要体积来源）。
-const DESC_CHAR_LIMIT: usize = 60;
 /// 分类列表最多给多少行（分类多的库整棵树倒出来又是一大坨）。
 const MAX_TAG_LINES: usize = 40;
 
 /// 一次检索会话的记账状态（跨轮次）。
 #[derive(Default)]
 struct FavAgentState {
-    /// 已经给模型看过的条目 id：跨轮去重，避免同一批结果被反复塞进上下文
-    seen: std::collections::HashSet<i64>,
     /// 每条 tool 结果在 `messages` 里的下标与字符数，用于超预算时折叠最旧的
     results: Vec<(usize, usize)>,
 }
@@ -102,22 +95,23 @@ fn compact_context(messages: &mut Vec<serde_json::Value>, state: &mut FavAgentSt
 
 fn system_prompt() -> String {
     "你是 Kira 的「收藏检索助手」。用户会用自然语言说出他想要找的东西，你在他本机收藏库\
-     （GitHub star / B站收藏 / 知乎收藏）里检索，并把结果整理成整齐的清单。\n\n\
-     【工作方式】\n\
-     1. 直接用 search_favorites 检索：关键词只给**核心名词**（会自动拆成多词分别匹配）；\n\
-        拿不准有哪些分类、或想按分类收敛时，再调 list_favorite_tags；\n\
-     2. 换 1~2 个更短的词再试一次即可；**关键词都落空就把 keyword 留空**（按最近更新浏览）；\n\
-     3. 对拿不准的条目，用 get_favorite_content 看一眼正文再决定要不要推荐（最多看 2~3 条，省 token）；\n\
+     （GitHub star / B站收藏 / 知乎收藏）里检索，并把结果整理成整齐的清单。\
+     系统已先做一轮本地多字段与同义词预检索，候选附在本提示下方，可直接核实使用。\n\n\
+     【工作方式】\
+     1. 跨语言需求（例如中文搜英文/日文链接）在 search_favorites 的 keywords 数组里同时给中文、英文、日文核心名词；\
+     2. 预检索候选不足时换 1~2 组更短的核心词补搜，或调 list_favorite_tags 按分类收敛；\
+     3. 对拿不准的条目用 get_favorite_content 看正文确认（最多看 2~3 条，省 token）；\
      4. 马上给出整理好的结果，别为了凑条目反复检索。\n\n\
-     【输出格式（必须）】\n\
-     用 Markdown：\n\
-     - 开头一句「共找到 N 条相关收藏」；\n\
-     - 按主题分 2~4 组，每组一个三级标题；\n\
-     - 每条一行：`- [标题](链接) —— 一句话说明为什么符合需求`；\n\
-     - 末尾用一行「其中《X》最贴合你的需求，因为……」给出首选建议。\n\n\
-     【硬规则】\n\
-     - 只推荐**检索结果里真实存在**的条目：严禁编造标题或链接。\n\
-     - 检索不到就直说没找到，并说明试过哪些关键词，不要拿不相干的条目凑数。\n\
+     【输出格式（必须）】\
+     用 Markdown：\
+     - 开头一句「共找到 N 条相关收藏」（N 必须与下面列出的条数一致）；\
+     - 按主题分 1~4 组，每组一个三级标题（只有 1 组时可省略分组标题）；\
+     - 每条一行：`- [标题](链接) —— 一句话说明为什么符合需求`；\
+     - 有真实相关结果时，末尾用一行「其中《X》最贴合你的需求，因为……」给出首选建议。\n\n\
+     【硬规则】\
+     - 只推荐检索结果里真实存在的条目：严禁编造标题或链接。\
+     - 只有用户明确问「最近收藏 / 刚存了什么」时才允许关键词留空浏览最近收藏；**禁止拿最近更新冒充相关结果**。\
+     - 检索不到就直说没找到，并说明试过哪些语言的关键词，不要凑数。\
      - 全程用中文，简洁，不写客套话。\n"
         .to_string()
 }
@@ -163,11 +157,24 @@ pub async fn fav_agent_search(
         // 轮数来自模块设置（与思维导图「Agent 轮数」同一口径），不再硬编码
         let max_rounds = super::settings::load_settings().agent_rounds;
 
+        let presearch = super::search::presearch(text, 25);
+        let mut system_content = system_prompt();
+        let mut steps: Vec<FavAgentStep> = Vec::new();
+        if !presearch.is_empty() {
+            system_content.push_str("\n\n");
+            system_content.push_str(&presearch);
+            let step = FavAgentStep {
+                step: "toolResult".to_string(),
+                text: presearch,
+                tool: Some("search_favorites".to_string()),
+            };
+            steps.push(step.clone());
+            emit(&app, &step);
+        }
         let mut messages: Vec<serde_json::Value> = vec![
-            json!({ "role": "system", "content": system_prompt() }),
+            json!({ "role": "system", "content": system_content }),
             json!({ "role": "user", "content": text }),
         ];
-        let mut steps: Vec<FavAgentStep> = Vec::new();
         let mut state = FavAgentState::default();
 
         for _round in 0..max_rounds {
@@ -256,7 +263,7 @@ pub async fn fav_agent_search(
                 steps.push(call_step.clone());
                 emit(&app, &call_step);
 
-                let result = run_tool(&mut state, &name, &args);
+                let result = run_tool(&name, &args);
                 let result_step = FavAgentStep {
                     step: "toolResult".to_string(),
                     text: result.clone(),
@@ -333,162 +340,6 @@ pub fn split_terms(keyword: &str) -> Vec<String> {
         .collect()
 }
 
-/// 分类名 → id。工具给模型看的是「父/子」路径，而库里只存叶子名字，
-/// 所以先按全名试、再按最后一段试——否则 tag 过滤会静默退化成「不过滤」。
-fn resolve_category(tag: &str) -> Option<i64> {
-    let tag = tag.trim();
-    if tag.is_empty() {
-        return None;
-    }
-    let direct = db::with_conn(|conn| db::find_category_by_name(conn, tag))
-        .ok()
-        .flatten();
-    if direct.is_some() {
-        return direct;
-    }
-    // 「前端/构建」→ 拿「构建」
-    tag.rsplit('/')
-        .next()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .and_then(|leaf| {
-            db::with_conn(|conn| db::find_category_by_name(conn, leaf))
-                .ok()
-                .flatten()
-        })
-}
-
-/// 一次检索：多词分别查再合并打分（标题命中权重高于简介命中），最后去重。
-fn tool_search_favorites(state: &mut FavAgentState, args: &serde_json::Value) -> String {
-    let keyword = args.get("keyword").and_then(|v| v.as_str()).unwrap_or("");
-    let limit = args
-        .get("limit")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(DEFAULT_SEARCH_LIMIT as u64)
-        .clamp(1, MAX_SEARCH_LIMIT as u64) as usize;
-    // 分类：只查不建 —— 模型瞎猜的名字不该在检索时变成一个新分类
-    let category_id = args
-        .get("tag")
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .and_then(resolve_category);
-    let source = args
-        .get("source")
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string());
-
-    let terms = split_terms(keyword);
-    // 关键词为空 → 浏览模式：不带关键词，按最近更新取一批
-    let queries: Vec<String> = if terms.is_empty() {
-        vec![String::new()]
-    } else {
-        terms.clone()
-    };
-
-    // id → (分数, 行)：多词命中累加，标题命中权重更高
-    let mut scored: std::collections::HashMap<i64, (i32, db::FavoriteRow)> =
-        std::collections::HashMap::new();
-    for q in &queries {
-        let filter = db::ListFilter {
-            keyword: Some(q.clone()),
-            category_id,
-            source: source.clone(),
-            // 每个词多取一些，合并后才有的选
-            limit: (limit * 3).min(MAX_SEARCH_LIMIT * 3),
-            ..Default::default()
-        };
-        let Ok(rows) = db::with_conn(|conn| db::list(conn, &filter)) else {
-            continue;
-        };
-        let needle = q.to_lowercase();
-        for r in rows {
-            let score = if needle.is_empty() {
-                1
-            } else {
-                let title_hit = r.title.to_lowercase().contains(&needle);
-                let desc_hit = r
-                    .description
-                    .as_deref()
-                    .unwrap_or("")
-                    .to_lowercase()
-                    .contains(&needle);
-                if title_hit {
-                    2
-                } else if desc_hit {
-                    1
-                } else {
-                    1
-                }
-            };
-            scored
-                .entry(r.id)
-                .and_modify(|(s, _)| *s += score)
-                .or_insert((score, r));
-        }
-    }
-
-    let mut hits: Vec<(i32, db::FavoriteRow)> = scored.into_values().collect();
-    hits.sort_by(|a, b| b.0.cmp(&a.0));
-
-    // 去重：之前几轮已经看过的条目不再整条重复列出（省 token，也避免模型重复推荐）
-    let fresh: Vec<(i32, db::FavoriteRow)> = hits
-        .iter()
-        .filter(|(_, r)| !state.seen.contains(&r.id))
-        .take(limit)
-        .map(|(s, r)| (*s, r.clone()))
-        .collect();
-    if fresh.is_empty() {
-        return if hits.is_empty() {
-            if keyword.trim().is_empty() {
-                "收藏库里没有匹配的条目".to_string()
-            } else {
-                format!(
-                    "关键词「{}」没有命中任何收藏（可换个更短的核心名词，或留空按最近更新浏览）",
-                    keyword
-                )
-            }
-        } else {
-            "本次命中的条目都已在前面的结果里出现过（不重复列出），请换关键词或换分类".to_string()
-        };
-    }
-
-    let total = fresh.len();
-    let body = fresh
-        .iter()
-        .map(|(_, r)| {
-            state.seen.insert(r.id);
-            let desc: String = r
-                .description
-                .as_deref()
-                .unwrap_or("")
-                .chars()
-                .take(DESC_CHAR_LIMIT)
-                .collect();
-            // 只给模型真正用得上的字段：id（读正文）/ 标题 / 链接（输出清单）/ 简介（判断相关性）
-            // 去掉了「收藏于」——几乎不影响推荐，却是每条的固定体积。
-            format!(
-                "id={} | 《{}》 | 来源={} | 分类={} | 链接={} | 简介={}",
-                r.id,
-                r.title,
-                r.source,
-                if r.tags.is_empty() {
-                    "未分类".to_string()
-                } else {
-                    r.tags.join("/")
-                },
-                r.url,
-                desc
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    truncate_chars(
-        &format!("命中 {} 条：\n{}", total, body),
-        TOOL_RESULT_CHAR_LIMIT,
-    )
-}
-
 /// 截断到指定字符数（中文按字符切，避免切出半个 UTF-8）。
 fn truncate_chars(text: &str, limit: usize) -> String {
     let chars: Vec<char> = text.chars().collect();
@@ -501,9 +352,9 @@ fn truncate_chars(text: &str, limit: usize) -> String {
 }
 
 /// 执行一个检索动作（全部只读）。
-fn run_tool(state: &mut FavAgentState, name: &str, args: &serde_json::Value) -> String {
+fn run_tool(name: &str, args: &serde_json::Value) -> String {
     match name {
-        "search_favorites" => tool_search_favorites(state, args),
+        "search_favorites" => super::search::search_tool(args),
         "get_favorite_content" => {
             let Some(id) = args.get("id").and_then(|v| v.as_i64()) else {
                 return "缺少 id".to_string();

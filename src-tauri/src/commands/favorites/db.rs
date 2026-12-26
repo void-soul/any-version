@@ -52,11 +52,21 @@ fn init_connection() -> Result<Connection, String> {
     // 版本化迁移：整批 DDL + 补列 + 旧标签迁移包在同一个事务里，
     // 任一步失败整体回滚且错误上抛（AUDIT-024 / 047）。
     use crate::commands::foundation::migrate::{ensure_schema, Step};
-    let steps = [Step {
-        version: 1,
-        name: "favorites-core-schema",
-        run: |tx| migrate(tx),
-    }];
+    let steps = [
+        Step {
+            version: 1,
+            name: "favorites-core-schema",
+            run: |tx| migrate(tx),
+        },
+        Step {
+            version: 2,
+            name: "favorite-drop-unused-vector-cache",
+            run: |tx| {
+                tx.execute_batch("DROP TABLE IF EXISTS favorite_embedding")
+                    .map_err(|e| format!("清理未使用的向量缓存表失败: {e}"))
+            },
+        },
+    ];
     ensure_schema(&mut conn, &steps)?;
     cleanup_orphans(&conn)?;
     Ok(conn)
@@ -66,7 +76,8 @@ fn init_connection() -> Result<Connection, String> {
 fn cleanup_orphans(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
         "DELETE FROM favorite_content WHERE favorite_id NOT IN (SELECT id FROM favorite);
-         DELETE FROM favorite_item_category WHERE favorite_id NOT IN (SELECT id FROM favorite);",
+         DELETE FROM favorite_item_category WHERE favorite_id NOT IN (SELECT id FROM favorite);
+         DROP TABLE IF EXISTS favorite_embedding;",
     )
     .map_err(|e| format!("清理收藏孤儿数据失败: {}", e))?;
 
@@ -315,6 +326,6 @@ pub use content::*;
 mod statistics;
 pub use statistics::*;
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
 mod cleanup_tests;
+#[cfg(test)]
+mod tests;
