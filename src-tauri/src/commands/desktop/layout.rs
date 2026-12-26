@@ -165,12 +165,6 @@ pub fn clamp_widget(widget: &mut DesktopWidget, bounds: &ScreenBounds) {
     widget.set_rect(rect);
 }
 
-pub fn clamp_layout(layout: &mut DesktopLayout, bounds: &ScreenBounds) {
-    for widget in &mut layout.widgets {
-        clamp_widget(widget, bounds);
-    }
-}
-
 /// 初次添加组件时按 28px 阶梯错开放置，避免完全重叠。
 pub fn staircase_position(existing: usize, bounds: &ScreenBounds) -> (i32, i32) {
     let slot = (existing % 10) as i32;
@@ -195,35 +189,44 @@ pub fn generate_widget_id(layout: &DesktopLayout) -> String {
     }
 }
 
-/// 读取布局并夹取到给定工作区（不落盘）。
-pub fn read_layout_clamped(bounds: &ScreenBounds) -> DesktopLayout {
-    let mut layout = load_layout_from(&layout_file_path());
-    clamp_layout(&mut layout, bounds);
+/// 纯读取并按目标工作区/DPI 适配（绝不写盘，也不自带布局锁，调用方自行决定是否持锁）。
+pub fn read_prepared_layout(bounds: &ScreenBounds, scale_factor: f64) -> DesktopLayout {
+    read_prepared_layout_from(&layout_file_path(), bounds, scale_factor)
+}
+
+/// 纯读取并按目标工作区/DPI 适配（绝不写盘）。
+pub fn read_prepared_layout_from(
+    path: &Path,
+    bounds: &ScreenBounds,
+    scale_factor: f64,
+) -> DesktopLayout {
+    let mut layout = load_layout_from(path);
+    super::display_adapt::prepare_layout_for_bounds(&mut layout, bounds, scale_factor);
     layout
 }
 
-/// 读取布局 + 持久化归一化/夹取结果，返回夹取后的布局（仅在有变化时写盘）。
-///
-/// 与磁盘上的**原始内容**比对：归一化（丢弃未知 kind、同 kind 去重、修正 config）
-/// 同样会改数据，变了就写回——否则同 kind 重复的脏条目会一直留在布局文件里，
-/// 每次启动都要重新清理一遍。
-pub fn load_and_persist_clamped(bounds: &ScreenBounds) -> DesktopLayout {
-    load_and_persist_clamped_from(&layout_file_path(), bounds)
+/// 读取 + 适配并在有变化时持久化（内部获取布局锁，调用方不要再持 `lock_layout`）。
+pub fn load_and_persist_prepared(bounds: &ScreenBounds, scale_factor: f64) -> DesktopLayout {
+    let _guard = lock_layout();
+    load_and_persist_prepared_from(&layout_file_path(), bounds, scale_factor)
 }
 
-/// 同上，但指定布局文件路径（便于单测）。
-pub fn load_and_persist_clamped_from(path: &Path, bounds: &ScreenBounds) -> DesktopLayout {
+/// 读取 + 适配，仅在归一化或适配产生变化时原子写回（不自带锁，调用方负责并发串行化）。
+pub fn load_and_persist_prepared_from(
+    path: &Path,
+    bounds: &ScreenBounds,
+    scale_factor: f64,
+) -> DesktopLayout {
     let raw = match read_layout_file(path) {
         Ok(Some(raw)) => raw,
-        // 文件不存在 / 读失败 / 损坏（已备份）：回退默认布局，不写盘。
         _ => return DesktopLayout::default(),
     };
     let mut layout = raw.clone();
     normalize_layout(&mut layout);
-    clamp_layout(&mut layout, bounds);
+    super::display_adapt::prepare_layout_for_bounds(&mut layout, bounds, scale_factor);
     if layout != raw {
         if let Err(err) = save_layout_to(path, &layout) {
-            crate::exit_log::exit_log(&format!("[desktop] 保存归一化后的布局失败: {err}"));
+            crate::exit_log::exit_log(&format!("[desktop] 保存适配后的布局失败: {err}"));
         }
     }
     layout

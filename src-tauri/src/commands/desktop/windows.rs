@@ -13,7 +13,7 @@ use tauri::{
 
 #[cfg(windows)]
 use super::host;
-use super::layout::{clamp_rect, lock_layout, read_layout_clamped};
+use super::layout::{clamp_rect, load_and_persist_prepared, lock_layout, read_prepared_layout};
 use super::models::*;
 use super::native_icons;
 
@@ -86,6 +86,16 @@ pub fn primary_bounds(app: &AppHandle) -> ScreenBounds {
             height: 1080,
         },
     }
+}
+
+/// 主显示器缩放因子（用于物理像素尺寸换算）；取不到时按 1.0。
+pub fn primary_scale_factor(app: &AppHandle) -> f64 {
+    app.primary_monitor()
+        .ok()
+        .flatten()
+        .map(|monitor| monitor.scale_factor())
+        .filter(|scale| scale.is_finite() && *scale > 0.0)
+        .unwrap_or(1.0)
 }
 
 #[cfg(windows)]
@@ -336,9 +346,10 @@ pub fn recover_widget_host_if_needed(app: &AppHandle) {
                 return;
             }
             let bounds = primary_bounds(&app);
+            let scale = primary_scale_factor(&app);
             let layout = {
                 let _guard = lock_layout();
-                read_layout_clamped(&bounds)
+                read_prepared_layout(&bounds, scale)
             };
             let stale = if labels.is_empty() {
                 layout.enabled && layout.widgets.iter().any(|w| w.visible)
@@ -375,11 +386,12 @@ pub fn restore_widget_windows(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
     let bounds = primary_bounds(app);
-    let layout = {
-        let _guard = lock_layout();
-        read_layout_clamped(&bounds)
-    };
+    let scale = primary_scale_factor(app);
+    let layout = load_and_persist_prepared(&bounds, scale);
     let result = apply_layout_windows(app, &layout);
     super::runtime::sync(app, &layout);
+    if result.is_ok() {
+        super::display::note_context(bounds, scale);
+    }
     result
 }

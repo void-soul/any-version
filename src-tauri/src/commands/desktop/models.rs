@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub const WIDGET_LABEL_PREFIX: &str = "desktop-widget-";
-pub const LAYOUT_VERSION: u32 = 3;
+pub const LAYOUT_VERSION: u32 = 4;
 
 pub const KIND_DESKTOP_CONTAINER: &str = "desktop-container";
 pub const KIND_MUSIC: &str = "music";
@@ -174,6 +174,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_scale_factor() -> f64 {
+    1.0
+}
+
 fn empty_config() -> Value {
     Value::Object(Map::new())
 }
@@ -197,6 +201,11 @@ pub struct DesktopWidget {
     pub locked: bool,
     #[serde(default = "empty_config")]
     pub config: Value,
+    /// 相对工作区可放置行程的水平锚点（0..1）；分辨率变化时按锚点重算，避免往返累积偏差。
+    #[serde(default)]
+    pub anchor_x: Option<f64>,
+    #[serde(default)]
+    pub anchor_y: Option<f64>,
 }
 
 impl DesktopWidget {
@@ -230,6 +239,12 @@ pub struct DesktopLayout {
     pub show_native_icons: bool,
     #[serde(default)]
     pub widgets: Vec<DesktopWidget>,
+    /// 当前保存的 x/y/width/height 所属的工作区；用于识别下次显示环境是否变化。
+    #[serde(default)]
+    pub work_area: Option<ScreenBounds>,
+    /// 保存布局时主显示器缩放因子（物理像素尺寸换算基准）。
+    #[serde(default = "default_scale_factor")]
+    pub scale_factor: f64,
 }
 
 impl Default for DesktopLayout {
@@ -239,6 +254,8 @@ impl Default for DesktopLayout {
             enabled: true,
             show_native_icons: false,
             widgets: Vec::new(),
+            work_area: None,
+            scale_factor: default_scale_factor(),
         }
     }
 }

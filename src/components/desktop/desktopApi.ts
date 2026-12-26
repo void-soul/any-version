@@ -35,6 +35,9 @@ export interface DesktopWidget {
   visible: boolean;
   locked: boolean;
   config: Record<string, unknown>;
+  /** 相对工作区可放置行程的锚点（0..1），分辨率/DPI 变化时由后端按锚点重算位置 */
+  anchorX?: number | null;
+  anchorY?: number | null;
 }
 
 export interface ScreenBounds {
@@ -51,6 +54,8 @@ export interface DesktopLayout {
   /** 组件与系统原生桌面图标同时显示；关闭时有组件就只显示组件 */
   showNativeIcons: boolean;
   widgets: DesktopWidget[];
+  workArea?: ScreenBounds | null;
+  scaleFactor?: number;
 }
 
 export interface DesktopItem {

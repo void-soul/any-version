@@ -10,6 +10,8 @@
 //! - `runtime`：双击桌面空白切换全部组件；
 //! - `commands`：布局与窗口协同命令；`registry`：命令注册表（合流进 app_commands）。
 mod commands;
+mod display;
+mod display_adapt;
 mod host;
 mod icons;
 mod items;
@@ -20,6 +22,8 @@ mod registry;
 mod runtime;
 mod windows;
 
+#[cfg(test)]
+mod display_adapt_tests;
 #[cfg(test)]
 mod tests;
 

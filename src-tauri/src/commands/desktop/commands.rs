@@ -1,6 +1,7 @@
 //! 桌面模块命令实现：布局读写、组件增删改与窗口协同、模块跳转。
 use tauri::{AppHandle, Emitter, Manager};
 
+use super::display_adapt::{prepare_layout_for_bounds, update_widget_anchor};
 use super::layout::*;
 use super::models::*;
 use super::native_icons;
@@ -38,17 +39,21 @@ fn emit_widget_errors(app: &AppHandle, errors: &[String]) {
     let _ = app.emit(DESKTOP_WIDGET_ERRORS_EVENT, payload);
 }
 
-/// 在布局锁内读取 → 修改 → 夹取 → 落盘，返回夹取后的布局和闭包结果。
+/// 在布局锁内读取 → 按当前显示环境适配 → 修改 → 落盘。
+/// 先适配再修改，保证未编辑的组件也按当前屏幕与锚点保存，不会顺带写回旧的越界夹取值。
 fn mutate_and_save<R>(
     app: &AppHandle,
     f: impl FnOnce(&mut DesktopLayout, &ScreenBounds) -> Result<R, String>,
 ) -> Result<(DesktopLayout, R), String> {
     let bounds = windows::primary_bounds(app);
+    let scale = windows::primary_scale_factor(app);
     let _guard = lock_layout();
-    let mut layout = read_layout_clamped(&bounds);
+    let mut layout = load_layout_from(&layout_file_path());
+    prepare_layout_for_bounds(&mut layout, &bounds, scale);
     let out = f(&mut layout, &bounds)?;
-    clamp_layout(&mut layout, &bounds);
     normalize_layout(&mut layout);
+    layout.work_area = Some(bounds);
+    layout.scale_factor = scale;
     save_layout_to(&layout_file_path(), &layout)?;
     Ok((layout, out))
 }
@@ -56,8 +61,9 @@ fn mutate_and_save<R>(
 #[tauri::command]
 pub fn desktop_get_layout(app: AppHandle) -> Result<DesktopLayout, String> {
     let bounds = windows::primary_bounds(&app);
+    let scale = windows::primary_scale_factor(&app);
     let _guard = lock_layout();
-    Ok(load_and_persist_clamped(&bounds))
+    Ok(read_prepared_layout(&bounds, scale))
 }
 
 /// 主显示器工作区（物理像素）：前端拖动组件时用于吸附到屏幕边缘/中线。
@@ -91,8 +97,11 @@ pub async fn desktop_add_widget(app: AppHandle, kind: String) -> Result<DesktopL
             visible: true,
             locked: false,
             config: serde_json::json!({}),
+            anchor_x: None,
+            anchor_y: None,
         };
         clamp_widget(&mut widget, bounds);
+        update_widget_anchor(&mut widget, bounds);
         layout.widgets.push(widget.clone());
         Ok(widget)
     })?;
@@ -153,6 +162,7 @@ pub async fn desktop_update_widget_rect(
         let mut rect = requested;
         clamp_rect(&mut rect, &widget.kind, bounds);
         widget.set_rect(rect);
+        update_widget_anchor(widget, bounds);
         Ok(widget.clone())
     })?;
     if let Err(err) = windows::sync_widget_rect(&app, &widget) {
@@ -317,9 +327,10 @@ pub fn toggle_all_widgets_from_hook(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
     let bounds = windows::primary_bounds(app);
+    let scale = windows::primary_scale_factor(app);
     let target = {
         let _guard = lock_layout();
-        toggle_target_visible(&read_layout_clamped(&bounds))
+        toggle_target_visible(&read_prepared_layout(&bounds, scale))
     };
     let Some(visible) = target else {
         return Ok(());
@@ -337,10 +348,8 @@ pub fn toggle_all_widgets_from_hook(app: &AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub async fn desktop_restore_widgets(app: AppHandle) -> Result<DesktopLayout, String> {
     let bounds = windows::primary_bounds(&app);
-    let layout = {
-        let _guard = lock_layout();
-        load_and_persist_clamped(&bounds)
-    };
+    let scale = windows::primary_scale_factor(&app);
+    let layout = load_and_persist_prepared(&bounds, scale);
     if let Err(err) = windows::restore_widget_windows(&app) {
         crate::exit_log::exit_log(&format!("[desktop] 恢复组件窗口失败: {err}"));
     }

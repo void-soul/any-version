@@ -92,7 +92,14 @@ export default function DesktopWidgetShell({
       .catch((err) => reportInvokeError(err, "desktop.shell.screenBounds"));
   }, []);
 
-  useEffect(() => refreshBounds(), [refreshBounds]);
+  useEffect(() => refreshBounds(), [
+    refreshBounds,
+    widget.x,
+    widget.y,
+    widget.width,
+    widget.height,
+    layout,
+  ]);
 
   useEffect(
     () => () => {

@@ -49,6 +49,8 @@ fn sample_widget(id: &str, kind: &str) -> DesktopWidget {
         visible: true,
         locked: false,
         config: serde_json::json!({}),
+        anchor_x: None,
+        anchor_y: None,
     }
 }
 
@@ -149,6 +151,8 @@ fn normalize_drops_invalid_and_duplicate_widgets() {
         version: 0,
         enabled: true,
         show_native_icons: false,
+        work_area: None,
+        scale_factor: 1.0,
         widgets: vec![
             sample_widget("w-1", KIND_MUSIC),
             sample_widget("w-1", KIND_TASKS),
@@ -176,6 +180,8 @@ fn same_widget_detection_is_unique_per_kind() {
         version: LAYOUT_VERSION,
         enabled: true,
         show_native_icons: false,
+        work_area: None,
+        scale_factor: 1.0,
         widgets: vec![sample_widget("w-1", KIND_MUSIC)],
     };
     assert!(has_same_widget(&layout, KIND_MUSIC));
@@ -397,6 +403,8 @@ fn normalize_keeps_only_the_last_widget_of_each_kind() {
         version: LAYOUT_VERSION,
         enabled: true,
         show_native_icons: false,
+        work_area: None,
+        scale_factor: 1.0,
         widgets: vec![
             sample_widget("w-old", KIND_BUDDY_CREDIT),
             sample_widget("w-music", KIND_MUSIC),
@@ -415,6 +423,8 @@ fn normalize_does_not_drop_widgets_of_distinct_kinds() {
         version: LAYOUT_VERSION,
         enabled: true,
         show_native_icons: false,
+        work_area: None,
+        scale_factor: 1.0,
         widgets: vec![
             sample_widget("w-1", KIND_MUSIC),
             sample_widget("w-2", KIND_TASKS),
@@ -430,10 +440,12 @@ fn load_and_persist_writes_back_deduplicated_layout() {
     // 同 kind 重复的脏数据必须被写回磁盘，否则每次启动都要重新清理一遍。
     let dir = temp_dir("dedupe-persist");
     let path = dir.join("desktop_widgets.json");
-    let mut layout = DesktopLayout {
+    let layout = DesktopLayout {
         version: LAYOUT_VERSION,
         enabled: true,
         show_native_icons: false,
+        work_area: None,
+        scale_factor: 1.0,
         widgets: vec![
             sample_widget("w-old", KIND_BUDDY_CREDIT),
             sample_widget("w-new", KIND_BUDDY_CREDIT),
@@ -447,7 +459,7 @@ fn load_and_persist_writes_back_deduplicated_layout() {
         width: 1920,
         height: 1040,
     };
-    let loaded = load_and_persist_clamped_from(&path, &bounds);
+    let loaded = load_and_persist_prepared_from(&path, &bounds, 1.0);
     let ids: Vec<&str> = loaded.widgets.iter().map(|w| w.id.as_str()).collect();
     assert_eq!(ids, vec!["w-new"]);
 

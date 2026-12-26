@@ -43,6 +43,9 @@ pub fn recover_host_if_needed() {
         return;
     }
     if let Some(app) = APP.get() {
+        if let Err(err) = super::display::sync_display_if_changed(app) {
+            crate::exit_log::exit_log(&format!("[desktop] 显示环境变化适配失败: {err}"));
+        }
         super::windows::recover_widget_host_if_needed(app);
     }
 }
