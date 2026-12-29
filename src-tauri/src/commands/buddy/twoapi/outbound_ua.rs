@@ -16,11 +16,11 @@
 //! 版本号可用环境变量覆盖（`KIRA_WORKBUDDY_CLIENT_VERSION` / `KIRA_WORKBUDDY_CLI_VERSION` /
 //! `KIRA_CODEBUDDY_IDE_VERSION` / `KIRA_CODEBUDDY_AGENT_TAG`），上游升级后不必改代码。
 
-/// 默认客户端版本（官方 WorkBuddy 桌面端 5.13.2 实测）。
-pub const DEFAULT_CLIENT_VERSION: &str = "5.13.2";
+/// 默认客户端版本（官方 WorkBuddy 桌面端 5.14.2 实测）。
+pub const DEFAULT_CLIENT_VERSION: &str = "5.14.2";
 
-/// CLI 扩展段版本（官方 WorkBuddy 5.13.2 内嵌 CLI 版本实测）。
-pub const DEFAULT_CLI_VERSION: &str = "2.185.0";
+/// CLI 扩展段版本（官方 WorkBuddy 5.14.2 内嵌 CLI 版本实测）。
+pub const DEFAULT_CLI_VERSION: &str = "2.191.1";
 
 /// Code CN（WorkBuddy Code CN IDE）默认插件版本（genie `genieVersion` 实测）。
 pub const DEFAULT_CODE_CN_VERSION: &str = "5.1.1";
@@ -209,9 +209,19 @@ mod tests {
         assert_eq!(
             cli_ua(),
             format!(
-                "WorkBuddy/{ver} WorkBuddy/{ver} CLI/2.185.0",
+                "WorkBuddy/{ver} WorkBuddy/{ver} CLI/2.191.1",
                 ver = client_version()
             )
+        );
+    }
+
+    #[test]
+    fn default_workbuddy_versions_match_5_14_2_capture() {
+        assert_eq!(DEFAULT_CLIENT_VERSION, "5.14.2");
+        assert_eq!(DEFAULT_CLI_VERSION, "2.191.1");
+        assert_eq!(
+            checkin_ua(),
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) WorkBuddy/5.14.2 Chrome/138.0.7204.251 Electron/37.10.3 Safari/537.36"
         );
     }
 

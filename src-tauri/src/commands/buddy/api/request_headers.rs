@@ -1,9 +1,9 @@
 //! Buddy 面板直连官方 API 的请求头拼装辅助（区分 WorkBuddy 与 Code CN 平台身份族）。
 //!
-//! 对齐依据：2026-12-23 官方 WorkBuddy 5.13.2 桌面端抓包：
-//! - 签到（`daily-checkin` / `checkin-activity-status`）：Electron UA + `X-Client-*` + `X-Request-ID`，
-//!   无 `X-IDE-Version`、无 `X-Machine-ID` / `X-Session-ID`；
-//! - 配额 / 账号查询：`axios/1.16.1` + `Accept-Language: zh` + `X-Client-*` + `X-Request-ID`；
+//! 对齐依据：2026-12-29 官方 WorkBuddy 5.14.2 桌面端抓包（沿用 5.13.2 基础头族并新增版本头）：
+//! - 签到（`daily-checkin` / `checkin-activity-status`）：Electron UA + `X-Client-*` +
+//!   `X-IDE-Version` + `X-Product-Version` + `X-Request-ID`，无 `X-Machine-ID` / `X-Session-ID`；
+//! - 配额 / 计费查询：`axios/1.16.1` + `Accept-Language: zh` + `X-Client-*` + 上述两个版本头 + `X-Request-ID`；
 //! - 个人账号不发空的 `X-Enterprise-Id` / `X-Tenant-Id`（统一只在非空时注入）。
 
 use super::super::twoapi::outbound_ua;
@@ -29,17 +29,22 @@ pub(super) fn platform_chat_user_agent(platform: BuddyPlatform, domain: Option<&
     }
 }
 
-/// 附加 `X-Client-Version` / `X-Client-Platform` / `X-Client-Product` / `X-Request-ID`（仅 WorkBuddy 族）。
+/// 附加 `X-Client-*`、`X-IDE-Version`、`X-Product-Version`、`X-Request-ID`（仅 WorkBuddy 族）。
+/// 5.14.2 实抓：续期、签到状态、daily-checkin、配额查询均带 `X-IDE-Version` 与 `X-Product-Version`。
 pub(super) fn attach_client_headers(
     req: reqwest::RequestBuilder,
     platform: BuddyPlatform,
 ) -> reqwest::RequestBuilder {
     match platform {
-        BuddyPlatform::Workbuddy => req
-            .header("X-Client-Version", outbound_ua::client_version())
-            .header("X-Client-Platform", "windows")
-            .header("X-Client-Product", "WorkBuddy")
-            .header("X-Request-ID", random_hex(16)),
+        BuddyPlatform::Workbuddy => {
+            let version = outbound_ua::client_version();
+            req.header("X-Client-Version", version.clone())
+                .header("X-Client-Platform", "windows")
+                .header("X-Client-Product", "WorkBuddy")
+                .header("X-IDE-Version", version.clone())
+                .header("X-Product-Version", version)
+                .header("X-Request-ID", random_hex(16))
+        }
         BuddyPlatform::CodebuddyCn => req,
     }
 }
@@ -232,6 +237,8 @@ mod tests {
         );
         assert_eq!(get(&pairs, "x-client-platform"), Some("windows"));
         assert_eq!(get(&pairs, "x-client-product"), Some("WorkBuddy"));
+        assert_eq!(get(&pairs, "x-ide-version"), Some("5.14.2"));
+        assert_eq!(get(&pairs, "x-product-version"), Some("5.14.2"));
         let rid = get(&pairs, "x-request-id").expect("带 X-Request-ID");
         assert_eq!(rid.len(), 32);
         assert!(rid.bytes().all(|b| b.is_ascii_hexdigit()));
@@ -281,10 +288,10 @@ mod tests {
     #[test]
     fn platform_user_agents_differ() {
         assert!(platform_chat_user_agent(BuddyPlatform::Workbuddy, None)
-            .starts_with("WorkBuddy/5.13.2"));
+            .starts_with("WorkBuddy/5.14.2"));
         assert!(platform_chat_user_agent(BuddyPlatform::CodebuddyCn, None)
             .starts_with("CodeBuddyIDE/5.1.1"));
-        assert!(checkin_user_agent().contains("WorkBuddy/5.13.2 "));
+        assert!(checkin_user_agent().contains("WorkBuddy/5.14.2 "));
         assert_eq!(billing_query_user_agent(), "axios/1.16.1");
     }
 
@@ -372,7 +379,7 @@ mod tests {
     }
 
     #[test]
-    fn workbuddy_token_refresh_request_matches_5_13_2_restart_capture() {
+    fn workbuddy_token_refresh_request_matches_5_14_2_restart_capture() {
         let client = reqwest::Client::new();
         let builder = token_refresh_request(
             &client,
@@ -392,7 +399,7 @@ mod tests {
         assert_eq!(req_header(&req, "content-type"), Some("application/json"));
         assert_eq!(
             req_header(&req, "user-agent"),
-            Some("WorkBuddy/5.13.2 WorkBuddy/5.13.2 CLI/2.185.0")
+            Some("WorkBuddy/5.14.2 WorkBuddy/5.14.2 CLI/2.191.1")
         );
         assert_eq!(
             req_header(&req, "accept"),
@@ -401,7 +408,7 @@ mod tests {
         assert_eq!(req_header(&req, "authorization"), Some("Bearer acc-tok"));
         assert_eq!(req_header(&req, "x-refresh-token"), Some("ref-tok"));
         assert_eq!(req_header(&req, "x-auth-refresh-source"), Some("plugin"));
-        assert_eq!(req_header(&req, "x-client-version"), Some("5.13.2"));
+        assert_eq!(req_header(&req, "x-client-version"), Some("5.14.2"));
         assert_eq!(req_header(&req, "x-client-platform"), Some("windows"));
         assert_eq!(req_header(&req, "x-client-product"), Some("WorkBuddy"));
         assert_eq!(req_header(&req, "x-product"), Some("SaaS"));
@@ -410,8 +417,9 @@ mod tests {
         let rid = req_header(&req, "x-request-id").expect("带 X-Request-ID");
         assert_eq!(rid.len(), 32);
         assert!(rid.bytes().all(|b| b.is_ascii_hexdigit()));
-        // 官方 WorkBuddy 续期不带 IDE 指纹头，也不伪造设备指纹头。
-        assert_eq!(req_header(&req, "x-ide-version"), None);
+        // 5.14.2 实抓：续期带 X-IDE-Version / X-Product-Version，但仍不带 X-IDE-Name/Type，不伪造设备指纹头。
+        assert_eq!(req_header(&req, "x-ide-version"), Some("5.14.2"));
+        assert_eq!(req_header(&req, "x-product-version"), Some("5.14.2"));
         assert_eq!(req_header(&req, "x-ide-name"), None);
         assert_eq!(req_header(&req, "x-ide-type"), None);
         assert_eq!(req_header(&req, "x-request-trace-id"), None);

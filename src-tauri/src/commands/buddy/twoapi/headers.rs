@@ -159,13 +159,13 @@ mod tests {
     }
 
     #[test]
-    fn carries_5132_chat_fingerprint_headers() {
+    fn carries_5142_chat_fingerprint_headers() {
         let headers = workbuddy_headers(&account());
         let ua = header_of(&headers, "User-Agent").expect("必须带 User-Agent");
         assert_eq!(
             ua,
             format!(
-                "WorkBuddy/{v} WorkBuddy/{v} CLI/2.185.0",
+                "WorkBuddy/{v} WorkBuddy/{v} CLI/2.191.1",
                 v = outbound_ua::client_version()
             )
         );
@@ -222,7 +222,7 @@ mod tests {
         );
         assert!(header_of(&headers, "User-Agent")
             .unwrap()
-            .starts_with("WorkBuddy/5.13.2 WorkBuddy/5.13.2"));
+            .starts_with("WorkBuddy/5.14.2 WorkBuddy/5.14.2"));
     }
 
     #[test]

@@ -141,7 +141,7 @@ mod tests {
         let header = |name: &str| request.headers().get(name).and_then(|value| value.to_str().ok()).map(str::to_string);
         assert_eq!(header("Authorization").as_deref(), Some("Bearer tok"));
         assert!(header("X-IDE-Version").is_some());
-        assert!(header("User-Agent").as_deref().is_some_and(|ua| ua.contains(" CLI/2.185.0")));
+        assert!(header("User-Agent").as_deref().is_some_and(|ua| ua.contains(" CLI/2.191.1")));
         assert_eq!(header("X-Client-Product").as_deref(), Some("WorkBuddy"));
         assert_eq!(header("X-Machine-ID"), None);
         assert_eq!(header("X-Session-ID"), None);
