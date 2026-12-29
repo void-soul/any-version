@@ -327,3 +327,55 @@ fn optional_oauth_metadata_rejects_newer_credentials_and_preserves_manual_fields
         Some("rotated-refresh")
     );
 }
+
+#[test]
+fn export_import_roundtrips_account_remarks_and_keeps_existing_when_missing() {
+    let scope = Scope::new();
+    upsert_account(test_platform(), sample_account("note1", "note@test.com")).unwrap();
+    set_account_remark(test_platform(), "note1", "  工作号  ").unwrap();
+    let json = export_accounts(test_platform(), &["note1".to_string()]).unwrap();
+    let exported: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(exported[0]["remark"], "工作号");
+
+    // 删账号并清掉备注文件，确保恢复完全来自导出 JSON。
+    delete_account(test_platform(), "note1").unwrap();
+    let _ = std::fs::remove_file(scope.root.join("buddy").join("workbuddy_remarks.json"));
+    let imported = import_accounts(test_platform(), &json).unwrap();
+    assert_eq!(imported.len(), 1);
+    let remarks = load_account_remarks(test_platform()).unwrap();
+    assert_eq!(
+        remarks.get(&imported[0].id).map(String::as_str),
+        Some("工作号")
+    );
+
+    // 不带 remark 的备份导入后不冲掉已有备注。
+    let raw = serde_json::to_value(&imported[0]).unwrap();
+    let without_remark = serde_json::to_string(&vec![raw.clone()]).unwrap();
+    import_accounts(test_platform(), &without_remark).unwrap();
+    assert_eq!(
+        load_account_remarks(test_platform())
+            .unwrap()
+            .get(&imported[0].id)
+            .map(String::as_str),
+        Some("工作号")
+    );
+
+    // 备份里带新 remark 时按导出内容更新（并裁剪首尾空白）。
+    let mut with_new_remark = raw;
+    with_new_remark.as_object_mut().unwrap().insert(
+        "remark".to_string(),
+        serde_json::Value::String("  新备注  ".to_string()),
+    );
+    import_accounts(
+        test_platform(),
+        &serde_json::to_string(&vec![with_new_remark]).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        load_account_remarks(test_platform())
+            .unwrap()
+            .get(&imported[0].id)
+            .map(String::as_str),
+        Some("新备注")
+    );
+}

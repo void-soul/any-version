@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { RefreshCw, Loader2, Gauge, CalendarCheck, Eraser, ChevronDown, ChevronRight, ChevronLeft, CalendarDays, ListChecks, Cat } from "lucide-react";
 import { GROWTH_CAT_STATE_KEY, addMinutes, buildMonthCells, dayProgress, localDateStr, localMonthStr, monthBounds, shiftMonthStr, type BuddyAccount, type BuddyActionLogEntry, type BuddyAutoCheckinConfig, type BuddyAutoTravelConfig, type BuddyCheckinTasksView, type BuddyDailyRecords, type BuddyGrowthOverview, type BuddyTravelTasksView, type Tab } from "./BuddyPanel.model";
 import { BuddyManualCheckinButton, BuddyManualCheckinSection, BuddyStreakTiers } from "./BuddyManualCheckinParts";
+import { buddyAccountDisplayName, buddyAccountDisplayNameById } from "./accountDisplayName";
 import { useBuddyManualActions } from "./useBuddyManualActions";
 import { useBuddyCheckinRefresh } from "./useBuddyCheckinRefresh";
 import type { BuddyCheckinResponse, BuddyCheckinTarget } from "./checkinRefresh";
-import type { Dispatch, SetStateAction } from "react";
 
 /** Owns the BuddyCheckin feature, independently of page rendering. */
 export function useBuddyCheckin({ setMessage, tab, showMsg, onAccountsSynced, platform }: {
@@ -238,7 +238,7 @@ const renderCheckinWorkspace = () => (<div className="flex-1 overflow-y-auto p-4
                 </button>
                 <span className="text-caption text-slate-500 truncate max-w-[40%]">
                   {growthTarget
-                    ? growthTarget.nickname || growthTarget.email || growthTarget.id
+                    ? buddyAccountDisplayName(growthTarget)
                     : t("buddy.growth.noAccount")}
                 </span>
                 <div className="flex-1" />
@@ -480,8 +480,8 @@ const renderCheckinWorkspace = () => (<div className="flex-1 overflow-y-auto p-4
                     }
                     return (
                       <div data-ctx-row key={acc.id} className="rounded-ctl border border-white/5 bg-black/20 px-2.5 py-2 min-w-0">
-                        <div className="text-tiny text-slate-200 truncate mb-1.5" title={acc.email}>
-                          {acc.email || acc.id}
+                        <div className="text-tiny text-slate-200 truncate mb-1.5" title={acc.email || acc.id}>
+                          {buddyAccountDisplayName(acc)}
                         </div>
                         <div className="flex flex-col gap-1.5">
                           {/* 签到 */}
@@ -669,7 +669,7 @@ const renderCheckinWorkspace = () => (<div className="flex-1 overflow-y-auto p-4
                           className="grid grid-cols-3 gap-2 text-tiny bg-black/20 rounded-ctl px-2 py-1.5"
                         >
                           <span className="text-slate-300 truncate" title={record.email || accountId}>
-                            {record.email || accountId}
+                            {buddyAccountDisplayNameById(manualAccounts, accountId, record.email)}
                           </span>
                           <span className="text-slate-400 truncate">
                             {record.checkin
@@ -738,7 +738,7 @@ const renderCheckinWorkspace = () => (<div className="flex-1 overflow-y-auto p-4
                         </span>
                         <span className="text-slate-500 flex-shrink-0">{entry.timestamp}</span>
                         <span className="text-slate-300 truncate max-w-[160px]" title={entry.email}>
-                          {entry.email || entry.accountId}
+                          {buddyAccountDisplayNameById(manualAccounts, entry.accountId, entry.email)}
                         </span>
                         <span
                           className={`truncate flex-1 ${

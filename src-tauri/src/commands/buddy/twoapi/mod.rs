@@ -20,6 +20,37 @@ mod refresh;
 mod token;
 
 use crate::proxy::types::ProxyConfig;
+use super::models::BuddyPlatform;
+use super::store;
+
+/// 面板展示账号名：Kira Buddy 账号备注优先，否则用登录态里的昵称 > 邮箱 > uid。
+fn account_display(account: &credentials::Account) -> String {
+    let accounts = store::list_accounts(BuddyPlatform::Workbuddy);
+    let remarks = store::load_account_remarks(BuddyPlatform::Workbuddy).unwrap_or_default();
+    account_display_with(account, &accounts, &remarks)
+}
+
+fn account_display_with(
+    account: &credentials::Account,
+    accounts: &[super::models::BuddyAccount],
+    remarks: &std::collections::BTreeMap<String, String>,
+) -> String {
+    let remark = accounts
+        .iter()
+        .find(|item| {
+            item.uid
+                .as_deref()
+                .is_some_and(|uid| !uid.is_empty() && uid == account.uid)
+                || (!account.email.trim().is_empty()
+                    && item.email.trim().eq_ignore_ascii_case(account.email.trim()))
+        })
+        .and_then(|item| remarks.get(&item.id))
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty());
+    remark
+        .map(str::to_string)
+        .unwrap_or_else(|| account.display_name())
+}
 
 /// 启动前自检的一项结果
 #[derive(Debug, Clone, serde::Serialize)]
@@ -67,7 +98,7 @@ pub fn run_preflight(inputs: &PreflightInputs) -> PreflightReport {
     });
 
     let account_detail = match &inputs.account {
-        Ok(a) => format!("{} · token {} 字符", a.display_name(), a.access_token.len()),
+        Ok(a) => format!("{} · token {} 字符", account_display(a), a.access_token.len()),
         Err(e) => format!("解析失败：{e}"),
     };
     checks.push(CheckResult {
@@ -388,7 +419,7 @@ pub async fn buddy2api_start(port: Option<u16>) -> Result<TwoApiStatus, String> 
         s.phase = "starting".to_string();
         s.port = port;
         s.last_error = None;
-        s.account = Some(account.display_name());
+        s.account = Some(account_display(&account));
         s.token = auth_token;
     });
 
@@ -471,7 +502,7 @@ pub async fn on_account_switched() -> Result<bool, String> {
     let port = status().port;
     let applied = apply_account_to_running(port, &account).await;
     set_status(|s| {
-        s.account = Some(account.display_name());
+        s.account = Some(account_display(&account));
         if applied {
             s.last_error = None;
         }
@@ -562,7 +593,7 @@ fn start_credentials_watcher(
                 continue;
             }
             set_status(|s| {
-                s.account = Some(account.display_name());
+                s.account = Some(account_display(&account));
                 s.last_error = None;
             });
             applied = Some((account.uid.clone(), account.access_token.clone()));

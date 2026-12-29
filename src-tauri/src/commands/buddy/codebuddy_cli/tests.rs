@@ -81,7 +81,10 @@ fn session_state_and_refresh_expiry_come_from_the_tokens() {
     let value: Value =
         serde_json::from_str(&build_cli_auth_json(&sample_account(), None)).expect("合法 JSON");
     assert_eq!(value["auth"]["sessionState"], json!("sess-from-token"));
-    assert_eq!(value["auth"]["refreshExpiresAt"], json!(1_800_000_000_000_i64));
+    assert_eq!(
+        value["auth"]["refreshExpiresAt"],
+        json!(1_800_000_000_000_i64)
+    );
     assert!(value["auth"]["refreshExpiresIn"].as_i64().unwrap() > 0);
 }
 
@@ -119,8 +122,9 @@ fn existing_private_keys_survive_a_merge() {
         "craftSettings": { "keep": true },
     })
     .to_string();
-    let value: Value = serde_json::from_str(&build_cli_auth_json(&sample_account(), Some(&existing)))
-        .expect("合法 JSON");
+    let value: Value =
+        serde_json::from_str(&build_cli_auth_json(&sample_account(), Some(&existing)))
+            .expect("合法 JSON");
     assert_eq!(value["auth"]["scope"], json!("openid profile"));
     assert_eq!(value["craftSettings"]["keep"], json!(true));
     assert_eq!(value["account"]["uid"], json!("u-42"));
@@ -138,8 +142,8 @@ fn refresh_expiry_never_borrows_the_previous_accounts_value() {
     })
     .to_string();
 
-    let value: Value = serde_json::from_str(&build_cli_auth_json(&account, Some(&existing)))
-        .expect("合法 JSON");
+    let value: Value =
+        serde_json::from_str(&build_cli_auth_json(&account, Some(&existing))).expect("合法 JSON");
     assert_eq!(
         value["auth"]["refreshExpiresAt"],
         json!(1_798_514_539_000_i64),
@@ -201,8 +205,7 @@ fn write_refuses_an_account_without_an_access_token() {
     let mut account = sample_account();
     account.access_token = "  ".to_string();
 
-    let error =
-        write_account_to_auth_file_at(&account, &auth_file).expect_err("空令牌必须中止");
+    let error = write_account_to_auth_file_at(&account, &auth_file).expect_err("空令牌必须中止");
     assert!(error.contains("缺少访问令牌"), "意外的错误信息: {error}");
     assert!(!auth_file.exists(), "中止时不应创建文件");
 }
@@ -293,7 +296,9 @@ fn parse_normalizes_second_timestamps_and_rejects_broken_payloads() {
     assert_eq!(parsed.expires_at, Some(1_798_514_539_000_i64));
 
     assert!(parse::parse_cli_auth_json("not json").is_err());
-    assert!(parse::parse_cli_auth_json(&json!({ "account": { "uid": "u-1" } }).to_string()).is_err());
+    assert!(
+        parse::parse_cli_auth_json(&json!({ "account": { "uid": "u-1" } }).to_string()).is_err()
+    );
 }
 
 // ─── CLI 独立账号库 ───
@@ -359,7 +364,10 @@ fn working_dir_is_global_and_can_be_cleared() {
     let temp = TempDir::new();
     assert_eq!(accounts::working_dir_under(&temp.0), None);
     accounts::set_working_dir_under(&temp.0, Some("C://work".to_string())).expect("设置应成功");
-    assert_eq!(accounts::working_dir_under(&temp.0).as_deref(), Some("C://work"));
+    assert_eq!(
+        accounts::working_dir_under(&temp.0).as_deref(),
+        Some("C://work")
+    );
     accounts::set_working_dir_under(&temp.0, Some("   ".to_string())).expect("清空应成功");
     assert_eq!(accounts::working_dir_under(&temp.0), None);
 }
@@ -375,7 +383,10 @@ fn cli_account_ids_come_from_uid_email_or_token_digest() {
         "cli-a_b_c.cn"
     );
     let digest = accounts::derive_account_id(None, "", "token");
-    assert!(digest.starts_with("cli-tok-"), "无 uid 无邮箱时用 token 摘要: {digest}");
+    assert!(
+        digest.starts_with("cli-tok-"),
+        "无 uid 无邮箱时用 token 摘要: {digest}"
+    );
     assert_eq!(digest, accounts::derive_account_id(None, "", "token"));
 }
 
@@ -424,4 +435,39 @@ fn identity_check_matches_the_write_side_rule() {
     );
     assert!(!accounts::has_same_identity(&existing, &other));
     assert!(!accounts::has_same_identity(&[], &other));
+}
+
+#[test]
+fn cli_import_inherits_ide_remark_without_overwriting_manual_cli_remark() {
+    let temp = TempDir::new();
+    let ide = sample_account();
+    let mut candidate = accounts::account_from_ide(&ide);
+    accounts::inherit_ide_remark(&mut candidate, Some("  主账号备注  "));
+    assert_eq!(candidate.remark.as_deref(), Some("主账号备注"));
+    let saved =
+        accounts::upsert_imported_account_under(&temp.0, candidate.clone()).expect("写入应成功");
+    assert_eq!(saved.display_name(), "主账号备注");
+
+    // CLI 侧手写备注优先：再次从 IDE 导入不得冲掉。
+    let mut manual = saved.clone();
+    manual.remark = Some("CLI手工".to_string());
+    accounts::upsert_account_under(&temp.0, manual).expect("改名应成功");
+    let mut reimport = candidate.clone();
+    accounts::inherit_ide_remark(&mut reimport, Some("新IDE备注"));
+    accounts::upsert_imported_account_under(&temp.0, reimport).expect("覆盖应成功");
+    let list = accounts::list_accounts_under(&temp.0);
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].remark.as_deref(), Some("CLI手工"));
+
+    // 已有记录没有备注时，可用导入继承到的备注补齐。
+    let fresh = TempDir::new();
+    let mut initial = accounts::account_from_ide(&ide);
+    initial.remark = None;
+    accounts::upsert_imported_account_under(&fresh.0, initial).expect("写入应成功");
+    let mut fill = accounts::account_from_ide(&ide);
+    accounts::inherit_ide_remark(&mut fill, Some("补齐备注"));
+    accounts::upsert_imported_account_under(&fresh.0, fill).expect("覆盖应成功");
+    let fresh_list = accounts::list_accounts_under(&fresh.0);
+    assert_eq!(fresh_list.len(), 1);
+    assert_eq!(fresh_list[0].remark.as_deref(), Some("补齐备注"));
 }

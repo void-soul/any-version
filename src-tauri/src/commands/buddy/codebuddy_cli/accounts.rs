@@ -183,8 +183,8 @@ fn read_accounts_under(root: &Path) -> Result<AccountsFile, String> {
 }
 
 fn write_accounts_under(root: &Path, file: &AccountsFile) -> Result<(), String> {
-    let content =
-        serde_json::to_string_pretty(file).map_err(|error| format!("序列化 CLI 账号库失败: {error}"))?;
+    let content = serde_json::to_string_pretty(file)
+        .map_err(|error| format!("序列化 CLI 账号库失败: {error}"))?;
     super::super::store::write_atomic(&accounts_path_under(root), &content)
 }
 
@@ -240,6 +240,27 @@ pub fn upsert_account(account: CliAccount) -> Result<CliAccount, String> {
 }
 
 pub fn upsert_account_under(root: &Path, account: CliAccount) -> Result<CliAccount, String> {
+    upsert_account_under_with_policy(root, account, false)
+}
+
+/// 导入来源（IDE 复制/批量导入）覆盖同一个人时保留 CLI 侧已有手写备注：
+/// 已有备注始终优先，仅当原有备注为空时才采用导入携带的（继承自 IDE 的）备注。
+pub fn upsert_imported_account(account: CliAccount) -> Result<CliAccount, String> {
+    upsert_imported_account_under(&data_root(), account)
+}
+
+pub fn upsert_imported_account_under(
+    root: &Path,
+    account: CliAccount,
+) -> Result<CliAccount, String> {
+    upsert_account_under_with_policy(root, account, true)
+}
+
+fn upsert_account_under_with_policy(
+    root: &Path,
+    account: CliAccount,
+    keep_existing_remark: bool,
+) -> Result<CliAccount, String> {
     let mut file = read_accounts_under(root)?;
     let mut merged = account;
     if let Some(position) = file
@@ -249,8 +270,13 @@ pub fn upsert_account_under(root: &Path, account: CliAccount) -> Result<CliAccou
     {
         // 覆盖时保留创建时间与备注：备注是用户自己写的手工标注，不该被导入冲掉。
         merged.created_at = file.accounts[position].created_at;
-        if merged.remark.is_none() {
-            merged.remark = file.accounts[position].remark.clone();
+        let existing_remark = file.accounts[position].remark.clone();
+        if keep_existing_remark {
+            if existing_remark.is_some() {
+                merged.remark = existing_remark;
+            }
+        } else if merged.remark.is_none() {
+            merged.remark = existing_remark;
         }
         file.accounts[position] = merged.clone();
     } else {
@@ -315,8 +341,8 @@ pub fn set_working_dir_under(root: &Path, dir: Option<String>) -> Result<Option<
     let config = ConfigFile {
         working_dir: value.clone(),
     };
-    let content =
-        serde_json::to_string_pretty(&config).map_err(|error| format!("序列化 CLI 配置失败: {error}"))?;
+    let content = serde_json::to_string_pretty(&config)
+        .map_err(|error| format!("序列化 CLI 配置失败: {error}"))?;
     super::super::store::write_atomic(&config_path_under(root), &content)?;
     Ok(value)
 }
@@ -414,6 +440,13 @@ pub fn account_from_ide(ide: &BuddyAccount) -> CliAccount {
     }
 }
 
+/// 从主账号库继承备注到 CLI 账号：仅当来源备注非空时写入，已有 CLI 备注由 upsert 保留。
+pub fn inherit_ide_remark(account: &mut CliAccount, remark: Option<&str>) {
+    if let Some(remark) = remark.map(str::trim).filter(|value| !value.is_empty()) {
+        account.remark = Some(remark.to_string());
+    }
+}
+
 /// 手动粘贴 token 新增一条 CLI 账号。
 pub fn account_from_tokens(
     access_token: String,
@@ -422,7 +455,9 @@ pub fn account_from_tokens(
     label: Option<String>,
 ) -> CliAccount {
     let now = now_ms();
-    let label = label.map(|value| value.trim().to_string()).unwrap_or_default();
+    let label = label
+        .map(|value| value.trim().to_string())
+        .unwrap_or_default();
     CliAccount {
         id: derive_account_id(None, &label, &access_token),
         email: label,

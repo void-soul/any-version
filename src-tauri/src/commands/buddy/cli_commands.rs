@@ -13,9 +13,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use super::codebuddy_cli::accounts::{
-    self, CliAccount, SOURCE_IDE, SOURCE_LOCAL, SOURCE_TOKEN,
-};
+use super::codebuddy_cli::accounts::{self, CliAccount, SOURCE_IDE, SOURCE_LOCAL, SOURCE_TOKEN};
 use super::codebuddy_cli::parse;
 use super::codebuddy_cli::sessions;
 use super::models::BuddyPlatform;
@@ -183,34 +181,48 @@ pub fn buddy_cli_add_account(
     label: Option<String>,
 ) -> Result<CliAccountView, String> {
     let current_uid = current_cli_uid();
-    let record = match source.as_str() {
+    let (record, keep_existing_remark) = match source.as_str() {
         SOURCE_IDE => {
             let ide_id = ide_account_id
                 .filter(|value| !value.trim().is_empty())
                 .ok_or("缺少要复制的 CodeBuddy CN 账号")?;
             let ide = store::load_account(BuddyPlatform::CodebuddyCn, &ide_id)
                 .ok_or_else(|| format!("CodeBuddy CN 账号不存在: {ide_id}"))?;
-            accounts::account_from_ide(&ide)
+            let remark = store::load_account_remarks(BuddyPlatform::CodebuddyCn)
+                .ok()
+                .and_then(|remarks| remarks.get(&ide_id).cloned());
+            let mut record = accounts::account_from_ide(&ide);
+            accounts::inherit_ide_remark(&mut record, remark.as_deref());
+            (record, true)
         }
         SOURCE_LOCAL => {
             let parsed = parse::read_local_cli_auth()?;
-            accounts::account_from_local(&parsed)
+            (accounts::account_from_local(&parsed), false)
         }
         SOURCE_TOKEN => {
             let token = access_token
                 .map(|value| value.trim().to_string())
                 .filter(|value| !value.is_empty())
                 .ok_or("缺少 accessToken")?;
-            accounts::account_from_tokens(
-                token,
-                refresh_token.map(|value| value.trim().to_string()).filter(|v| !v.is_empty()),
-                None,
-                label,
+            (
+                accounts::account_from_tokens(
+                    token,
+                    refresh_token
+                        .map(|value| value.trim().to_string())
+                        .filter(|v| !v.is_empty()),
+                    None,
+                    label,
+                ),
+                false,
             )
         }
         other => return Err(format!("未知的 CLI 账号来源: {other}")),
     };
-    let saved = accounts::upsert_account(record)?;
+    let saved = if keep_existing_remark {
+        accounts::upsert_imported_account(record)?
+    } else {
+        accounts::upsert_account(record)?
+    };
     Ok(CliAccountView::from(&saved, current_uid.as_deref()))
 }
 
@@ -230,16 +242,18 @@ pub fn buddy_cli_import_accounts(
     if account_ids.is_empty() {
         return Err("请先勾选要导入的账号".into());
     }
+    let remarks = store::load_account_remarks(platform).unwrap_or_default();
     let mut added = 0usize;
     let mut updated = 0usize;
     for account_id in account_ids {
         let Some(source) = store::load_account(platform, &account_id) else {
             continue;
         };
-        let candidate = accounts::account_from_ide(&source);
+        let mut candidate = accounts::account_from_ide(&source);
+        accounts::inherit_ide_remark(&mut candidate, remarks.get(&account_id).map(String::as_str));
         // 判断「新增还是覆盖」用账号库自己的同一人规则，别在这里另写一套。
         let existed = accounts::has_same_identity(&accounts::list_accounts(), &candidate);
-        accounts::upsert_account(candidate)?;
+        accounts::upsert_imported_account(candidate)?;
         if existed {
             updated += 1;
         } else {
@@ -263,7 +277,11 @@ pub fn buddy_cli_update_account(
     let mut account = accounts::load_account(&account_id)
         .ok_or_else(|| format!("CLI 账号不存在: {account_id}"))?;
     let value = remark.map(|value| value.trim().to_string());
-    if value.as_ref().map(|value| value.chars().count() > 200).unwrap_or(false) {
+    if value
+        .as_ref()
+        .map(|value| value.chars().count() > 200)
+        .unwrap_or(false)
+    {
         return Err("账号备注最多200个字符".into());
     }
     account.remark = value.filter(|value| !value.is_empty());

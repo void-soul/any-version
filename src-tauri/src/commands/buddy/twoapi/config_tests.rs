@@ -25,6 +25,40 @@ fn display_name_prefers_nickname_then_email_then_uid() {
 }
 
 #[test]
+fn account_display_prefers_buddy_remark_matched_by_uid_or_email() {
+    use std::collections::BTreeMap;
+    let base = super::super::models::BuddyAccount {
+        id: "wb_1".into(),
+        uid: Some("uid-1".into()),
+        email: "MING@example.com".into(),
+        ..Default::default()
+    };
+    let mut remarks = BTreeMap::new();
+    remarks.insert("wb_1".to_string(), "  工作号  ".to_string());
+    // 即便登录态昵称、邮箱都有值，账号备注仍优先展示。
+    assert_eq!(
+        account_display_with(&account(), &[base.clone()], &remarks),
+        "工作号"
+    );
+    // 备注为空时回落到登录态昵称 > 邮箱 > uid。
+    remarks.insert("wb_1".to_string(), "   ".to_string());
+    assert_eq!(
+        account_display_with(&account(), &[base.clone()], &remarks),
+        "小明"
+    );
+    assert_eq!(account_display_with(&account(), &[], &remarks), "小明");
+    // uid 为空时按邮箱大小写不敏感匹配。
+    let mut by_email = account();
+    by_email.uid = String::new();
+    by_email.nickname = String::new();
+    remarks.insert("wb_1".to_string(), "邮箱匹配备注".to_string());
+    assert_eq!(
+        account_display_with(&by_email, &[base], &remarks),
+        "邮箱匹配备注"
+    );
+}
+
+#[test]
 fn proxy_config_points_at_workbuddy_backend() {
     let cfg = build_proxy_config(8788, &account(), "test-token");
     assert_eq!(cfg.listen_port, 8788);

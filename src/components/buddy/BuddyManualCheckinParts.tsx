@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { BuddyAccount, BuddyGrowthOverview } from "./BuddyPanel.model";
+import { buddyAccountDisplayName } from "./accountDisplayName";
 
 type GrowthStreak = NonNullable<BuddyGrowthOverview["streak"]>;
 type ManualRunner = (accountId: string, accountPlatform: string) => void;
@@ -117,8 +118,8 @@ export function BuddyManualCheckinSection({
             key={acc.id}
             className="rounded-ctl border border-white/5 bg-black/20 px-2.5 py-2 min-w-0"
           >
-            <div className="text-tiny text-slate-200 truncate mb-1.5" title={acc.email}>
-              {acc.email || acc.id}
+            <div className="text-tiny text-slate-200 truncate mb-1.5" title={acc.email || acc.nickname || acc.id}>
+              {buddyAccountDisplayName(acc)}
             </div>
             <button
               type="button"
