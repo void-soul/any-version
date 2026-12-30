@@ -65,7 +65,7 @@ pub async fn buddy_import_from_local(platform: String) -> Result<Option<BuddyAcc
         }
     }
 
-    let mut saved = store::upsert_account(platform, account)?;
+    let saved = store::upsert_account(platform, account)?;
 
     // 清理同 token 的历史占位账号（email unknown / 无 uid）
     for existing in store::list_accounts(platform) {
@@ -92,17 +92,7 @@ pub async fn buddy_import_from_local(platform: String) -> Result<Option<BuddyAcc
         }
     }
 
-    // 导入后刷新一次 token（失败则保留原账号）
-    let expected_refresh = saved.refresh_token.clone();
-    match api::refresh_payload_for_account(platform, &saved).await {
-        Ok((refreshed, _quota_err)) => {
-            saved =
-                store::upsert_account_after_refresh(platform, refreshed, expected_refresh.as_deref())?;
-        }
-        Err(e) => {
-            eprintln!("[Buddy Import Local] 登录后刷新失败，保留原账号信息: {}", e);
-        }
-    }
+    // 不再主动刷新令牌：导入即用客户端当前登录态（客户端刷新后由只读同步跟随）。
     Ok(Some(saved))
 }
 
@@ -147,6 +137,7 @@ pub async fn buddy_switch_account(
         let _guard = SwitchGuard::acquire(platform)?;
         let account = store::load_account(platform, &account_id)
             .ok_or_else(|| format!("账号不存在: {}", account_id))?;
+        let account = super::client_sync::sync_account_tokens_and_persist(platform, &account);
         // 1) **只检查**客户端是否已退出：约定由用户自己关闭，程序不代关（更不会强杀），
         //    进程占用 db/会话目录，强关可能丢未落盘的会话。仍在运行 → 中止并提示手动退出。
         emit_switch_progress(Some(&app), platform, &account_id, "checking", 0, None);

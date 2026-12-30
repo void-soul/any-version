@@ -20,7 +20,8 @@ pub(crate) async fn claim_checkin(platform: BuddyPlatform, id: &str) -> Result<(
         .map(|uid| format!("uid:{uid}"))
         .unwrap_or_else(|| format!("{}:{id}", platform.as_str()));
     let guard = account_lock(key).lock_owned().await;
-    Ok((load()?, guard))
+    let account = super::super::client_sync::sync_account_tokens_and_persist(platform, &load()?);
+    Ok((account, guard))
 }
 
 pub(crate) fn resolved_checkin_streak(account: &BuddyAccount, response: &CheckinResponse, now: i64) -> i64 {

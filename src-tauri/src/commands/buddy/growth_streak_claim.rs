@@ -58,6 +58,8 @@ pub async fn buddy_growth_streak_claim(
     let platform = crate::commands::buddy::platform_from_str(&platform)?;
     let account = crate::commands::buddy::store::load_account(platform, &account_id)
         .ok_or_else(|| format!("账号不存在: {}", account_id))?;
+    let account =
+        crate::commands::buddy::client_sync::sync_account_tokens_and_persist(platform, &account);
     claim_streak_tier(&account, &tier).await
 }
 
@@ -108,7 +110,10 @@ pub async fn claim_streak_tier(
         });
     }
     if status == 401 || status == 403 {
-        return Err(format!("登录态已过期，请重新登录后再领取（http={}）", status));
+        return Err(format!(
+            "登录态已过期，请重新登录后再领取（http={}）",
+            status
+        ));
     }
     if !(200..300).contains(&status) {
         return Err(format!("领取连续登录奖励失败（http={}）: {}", status, text));
@@ -145,7 +150,8 @@ mod tests {
 
     #[test]
     fn parses_tier_reward_fields() {
-        let tier = json!({ "tier": "7d", "days": 7, "credit": 50, "energy": 2, "cards": 1, "chances": 1 });
+        let tier =
+            json!({ "tier": "7d", "days": 7, "credit": 50, "energy": 2, "cards": 1, "chances": 1 });
         let reward = parse_tier_reward(&tier);
         assert_eq!(reward.credit, Some(50));
         assert_eq!(reward.energy, Some(2));

@@ -12,7 +12,7 @@
 //!    而 `quota.rs` 把任意 401/403 直接判吊销（单次网关抖动就杀号）。
 //! 4. **未知到期每次调用都刷**：`expiresAt=0`/缺失时 `refresh_due_at` 无条件返回 true。
 
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use super::quota::{fetch_dosage_notify, fetch_payment_type};
 use super::travel::{auth_expired_error, revoked_error};
@@ -33,25 +33,20 @@ pub(super) fn token_known_expired(expires_at: Option<i64>, now_ms: i64) -> bool 
 
 /// 本轮是否跳过 dosage / payment / userResource 三个积分请求。
 ///
-/// - 刷新已被判吊销 → 跳过：refresh 都救不回来，再发只是必 401。
-/// - 令牌已知过期且本轮没刷成功 → 跳过：死令牌发出去必然 401。
-///
-/// 其余情况照发：未过期的令牌即使刷新失败也可能仍能查到配额。
-pub(super) fn should_skip_quota_requests(revoked: bool, known_expired: bool, refreshed: bool) -> bool {
-    revoked || (known_expired && !refreshed)
+/// - 刷新已被判吊销 → 跳过：再发只是必 401。
+/// - 令牌已知过期 → 跳过：死令牌发出去必然 401（Kira 不再刷新，只能等客户端同步）。
+pub(super) fn should_skip_quota_requests(revoked: bool, known_expired: bool) -> bool {
+    revoked || known_expired
 }
 
 /// 跳过积分请求时写进 `quota_query_last_error` 的原因（不带 AUTH_ 前缀：
 /// 吊销结论已经在 `status` 上，这里只解释「为什么没查」）。
 pub(super) fn quota_skip_reason(revoked: Option<&str>, known_expired: bool) -> String {
     if let Some(detail) = revoked {
-        return format!(
-            "登录态已被吊销，已跳过用量查询（{}）",
-            detail.trim()
-        );
+        return format!("登录态已被吊销，已跳过用量查询（{}）", detail.trim());
     }
     if known_expired {
-        return "访问令牌已过期且本轮刷新失败，已跳过用量查询".to_string();
+        return "访问令牌已过期，已跳过用量查询（请到对应官方客户端刷新或重新导入）".to_string();
     }
     "已跳过用量查询".to_string()
 }
@@ -97,37 +92,6 @@ pub(super) fn classify_quota_auth_failure(
     QuotaAuthFailure::Expired(detail)
 }
 
-/// 刷新诊断落盘：成功记 `lastRefreshTime` 并清掉旧错误，失败记 `lastRefreshError(+At)`。
-///
-/// 关键点：**非吊销的刷新失败也要留痕**。原先它只在配额也失败时被拼进错误文案，
-/// 配额成功就彻底消失 —— 而「刷新长期失败、靠未过期 access token 撑」正是 2026-10-23
-/// 整片 401 的前兆。
-pub(super) fn apply_refresh_diagnostics(
-    auth_raw: Option<Value>,
-    refreshed_at: Option<i64>,
-    warning: Option<&str>,
-    now_ms: i64,
-) -> Option<Value> {
-    let mut raw = auth_raw.unwrap_or_else(|| json!({}));
-    let Some(obj) = raw.as_object_mut() else {
-        return Some(raw);
-    };
-    match refreshed_at {
-        Some(ms) => {
-            obj.insert("lastRefreshTime".to_string(), json!(ms));
-            obj.remove("lastRefreshError");
-            obj.remove("lastRefreshErrorAt");
-        }
-        None => {
-            if let Some(message) = warning.map(str::trim).filter(|s| !s.is_empty()) {
-                obj.insert("lastRefreshError".to_string(), json!(message));
-                obj.insert("lastRefreshErrorAt".to_string(), json!(now_ms));
-            }
-        }
-    }
-    Some(raw)
-}
-
 /// 已判吊销且仍在冷却期内 → 批量路径跳过。
 ///
 /// 面板每次打开都会自动同步一次，不设冷却等于每次打开都把死号打成一轮 401 风暴
@@ -171,7 +135,10 @@ mod tests {
         assert_eq!(known_expiry_ms(Some(0)), None);
         assert_eq!(known_expiry_ms(Some(-1)), None);
         assert_eq!(known_expiry_ms(None), None);
-        assert_eq!(known_expiry_ms(Some(1_792_728_000_000)), Some(1_792_728_000_000));
+        assert_eq!(
+            known_expiry_ms(Some(1_792_728_000_000)),
+            Some(1_792_728_000_000)
+        );
         // 未知到期 ≠ 已过期（否则每个老账号每轮都被当成死号）
         assert!(!token_known_expired(None, 1_792_728_000_000));
         assert!(!token_known_expired(Some(0), 1_792_728_000_000));
@@ -182,14 +149,12 @@ mod tests {
     #[test]
     fn dead_accounts_skip_the_three_quota_requests() {
         // 已判吊销 → 跳过
-        assert!(should_skip_quota_requests(true, false, false));
-        assert!(should_skip_quota_requests(true, true, true));
-        // 已知过期且本轮没刷成功 → 跳过
-        assert!(should_skip_quota_requests(false, true, false));
-        // 已知过期但本轮刷成功了 → 照发（用的是新令牌）
-        assert!(!should_skip_quota_requests(false, true, true));
-        // 未过期、刷新失败 → 照发（现有令牌可能仍有效）
-        assert!(!should_skip_quota_requests(false, false, false));
+        assert!(should_skip_quota_requests(true, false));
+        assert!(should_skip_quota_requests(true, true));
+        // 已知过期 → 跳过（Kira 不再刷新）
+        assert!(should_skip_quota_requests(false, true));
+        // 未过期 → 照发
+        assert!(!should_skip_quota_requests(false, false));
     }
 
     #[test]
@@ -234,36 +199,40 @@ mod tests {
     }
 
     #[test]
-    fn refresh_warning_survives_a_successful_quota_query() {
-        // 刷新失败 → 落进 auth_raw（配额成功也留痕）
-        let raw = apply_refresh_diagnostics(None, None, Some("连接超时"), 1_000);
-        let obj = raw.unwrap();
-        assert_eq!(obj["lastRefreshError"], json!("连接超时"));
-        assert_eq!(obj["lastRefreshErrorAt"], json!(1_000));
-        assert!(obj.get("lastRefreshTime").is_none());
-
-        // 刷新成功 → 记时间并清掉旧错误
-        let raw = apply_refresh_diagnostics(Some(obj.clone()), Some(2_000), None, 3_000);
-        let obj = raw.unwrap();
-        assert_eq!(obj["lastRefreshTime"], json!(2_000));
-        assert!(obj.get("lastRefreshError").is_none());
-        assert!(obj.get("lastRefreshErrorAt").is_none());
-
-        // 空文案不写垃圾字段
-        let raw = apply_refresh_diagnostics(None, None, Some("   "), 1_000).unwrap();
-        assert!(raw.get("lastRefreshError").is_none());
-    }
-
-    #[test]
     fn revoked_cooldown_only_skips_inside_the_window() {
         let now = 1_792_728_000_000i64;
         let hour = 3_600_000;
-        assert!(revoked_cooldown_active(Some("auth_revoked"), Some(now - hour / 2), now, hour));
-        assert!(!revoked_cooldown_active(Some("auth_revoked"), Some(now - 2 * hour), now, hour));
+        assert!(revoked_cooldown_active(
+            Some("auth_revoked"),
+            Some(now - hour / 2),
+            now,
+            hour
+        ));
+        assert!(!revoked_cooldown_active(
+            Some("auth_revoked"),
+            Some(now - 2 * hour),
+            now,
+            hour
+        ));
         // 恰好到边界（差值 == 冷却期）已出冷却期
-        assert!(!revoked_cooldown_active(Some("auth_revoked"), Some(now - hour), now, hour));
+        assert!(!revoked_cooldown_active(
+            Some("auth_revoked"),
+            Some(now - hour),
+            now,
+            hour
+        ));
         // 非吊销账号不跳过；没有错误时间戳的吊销号也不跳过（让它去试一次）
-        assert!(!revoked_cooldown_active(Some("normal"), Some(now), now, hour));
-        assert!(!revoked_cooldown_active(Some("auth_revoked"), None, now, hour));
+        assert!(!revoked_cooldown_active(
+            Some("normal"),
+            Some(now),
+            now,
+            hour
+        ));
+        assert!(!revoked_cooldown_active(
+            Some("auth_revoked"),
+            None,
+            now,
+            hour
+        ));
     }
 }

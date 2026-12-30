@@ -15,6 +15,7 @@ mod api;
 mod auto_checkin;
 mod auto_travel;
 mod client_process;
+mod client_sync;
 mod codebuddy_cli;
 mod codebuddy_cn;
 mod crypto;

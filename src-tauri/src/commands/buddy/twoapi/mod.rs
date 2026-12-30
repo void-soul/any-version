@@ -16,7 +16,6 @@ pub(crate) mod keepalive_window;
 pub(crate) mod outbound_ua;
 pub(crate) mod risk_guard;
 pub(crate) mod upstream;
-mod refresh;
 mod token;
 
 use crate::proxy::types::ProxyConfig;
@@ -560,8 +559,7 @@ fn identity_changed(previous: Option<&(String, String)>, uid: &str, token: &str)
 /// 账号发请求。`credentials::Credentials::reload_if_changed` 注释里写的"每个请求前调用"
 /// 是**不成立的**：proxy 请求路径根本不碰 `Credentials`，那条路径实际上是死的。
 ///
-/// 顺带解决长期运行的 token 过期：`ensure_fresh` 原先只在启动时调一次，
-/// 现在每轮都过一遍（临近过期才真发请求）。
+/// `ensure_fresh` 每轮重读登录态文件：客户端刷新/切号后的新令牌会被读到并热更新。
 ///
 /// `initial` = 启动时写进服务的那份凭据，避免第一轮就无谓地重写一次。
 fn start_credentials_watcher(
@@ -572,12 +570,11 @@ fn start_credentials_watcher(
     let Some(handle) = crate::runtime_tasks::spawn_owned("buddy","2api-credentials",async move {
         loop {
             tokio::time::sleep(std::time::Duration::from_millis(WATCH_INTERVAL_MS)).await;
-            // ensure_fresh 内部先走 current()（含 reload_if_changed），所以客户端切号
-            // 在这一步被读到；写回仍受 mtime 保护，不会覆盖用户刚做的切换。
+            // ensure_fresh 重读登录态文件，客户端刷新令牌或切号都会在这一步被读到。
             let account = match creds.ensure_fresh().await {
                 Ok(a) => a,
                 Err(e) => {
-                    eprintln!("[2api] 巡查：读取/刷新凭据失败：{e}");
+                    eprintln!("[2api] 巡查：读取凭据失败：{e}");
                     note_sync_error(&e);
                     continue;
                 }

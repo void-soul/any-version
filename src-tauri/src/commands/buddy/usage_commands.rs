@@ -5,7 +5,19 @@ use super::*;
 /// 不设冷却等于每次打开都把死号打成一轮 401 风暴（2026-10-23 的教训之一）。
 const REVOKED_COOLDOWN_MS: i64 = 60 * 60 * 1000;
 
-// ─── Token 刷新 / 用量 ───
+/// 批量查询前用同一次客户端登录态快照合并更新的令牌（只读、不刷新）。
+fn sync_with_snapshot(
+    platform: BuddyPlatform,
+    account: BuddyAccount,
+    snapshot: Option<&BuddyAccount>,
+) -> BuddyAccount {
+    let Some(merged) = super::client_sync::merge_with_snapshot(&account, snapshot) else {
+        return account;
+    };
+    store::upsert_account(platform, merged).unwrap_or(account)
+}
+
+// ─── 用量查询（不再刷新令牌） ───
 
 #[tauri::command]
 pub async fn buddy_refresh_token(
@@ -43,8 +55,10 @@ pub async fn buddy_refresh_tokens(
             .collect()
     };
     let now_ms = chrono::Utc::now().timestamp_millis();
+    let client_snapshot = super::client_sync::client_account_snapshot(platform);
     let mut success = 0;
     for account in accounts {
+        let account = sync_with_snapshot(platform, account, client_snapshot.as_ref());
         // 与 buddy_query_all_usage 同一套冷却：已判吊销的号在冷却期内不再白发一轮 401
         // （2026-12-05 修正 —— 「刷新选中/刷新全部」此前完全没有这道闸）。
         if api::revoked_cooldown_active(
@@ -106,8 +120,10 @@ pub async fn buddy_query_all_usage(platform: String) -> Result<i32, String> {
     let platform = platform_from_str(&platform)?;
     let accounts = store::list_accounts(platform);
     let now_ms = chrono::Utc::now().timestamp_millis();
+    let client_snapshot = super::client_sync::client_account_snapshot(platform);
     let mut success = 0;
     for account in accounts {
+        let account = sync_with_snapshot(platform, account, client_snapshot.as_ref());
         // 已判吊销的账号在冷却期内跳过：面板每次打开都会自动同步一次，
         // 不设冷却等于每次打开都把死号打成一轮 401 风暴（也正是 2026-10-23 的教训之一）。
         if api::revoked_cooldown_active(

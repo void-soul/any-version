@@ -742,8 +742,8 @@ pub async fn buddy_growth_overview(
     force: Option<bool>,
 ) -> Result<GrowthOverview, String> {
     let platform = super::platform_from_str(&platform)?;
-    let account = super::store::load_account(platform, &account_id)
-        .ok_or_else(|| format!("账号不存在: {}", account_id))?;
+    let loaded = super::store::load_account(platform, &account_id).ok_or_else(|| format!("账号不存在: {}", account_id))?;
+    let account = super::client_sync::sync_account_tokens_and_persist(platform, &loaded);
     fetch_overview(&account, force.unwrap_or(false)).await
 }
 

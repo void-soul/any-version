@@ -117,51 +117,6 @@ fn revoked_refresh_errors_are_classified() {
     assert!(revoked_error("invalid_grant").starts_with(AUTH_REVOKED_PREFIX));
 }
 
-#[test]
-fn refresh_due_matches_reference_cadence() {
-    let now = 1_792_728_000_000i64; // 2026-10-23 附近
-    let day = DAY_MS;
-    let today_ms = now - 3600_000; // 今天已刷过
-    let yesterday_ms = now - day - 3600_000; // 昨天刷的
-
-    // 还有 20 天有效期 + 今天刷过 → 不刷（每日一次保活）
-    assert!(!refresh_due_at(Some(now + 20 * day), Some(today_ms), now));
-    // 还有 20 天但今天还没刷 → 刷一次保活（WorkDaddy `dailyKeepalive` 语义）
-    assert!(refresh_due_at(
-        Some(now + 20 * day),
-        Some(yesterday_ms),
-        now
-    ));
-    // 20 天 + 从没记过刷新时间 → 刷
-    assert!(refresh_due_at(Some(now + 20 * day), None, now));
-    // 临期（还剩 3 小时）→ 必刷，哪怕今天已经刷过
-    assert!(refresh_due_at(
-        Some(now + 3 * 3600_000),
-        Some(today_ms),
-        now
-    ));
-    // 已过期 → 刷
-    assert!(refresh_due_at(Some(now - 1000), Some(today_ms), now));
-    // 2026-12-05 修正：到期未知（老账号 / 第三方导入 / expiresAt=0）不再每次调用都刷，
-    // 改走每日保活 —— 今天刷过就不刷，真过期由「用量 401 → 强制刷新」那条第二跳兜住
-    assert!(!refresh_due_at(None, Some(today_ms), now));
-    assert!(!refresh_due_at(Some(0), Some(today_ms), now));
-    assert!(refresh_due_at(None, Some(yesterday_ms), now));
-    // 到期未知且从没刷过 → 刷一次换到完整信息
-    assert!(refresh_due_at(None, None, now));
-}
-
-#[test]
-fn last_refresh_time_parses_seconds_and_millis() {
-    let mut acc = sample_account_for_refresh();
-    acc.auth_raw = Some(json!({ "lastRefreshTime": 1_792_728_000i64 })); // 秒
-    assert_eq!(last_refresh_ms(&acc), Some(1_792_728_000_000));
-    acc.auth_raw = Some(json!({ "lastRefreshTime": "1792728000000" })); // 字符串毫秒
-    assert_eq!(last_refresh_ms(&acc), Some(1_792_728_000_000));
-    acc.auth_raw = Some(json!({}));
-    assert_eq!(last_refresh_ms(&acc), None);
-}
-
 fn sample_account_for_refresh() -> BuddyAccount {
     BuddyAccount {
         id: "test".into(),

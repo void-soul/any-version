@@ -135,6 +135,7 @@ pub async fn buddy_checkin_status(
     let platform = platform_from_str(&platform)?;
     let account = store::load_account(platform, &account_id)
         .ok_or_else(|| format!("账号不存在: {}", account_id))?;
+    let account = super::client_sync::sync_account_tokens_and_persist(platform, &account);
     api::get_checkin_status(
         &account.access_token,
         account.uid.as_deref(),

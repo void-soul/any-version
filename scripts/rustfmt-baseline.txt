@@ -56,7 +56,6 @@ src-tauri/src/commands/buddy/third_party_import.rs
 src-tauri/src/commands/buddy/twoapi/atrest.rs
 src-tauri/src/commands/buddy/twoapi/credentials.rs
 src-tauri/src/commands/buddy/twoapi/mod.rs
-src-tauri/src/commands/buddy/twoapi/refresh.rs
 src-tauri/src/commands/buddy/twoapi/upstream.rs
 src-tauri/src/commands/buddy/workbuddy/encrypted_session.rs
 src-tauri/src/commands/buddy/workbuddy/prepared_switch.rs

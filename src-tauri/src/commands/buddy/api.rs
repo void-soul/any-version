@@ -2,7 +2,6 @@
 //!
 //! 两个平台共用同一套协议：
 //! - 账号资料：`GET /v2/plugin/login/account?state=...`、`GET /v2/plugin/accounts`
-//! - Token 刷新：`POST /v2/plugin/auth/token/refresh`
 //! - 用量：`POST /v2/billing/meter/get-dosage-notify`、`get-payment-type`、
 //!   `get-user-resource`（企业版走 `get-enterprise-user-usage`）
 //! - 签到：`POST /v2/billing/meter/checkin-activity-status` / `daily-checkin`
@@ -11,10 +10,9 @@
 //! 仅端点域名不同：WorkBuddy = https://copilot.tencent.com，CodeBuddy CN = https://www.codebuddy.cn。
 //! 签到接口统一走 CodeBuddy CN 域名（与参考实现一致）。
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-use chrono::TimeZone;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -288,80 +286,6 @@ fn json_scalar_string(value: Option<&Value>) -> String {
         Some(Value::Number(n)) => n.to_string(),
         _ => String::new(),
     }
-}
-
-// ─── Token 刷新 ───
-
-pub async fn refresh_token(
-    platform: BuddyPlatform,
-    access_token: &str,
-    refresh_token: &str,
-    domain: Option<&str>,
-    uid: Option<&str>,
-) -> Result<Value, String> {
-    let client = build_client()?;
-    let resp = request_headers::token_refresh_request(
-        &client,
-        platform,
-        access_token,
-        refresh_token,
-        domain,
-        uid,
-    )
-    .send()
-    .await
-    .map_err(|e| format!("刷新 token 失败: {}", e))?;
-
-    // 先拿状态码与原文：401 时网关可能返回 HTML（不是 JSON），
-    // 以前直接 `.json()` 会退化成"解析刷新响应失败"，把"登录态被吊销"这个真因埋掉。
-    let status_code = resp.status();
-    let text = resp.text().await.unwrap_or_default();
-    let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-
-    if status_code == reqwest::StatusCode::UNAUTHORIZED
-        || status_code == reqwest::StatusCode::FORBIDDEN
-    {
-        let detail = body
-            .get("msg")
-            .or_else(|| body.get("message"))
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| {
-                if body.is_null() {
-                    format!("HTTP {}", status_code.as_u16())
-                } else {
-                    text.chars().take(120).collect()
-                }
-            });
-        // 数字码也要认：上游把文案换成「12153:refresh token failed」这类形态时，
-        // 只看文案会把已失效的会话当成网络错误反复重试（2026-12-05 修正）。
-        let code = body.get("code").and_then(|v| v.as_i64());
-        if is_session_dead_code(code) || is_revoked_refresh_error(&detail) || body.is_null() {
-            return Err(revoked_error(&detail));
-        }
-        return Err(format!(
-            "刷新 token 失败 (http={}): {}",
-            status_code.as_u16(),
-            detail
-        ));
-    }
-
-    let code = body.get("code").and_then(|v| v.as_i64()).unwrap_or(-1);
-    if code != 0 && code != 200 {
-        let msg = body
-            .get("message")
-            .or_else(|| body.get("msg"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("unknown error");
-        if is_session_dead_code(Some(code)) || is_revoked_refresh_error(msg) {
-            return Err(revoked_error(msg));
-        }
-        return Err(format!("刷新 token 失败 (code={}): {}", code, msg));
-    }
-
-    body.get("data")
-        .cloned()
-        .ok_or_else(|| "刷新响应缺少 data 字段".to_string())
 }
 
 mod oauth;
