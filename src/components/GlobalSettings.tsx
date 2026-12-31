@@ -29,6 +29,8 @@ import { useTranslation } from "react-i18next";
 import DataSyncPanel from "./DataSyncPanel";
 import VexGlowAvatar from "./VexGlowAvatar";
 import VexGreeting from "./VexGreeting";
+import { GitHubRepoLink } from "./GitHubRepoLink";
+import { checkGithubLatestRelease, RELEASES_LATEST_URL } from "../utils/githubRelease";
 import { type Config, type MigrateProgress, type MigrateResult, type TrayMenuConfig } from "./GlobalSettings.model";
 import { ModuleConfigRow } from "./GlobalSettings.ModuleConfigRow";
 
@@ -463,23 +465,22 @@ export default function GlobalSettings() {
         );
       }
       // 2) 兜底：GitHub REST 通知
-      const resp = await fetch(
-        "https://api.github.com/repos/void-soul/any-version/releases/latest",
-        {
-          headers: { Accept: "application/vnd.github.v3+json" },
-        },
-      );
-      if (!resp.ok) throw new Error(t("settings.checkFail", { status: resp.status }));
-      const data = await resp.json();
-      const tag = data.tag_name?.replace(/^v/, "") ?? "";
-      const currentVer = appVersion || "1.0.0";
-      if (tag && tag !== currentVer) {
-        setLatestVersion(tag);
-        setUpdateBody(data.body ?? null);
+      const result = await checkGithubLatestRelease(appVersion || "1.0.0");
+      if (result.status === "update") {
+        setLatestVersion(result.version);
+        setUpdateBody(result.body);
         setUpdateSource("github");
-      } else {
+      } else if (result.status === "latest") {
         setUpdateError(null);
         theamedAlert(t("settings.alreadyLatest"));
+      } else {
+        setUpdateError(
+          result.code === "rateLimited"
+            ? t("settings.updateRateLimited")
+            : result.code === "http"
+              ? t("settings.checkFail", { status: result.httpStatus ?? 0 })
+              : t("settings.updateCheckFail"),
+        );
       }
     } catch (e: any) {
       setUpdateError(e.message || t("settings.updateCheckFail"));
@@ -521,9 +522,7 @@ export default function GlobalSettings() {
     }
   };
 
-  const handleDownloadUpdate = () => {
-    void openUrl("https://github.com/void-soul/any-version/releases/latest");
-  };
+  const handleDownloadUpdate = () => { void openUrl(RELEASES_LATEST_URL); };
 
   return (
     <div className="flex-1 p-8 space-y-6 select-none max-w-3xl mx-auto">
@@ -656,6 +655,7 @@ export default function GlobalSettings() {
             </p>
           </div>
         </div>
+        <GitHubRepoLink />
       </div>
 
       {/* 版本检查与升级 */}

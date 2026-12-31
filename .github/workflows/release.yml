@@ -133,7 +133,8 @@ jobs:
           # what removes the duplicate-draft race. The release stays a draft
           # until the operator flips it public via `gh release edit <tag> --draft=false`.
           releaseId: ${{ needs.create-release.outputs.release_id }}
-          args: ''
+          # 仅 CI 构建开启更新产物（需要 TAURI_SIGNING_PRIVATE_KEY）；本地 tauri build 不要求私钥。
+          args: '--config src-tauri/tauri.updater.conf.json'
           # 生成带签名的更新产物（.sig）并上传 latest.json 到 release，
           # 供 tauri-plugin-updater 的 endpoints 拉取。
           includeUpdaterJson: true
@@ -158,9 +159,13 @@ jobs:
           VER="${TAG#v}"
           # `gh api releases/tags/${TAG}` does NOT return draft releases, so we
           # list all releases and filter for this tag ourselves.
+          ASSETS=$(mktemp)
+          RENAMES=$(mktemp)
+          REL_ID=$(gh api --paginate "repos/${REPO}/releases" \
+            --jq ".[] | select(.tag_name == \"${TAG}\") | .id" | sed -n '1p')
           gh api --paginate "repos/${REPO}/releases" \
-            --jq ".[] | select(.tag_name == \"${TAG}\") | .assets[] | \"\(.id)\t\(.name)\"" \
-          | while IFS=$'\t' read -r ID NAME; do
+            --jq ".[] | select(.tag_name == \"${TAG}\") | .assets[] | \"\(.id)\t\(.name)\"" > "$ASSETS"
+          while IFS=$'\t' read -r ID NAME; do
               case "$NAME" in
                 *_x64*.exe|*_x64*-setup.exe) NEW="AnyVersion_${VER}_x64-setup.exe" ;;
                 *_x64*.msi)                    NEW="AnyVersion_${VER}_x64.msi" ;;
@@ -169,5 +174,33 @@ jobs:
               if [ -n "$NEW" ] && [ "$NEW" != "$NAME" ]; then
                 echo "rename: $NAME  ->  $NEW"
                 gh api -X PATCH "repos/${REPO}/releases/assets/${ID}" -f name="$NEW" --jq '.name'
+                printf '%s\t%s\n' "$NAME" "$NEW" >> "$RENAMES"
               fi
-            done
+            done < "$ASSETS"
+
+          # tauri-action 生成的 latest.json 保存的是改名前的安装包 URL；
+          # 资源改名后必须同步改写，否则 tauri-plugin-updater 下载会 404。
+          LATEST_ASSET_ID=$(awk -F'\t' '$2 == "latest.json" { print $1; exit }' "$ASSETS")
+          if [ -n "$LATEST_ASSET_ID" ] && [ -s "$RENAMES" ]; then
+            TMP_DIR=$(mktemp -d)
+            gh api -H "Accept: application/octet-stream" \
+              "repos/${REPO}/releases/assets/${LATEST_ASSET_ID}" > "$TMP_DIR/latest.json"
+            cp "$TMP_DIR/latest.json" "$TMP_DIR/latest.orig.json"
+            python3 - "$TMP_DIR/latest.json" "$RENAMES" <<'PY'
+          import sys
+          path, renames = sys.argv[1], sys.argv[2]
+          text = open(path, encoding="utf-8").read()
+          for line in open(renames, encoding="utf-8"):
+              old, sep, new = line.rstrip("\n").partition("\t")
+              if sep and old and new:
+                  text = text.replace(old, new)
+          open(path, "w", encoding="utf-8").write(text)
+          PY
+            if ! cmp -s "$TMP_DIR/latest.orig.json" "$TMP_DIR/latest.json"; then
+              gh api -X DELETE "repos/${REPO}/releases/assets/${LATEST_ASSET_ID}"
+              gh api -X POST -H "Content-Type: application/json" \
+                "repos/${REPO}/releases/${REL_ID}/assets?name=latest.json" \
+                --input "$TMP_DIR/latest.json" > /dev/null
+              echo "patched latest.json asset URLs after rename"
+            fi
+          fi

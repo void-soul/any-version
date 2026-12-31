@@ -25,7 +25,7 @@ fn recognize(engine: &OcrEngine, bgra: &[u8], width: u32, height: u32) -> Result
     let op = engine
         .RecognizeAsync(&bitmap)
         .map_err(|e| format!("启动文字识别失败: {e}"))?;
-    let result = op.get().map_err(|e| format!("文字识别失败: {e}"))?;
+    let result = op.join().map_err(|e| format!("文字识别失败: {e}"))?;
     let lines = result
         .Lines()
         .map_err(|e| format!("读取识别结果失败: {e}"))?;
