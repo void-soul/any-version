@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   barsPlacement,
+  clampBarPosition,
   clampRect,
   intersectRect,
   localWindowRects,
@@ -156,6 +157,19 @@ describe("selection geometry", () => {
     );
     expect(narrow.top!.left).toBe(12);
     expect(narrow.bottom.left).toBe(12);
+  });
+
+  it("clampBarPosition 将手动拖动后的工具栏保持在视口内", () => {
+    const bar: BarSize = { width: 400, height: 44 };
+    const viewport = { w: 1000, h: 700 };
+    expect(clampBarPosition({ left: 200, top: 300 }, bar, viewport)).toEqual({ left: 200, top: 300 });
+    expect(clampBarPosition({ left: -50, top: -20 }, bar, viewport)).toEqual({ left: 12, top: 12 });
+    expect(clampBarPosition({ left: 9999, top: 9999 }, bar, viewport)).toEqual({ left: 588, top: 644 });
+    // 视口比工具栏还窄时贴左边距，不出现负值。
+    expect(clampBarPosition({ left: 100, top: 100 }, { width: 800, height: 44 }, { w: 600, h: 700 })).toEqual({
+      left: 12,
+      top: 100,
+    });
   });
 
   it("barsPlacement 无上方属性条（录屏态）时标注栏下方优先、不足翻上方", () => {

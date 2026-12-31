@@ -33,6 +33,7 @@ import {
   type ShortcutOverrides,
 } from "./screenshotShortcuts";
 import ToolOptionsBar from "./ToolOptionsBar";
+import RecordingOptionsBar from "./RecordingOptionsBar";
 
 const TOOLS: Array<{ kind: ToolKind; icon: typeof Square; labelKey: string }> = [
   { kind: "select", icon: MousePointer2, labelKey: "screenshot.toolSelect" },
@@ -85,6 +86,12 @@ export interface ScreenshotToolbarProps {
   onCancel: () => void;
   recordFormat?: "mp4" | "gif";
   onRecordFormatChange?: (format: "mp4" | "gif") => void;
+  /** 录制时是否把系统鼠标指针录进画面。 */
+  recordCursor?: boolean;
+  onToggleRecordCursor?: (enabled: boolean) => void;
+  /** 录制时是否叠加鼠标点击涟漪特效。 */
+  recordClickEffect?: boolean;
+  onToggleRecordClickEffect?: (enabled: boolean) => void;
   recordMode?: boolean;
   /** 录像编辑模式：隐藏 OCR/翻译/长截图/录制/贴图，保留标注与复制/保存/关闭。 */
   recorded?: boolean;
@@ -118,6 +125,7 @@ export default function ScreenshotToolbar(props: ScreenshotToolbarProps) {
     selectedNumber, hasNumbers, onStepNumber, onRenumber,
     busy, status, onCopy, onCopyFile, onSave, onSaveAs, onCancel,
     recordFormat = "mp4", onRecordFormatChange, recordMode = false, recorded = false,
+    recordCursor = true, onToggleRecordCursor, recordClickEffect = true, onToggleRecordClickEffect,
     progress = null, onEnterRecordMode, onExitRecordMode, onStartRecord, onOcr, onTranslate,
     onLongShot, onPin, applyLabel, onApply, style,
   } = props;
@@ -131,20 +139,6 @@ export default function ScreenshotToolbar(props: ScreenshotToolbarProps) {
     return key ? `${label} (${key})` : label;
   };
 
-  const formatChip = (value: "mp4" | "gif", label: string) => (
-    <button
-      type="button"
-      aria-pressed={recordFormat === value}
-      disabled={busy}
-      onClick={() => onRecordFormatChange?.(value)}
-      className={`h-7 min-w-12 rounded-md px-2 text-caption font-semibold cursor-pointer transition ${
-        recordFormat === value ? "bg-sky-500 text-white" : "text-slate-200 hover:bg-white/10"
-      }`}
-    >
-      {label}
-    </button>
-  );
-
   const recording = mode === "capture" && recordMode && !recorded;
   const exportPercent = progress === null ? 0 : Math.round(Math.min(1, Math.max(0, progress)) * 100);
 
@@ -152,34 +146,17 @@ export default function ScreenshotToolbar(props: ScreenshotToolbarProps) {
     <div style={style} className="fixed z-40 select-none">
       <div className="flex flex-col items-start gap-1">
         {recording ? (
-          <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-slate-900/95 px-2 py-1.5 shadow-xl text-slate-200">
-            <span className="px-1 text-caption text-slate-400" title={t("screenshot.recordFormat")}>
-              {t("screenshot.recordFormat")}
-            </span>
-            {formatChip("mp4", "MP4")}
-            {formatChip("gif", "GIF")}
-            <Divider />
-            <button
-              type="button"
-              title={t("screenshot.cancel")}
-              aria-label={t("screenshot.cancel")}
-              disabled={busy}
-              onClick={onExitRecordMode}
-              className={`${iconButton} text-slate-300 hover:bg-white/10`}
-            >
-              <X className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              title={t("screenshot.recordStart")}
-              aria-label={t("screenshot.recordStart")}
-              disabled={busy}
-              onClick={onStartRecord}
-              className={`${iconButton} hover:bg-white/10`}
-            >
-              <span className="h-3.5 w-3.5 rounded-full bg-red-500" />
-            </button>
-          </div>
+          <RecordingOptionsBar
+            recordFormat={recordFormat}
+            onRecordFormatChange={onRecordFormatChange}
+            recordCursor={recordCursor}
+            onToggleRecordCursor={onToggleRecordCursor}
+            recordClickEffect={recordClickEffect}
+            onToggleRecordClickEffect={onToggleRecordClickEffect}
+            busy={busy}
+            onExitRecordMode={onExitRecordMode}
+            onStartRecord={onStartRecord}
+          />
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-0.5 rounded-lg border border-white/10 bg-slate-900/95 px-2 py-1.5 shadow-xl text-slate-200">

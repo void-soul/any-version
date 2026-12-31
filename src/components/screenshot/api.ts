@@ -312,6 +312,8 @@ export function startRecording(request: {
   width: number;
   height: number;
   format: "mp4" | "gif";
+  cursor: boolean;
+  clickEffect: boolean;
 }): Promise<void> {
   return invoke("screenshot_record_start", {
     monitor: request.monitor,
@@ -320,6 +322,8 @@ export function startRecording(request: {
     width: request.width,
     height: request.height,
     format: request.format,
+    cursor: request.cursor,
+    clickEffect: request.clickEffect,
   });
 }
 

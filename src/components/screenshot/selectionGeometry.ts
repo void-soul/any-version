@@ -177,3 +177,20 @@ export function barsPlacement(
     bottom: { left: bottomLeft, top: Math.round(fallbackTop + topBar.height + SELECTION_GAP) },
   };
 }
+
+/**
+ * 手动拖动工具栏后的位置夹取：整条（含拖动手柄）保持在视口内并保留边距。
+ * 视口内放不下时贴左上边距，避免工具栏被拖出屏幕丢失。
+ */
+export function clampBarPosition(
+  pos: { left: number; top: number },
+  bar: BarSize,
+  viewport: { w: number; h: number },
+): { left: number; top: number } {
+  const maxLeft = Math.max(EDGE_MARGIN, viewport.w - bar.width - EDGE_MARGIN);
+  const maxTop = Math.max(EDGE_MARGIN, viewport.h - bar.height - EDGE_MARGIN);
+  return {
+    left: Math.round(clamp(pos.left, EDGE_MARGIN, maxLeft)),
+    top: Math.round(clamp(pos.top, EDGE_MARGIN, maxTop)),
+  };
+}

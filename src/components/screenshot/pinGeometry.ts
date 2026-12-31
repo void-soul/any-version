@@ -72,3 +72,36 @@ export function centeredResizePosition(
     y: Math.round(position.y + (currentSize.height - nextSize.height) / 2),
   };
 }
+
+/** 贴图窗口可见区域：内容未溢出时与内容同大，溢出时限制在显示器工作区内。 */
+export function capPinWindowSize(content: Size, work: Size): Size {
+  return {
+    width: Math.max(1, Math.min(content.width, Math.max(1, Math.round(work.width)))),
+    height: Math.max(1, Math.min(content.height, Math.max(1, Math.round(work.height)))),
+  };
+}
+
+/** 把内容平移量夹在可见范围内：0 表示内容左上角对齐窗口左上角，负值表示向右下滚动。 */
+export function clampPinPan(pan: Point2D, view: Size, content: Size): Point2D {
+  const minX = Math.min(0, view.width - content.width);
+  const minY = Math.min(0, view.height - content.height);
+  return {
+    x: Math.min(0, Math.max(minX, Math.round(pan.x))),
+    y: Math.min(0, Math.max(minY, Math.round(pan.y))),
+  };
+}
+
+/** 缩放后保持光标下的内容点不动时新的内容平移量（未夹取）。 */
+export function anchoredZoomPan(
+  pan: Point2D,
+  currentContent: Size,
+  pointer: Point2D,
+  nextContent: Size,
+): Point2D {
+  const fx = currentContent.width > 0 ? (pointer.x - pan.x) / currentContent.width : 0;
+  const fy = currentContent.height > 0 ? (pointer.y - pan.y) / currentContent.height : 0;
+  return {
+    x: Math.round(pointer.x - fx * nextContent.width),
+    y: Math.round(pointer.y - fy * nextContent.height),
+  };
+}

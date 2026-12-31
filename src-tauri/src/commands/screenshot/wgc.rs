@@ -108,7 +108,8 @@ pub struct WgcCapture {
 
 impl WgcCapture {
     /// 按显示器左上角物理坐标（`MonitorInfo.x/y`）定位显示器并开始捕获。
-    pub fn start_monitor(x: i32, y: i32) -> Result<Self, String> {
+    /// `cursor` 为 true 时把系统鼠标指针一并画进捕获帧（录屏用；截图/长截图传 false）。
+    pub fn start_monitor(x: i32, y: i32, cursor: bool) -> Result<Self, String> {
         if let Ok(false) = GraphicsCaptureSession::IsSupported() {
             return Err("当前系统不支持 Windows Graphics Capture".to_string());
         }
@@ -137,7 +138,7 @@ impl WgcCapture {
             invalidate_shared_device();
             format!("创建捕获会话失败: {e}")
         })?;
-        let _ = session.SetIsCursorCaptureEnabled(false);
+        let _ = session.SetIsCursorCaptureEnabled(cursor);
         let _ = session.SetIsBorderRequired(false);
         session.StartCapture().map_err(|e| {
             invalidate_shared_device();
@@ -296,7 +297,7 @@ impl Drop for WgcCapture {
 /// 用 WGC 抓取整个显示器（RGBA，尺寸与 `MonitorInfo` 一致）。
 pub fn capture_monitor(monitor: &MonitorInfo) -> Result<Vec<u8>, String> {
     let started = Instant::now();
-    let cap = WgcCapture::start_monitor(monitor.x, monitor.y)?;
+    let cap = WgcCapture::start_monitor(monitor.x, monitor.y, false)?;
     let start_ms = started.elapsed().as_millis();
     let grabbed = cap.grab_frame(1200, None);
     let total_ms = started.elapsed().as_millis();

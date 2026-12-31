@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { LogicalSize, PhysicalPosition } from "@tauri-apps/api/dpi";
 import { openDevtools } from "../shared/contextMenu";
 import {
@@ -12,16 +12,60 @@ import {
   showPinMenu,
 } from "./api";
 import {
-  anchoredZoomPosition,
-  centeredResizePosition,
+  anchoredZoomPan,
+  capPinWindowSize,
+  clampPinPan,
   clampPinZoom,
+  centeredResizePosition,
   nextPinZoom,
   zoomPercent,
   zoomScaleFromWidth,
   zoomedSize,
 } from "./pinGeometry";
 
-/** 贴图窗口：置顶显示图片；拖动移动、滚轮以光标为锚点缩放、双击关闭、右键菜单（编辑/反转/透明度/恢复大小/关闭）。 */
+interface WorkBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+async function readWorkBounds(dpr: number): Promise<WorkBounds> {
+  try {
+    const monitor = await currentMonitor();
+    if (monitor?.workArea && monitor.workArea.size.width > 0 && monitor.workArea.size.height > 0) {
+      return {
+        x: monitor.workArea.position.x,
+        y: monitor.workArea.position.y,
+        width: monitor.workArea.size.width,
+        height: monitor.workArea.size.height,
+      };
+    }
+  } catch (err) {
+    console.warn("[screenshot] 读取显示器工作区失败", err);
+  }
+  return {
+    x: 0,
+    y: 0,
+    width: Math.max(1, Math.round(window.screen.availWidth * dpr)),
+    height: Math.max(1, Math.round(window.screen.availHeight * dpr)),
+  };
+}
+
+function clampWindowPosition(
+  pos: { x: number; y: number },
+  size: { width: number; height: number },
+  work: WorkBounds,
+): { x: number; y: number } {
+  const maxX = Math.max(work.x, work.x + work.width - size.width);
+  const maxY = Math.max(work.y, work.y + work.height - size.height);
+  return {
+    x: Math.min(Math.max(pos.x, work.x), maxX),
+    y: Math.min(Math.max(pos.y, work.y), maxY),
+  };
+}
+
+/** 贴图窗口：置顶显示图片；拖动移动、滚轮以光标为锚点缩放、双击关闭、右键菜单（编辑/反转/透明度/恢复大小/关闭）。内容超出工作区时窗口封顶并支持拖动内容平移（按住 Alt 拖动仍移动窗口）。 */
 export default function ScreenshotPin() {
   const { t } = useTranslation();
   const id = Number(new URLSearchParams(window.location.search).get("id") ?? "0");
@@ -32,6 +76,7 @@ export default function ScreenshotPin() {
   const [error, setError] = useState("");
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
   const [scale, setScale] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
   const [invert, setInvert] = useState(false);
   const [opacity, setOpacity] = useState(100);
   const [zoomTag, setZoomTag] = useState(false);
@@ -44,6 +89,9 @@ export default function ScreenshotPin() {
     width: Math.max(1, Math.round(window.innerWidth * (window.devicePixelRatio || 1))),
     height: Math.max(1, Math.round(window.innerHeight * (window.devicePixelRatio || 1))),
   });
+  const contentSizeRef = useRef({ ...physicalSizeRef.current });
+  const panRef = useRef({ x: 0, y: 0 });
+  const panningRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
   const zoomQueueRef = useRef<Promise<void>>(Promise.resolve());
   const tagTimerRef = useRef<number | null>(null);
   const dragRef = useRef<{ x: number; y: number; dragging: boolean } | null>(null);
@@ -52,6 +100,17 @@ export default function ScreenshotPin() {
   const actionHandlerRef = useRef<(action: string) => void>(() => {});
   invertRef.current = invert;
   opacityRef.current = opacity;
+
+  const applyPan = (next: { x: number; y: number }) => {
+    panRef.current = next;
+    setPan(next);
+  };
+
+  const isOverflowing = () => {
+    const content = contentSizeRef.current;
+    const view = physicalSizeRef.current;
+    return content.width > view.width || content.height > view.height;
+  };
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";
@@ -103,6 +162,8 @@ export default function ScreenshotPin() {
         const nextScale = zoomScaleFromWidth(physW, dims.width);
         if (firstLoad) initialScaleRef.current = nextScale;
         scaleRef.current = nextScale;
+        contentSizeRef.current = zoomedSize(dims, nextScale);
+        applyPan({ x: 0, y: 0 });
         setNatural(dims);
         setScale(nextScale);
         setSrc(url);
@@ -144,20 +205,29 @@ export default function ScreenshotPin() {
     showZoomTag();
     zoomQueueRef.current = zoomQueueRef.current.then(async () => {
       const win = getCurrentWindow();
+      const content = zoomedSize(nat, next);
+      const work = await readWorkBounds(dpr);
+      const view = capPinWindowSize(content, work);
       const currentSize = physicalSizeRef.current;
-      const nextSize = zoomedSize(nat, next);
-      let pos = { x: 0, y: 0 };
+      let pos = { x: work.x, y: work.y };
       try {
         const outer = await win.outerPosition();
-        pos = { x: outer.x, y: outer.y };
+        pos = clampWindowPosition(
+          centeredResizePosition({ x: outer.x, y: outer.y }, currentSize, view),
+          view,
+          work,
+        );
       } catch (err) {
         console.error("[screenshot] 读取贴图位置失败", err);
       }
-      const nextPos = centeredResizePosition(pos, currentSize, nextSize);
-      physicalSizeRef.current = nextSize;
+      contentSizeRef.current = content;
+      physicalSizeRef.current = view;
+      applyPan({ x: 0, y: 0 });
       try {
-        await win.setSize(new LogicalSize(Math.max(1, nextSize.width / dpr), Math.max(1, nextSize.height / dpr)));
-        await win.setPosition(new PhysicalPosition(nextPos.x, nextPos.y));
+        await win.setSize(
+          new LogicalSize(Math.max(1, view.width / dpr), Math.max(1, view.height / dpr)),
+        );
+        await win.setPosition(new PhysicalPosition(pos.x, pos.y));
       } catch (err) {
         console.error("[screenshot] 恢复贴图尺寸失败", err);
       }
@@ -172,27 +242,41 @@ export default function ScreenshotPin() {
       const next = nextPinZoom(scaleRef.current, event.deltaY);
       if (next === scaleRef.current) return;
       const dpr = window.devicePixelRatio || 1;
-      const pointer = { x: event.clientX * dpr, y: event.clientY * dpr };
+      const client = { x: event.clientX, y: event.clientY };
       scaleRef.current = next;
       setScale(next);
       showZoomTag();
-      // 串行执行窗口尺寸/位置调整，避免连续滚轮事件读到旧的窗口位置导致漂移。
+      // 串行执行窗口尺寸/位置/平移调整，避免连续滚轮事件读到旧的窗口状态导致漂移。
       zoomQueueRef.current = zoomQueueRef.current.then(async () => {
         const win = getCurrentWindow();
-        const currentSize = physicalSizeRef.current;
-        const nextSize = zoomedSize(nat, next);
-        let pos = { x: 0, y: 0 };
+        const oldView = physicalSizeRef.current;
+        const oldContent = contentSizeRef.current;
+        const newContent = zoomedSize(nat, next);
+        const work = await readWorkBounds(dpr);
+        const newView = capPinWindowSize(newContent, work);
+        let oldPos = { x: oldView.width > 0 ? work.x : 0, y: work.y };
         try {
           const outer = await win.outerPosition();
-          pos = { x: outer.x, y: outer.y };
+          oldPos = { x: outer.x, y: outer.y };
         } catch (err) {
           console.error("[screenshot] 读取贴图位置失败", err);
         }
-        const nextPos = anchoredZoomPosition(pos, currentSize, pointer, nextSize);
-        physicalSizeRef.current = nextSize;
+        const newPos = clampWindowPosition(oldPos, newView, work);
+        const shift = { x: newPos.x - oldPos.x, y: newPos.y - oldPos.y };
+        const pointer = { x: client.x * dpr - shift.x, y: client.y * dpr - shift.y };
+        const nextPan = clampPinPan(
+          anchoredZoomPan(panRef.current, oldContent, pointer, newContent),
+          newView,
+          newContent,
+        );
+        contentSizeRef.current = newContent;
+        physicalSizeRef.current = newView;
+        applyPan(nextPan);
         try {
-          await win.setSize(new LogicalSize(Math.max(1, nextSize.width / dpr), Math.max(1, nextSize.height / dpr)));
-          await win.setPosition(new PhysicalPosition(nextPos.x, nextPos.y));
+          await win.setSize(
+            new LogicalSize(Math.max(1, newView.width / dpr), Math.max(1, newView.height / dpr)),
+          );
+          await win.setPosition(new PhysicalPosition(newPos.x, newPos.y));
         } catch (err) {
           console.error("[screenshot] 调整贴图尺寸失败", err);
         }
@@ -257,11 +341,35 @@ export default function ScreenshotPin() {
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
+    if (isOverflowing() && !event.altKey) {
+      panningRef.current = {
+        x: event.clientX,
+        y: event.clientY,
+        panX: panRef.current.x,
+        panY: panRef.current.y,
+      };
+      event.currentTarget.setPointerCapture(event.pointerId);
+      return;
+    }
     dragRef.current = { x: event.clientX, y: event.clientY, dragging: false };
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const panning = panningRef.current;
+    if (panning) {
+      const dpr = window.devicePixelRatio || 1;
+      const dx = (event.clientX - panning.x) * dpr;
+      const dy = (event.clientY - panning.y) * dpr;
+      applyPan(
+        clampPinPan(
+          { x: panning.panX + dx, y: panning.panY + dy },
+          physicalSizeRef.current,
+          contentSizeRef.current,
+        ),
+      );
+      return;
+    }
     const drag = dragRef.current;
     if (!drag || drag.dragging) return;
     if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) <= 3) return;
@@ -272,6 +380,7 @@ export default function ScreenshotPin() {
   };
 
   const handlePointerUp = () => {
+    panningRef.current = null;
     dragRef.current = null;
   };
 
@@ -293,6 +402,10 @@ export default function ScreenshotPin() {
     ).catch((err) => console.error("[screenshot] 弹出贴图菜单失败", err));
   };
 
+  const dpr = window.devicePixelRatio || 1;
+  const content = natural ? zoomedSize(natural, scale) : null;
+  const panStyle = `translate(${pan.x / dpr}px, ${pan.y / dpr}px)`;
+
   if (error) {
     return (
       <div
@@ -313,43 +426,57 @@ export default function ScreenshotPin() {
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
       onDoubleClick={closeSelf}
       onContextMenu={handleContextMenu}
-      style={{ background: "transparent" }}
+      style={{ background: "transparent", cursor: isOverflowing() ? "grab" : undefined }}
     >
-      {src && natural &&
-        (isVideo ? (
-          <video
-            ref={videoRef}
-            src={src}
-            autoPlay
-            loop
-            muted
-            playsInline
-            style={{
-              width: "100%",
-              height: "100%",
-              display: "block",
-              objectFit: "fill",
-              pointerEvents: "none",
-              userSelect: "none",
-            }}
-          />
-        ) : (
-          <img
-            src={src}
-            alt=""
-            draggable={false}
-            style={{
-              width: "100%",
-              height: "100%",
-              display: "block",
-              userSelect: "none",
-              opacity: opacity / 100,
-              filter: invert ? "invert(1)" : undefined,
-            }}
-          />
-        ))}
+      {src && natural && content && (
+        <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
+          {isVideo ? (
+            <video
+              ref={videoRef}
+              src={src}
+              autoPlay
+              loop
+              muted
+              playsInline
+              style={{
+                position: "absolute",
+                left: 0,
+                top: 0,
+                width: `${content.width / dpr}px`,
+                height: `${content.height / dpr}px`,
+                maxWidth: "none",
+                display: "block",
+                transform: panStyle,
+                objectFit: "fill",
+                pointerEvents: "none",
+                userSelect: "none",
+              }}
+            />
+          ) : (
+            <img
+              src={src}
+              alt=""
+              draggable={false}
+              style={{
+                position: "absolute",
+                left: 0,
+                top: 0,
+                width: `${content.width / dpr}px`,
+                height: `${content.height / dpr}px`,
+                maxWidth: "none",
+                display: "block",
+                transform: panStyle,
+                userSelect: "none",
+                opacity: opacity / 100,
+                filter: invert ? "invert(1)" : undefined,
+              }}
+            />
+          )}
+        </div>
+      )}
       {zoomTag && (
         <div className="pointer-events-none absolute bottom-1.5 right-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-caption text-white select-none">
           {zoomPercent(scale)}%

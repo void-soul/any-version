@@ -14,6 +14,9 @@ use super::capture::MonitorInfo;
 use super::record_codec::{encode_media, scale_rgba_nearest, unique_media_path};
 use super::{record_export, windows};
 
+#[path = "record_click.rs"]
+mod record_click;
+
 /// 录屏采样帧率。
 const RECORD_FPS: u32 = 10;
 /// 录制画面最大边长（超出时按整图缩放，控制内存与编码耗时）。
@@ -137,6 +140,8 @@ struct RecorderRequest {
     width: u32,
     height: u32,
     format: String,
+    cursor: bool,
+    click_effect: bool,
 }
 
 enum RecordOutcome {
@@ -152,8 +157,19 @@ enum RecordOutcome {
 fn run_recorder(req: &RecorderRequest) -> Result<RecordOutcome, String> {
     let (dw, dh) = scaled_dims(req.width, req.height, MAX_RECORD_SIDE);
     let interval = Duration::from_millis(1000 / RECORD_FPS as u64);
-    let cap = super::wgc::WgcCapture::start_monitor(req.info.x, req.info.y)?;
+    let cap = super::wgc::WgcCapture::start_monitor(req.info.x, req.info.y, req.cursor)?;
+    let click_overlay = if req.click_effect {
+        Some(record_click::ClickOverlay::start())
+    } else {
+        None
+    };
     let region = (req.x, req.y, req.width, req.height);
+    let screen_region = (
+        req.info.x + req.x as i32,
+        req.info.y + req.y as i32,
+        req.width,
+        req.height,
+    );
     let started = Instant::now();
     let max_frames = MAX_DURATION_SECS * RECORD_FPS as u64;
     let mut frames: Vec<Vec<u8>> = Vec::new();
@@ -187,7 +203,10 @@ fn run_recorder(req: &RecorderRequest) -> Result<RecordOutcome, String> {
         REC_ELAPSED_MS.store(started.elapsed().as_millis() as u64, Ordering::SeqCst);
         match cap.grab_frame(0, Some(region)) {
             Ok(rgba) => {
-                let scaled = scale_rgba_nearest(&rgba, req.width, req.height, dw, dh);
+                let mut scaled = scale_rgba_nearest(&rgba, req.width, req.height, dw, dh);
+                if let Some(overlay) = &click_overlay {
+                    overlay.paint(&mut scaled, dw, dh, screen_region);
+                }
                 last_frame = Some(scaled.clone());
                 frames.push(scaled);
                 REC_FRAMES.store(frames.len() as u32, Ordering::SeqCst);
@@ -209,6 +228,7 @@ fn run_recorder(req: &RecorderRequest) -> Result<RecordOutcome, String> {
         }
     }
     drop(cap);
+    drop(click_overlay);
     REC_ELAPSED_MS.store(started.elapsed().as_millis() as u64, Ordering::SeqCst);
     if REC_CANCEL.load(Ordering::SeqCst) {
         return Ok(RecordOutcome::Cancelled);
@@ -288,6 +308,8 @@ pub async fn screenshot_record_start(
     width: u32,
     height: u32,
     format: String,
+    cursor: bool,
+    click_effect: bool,
 ) -> Result<(), String> {
     crate::runtime_tasks::require_enabled("screenshot")?;
     let fmt = match format.trim().to_ascii_lowercase().as_str() {
@@ -366,6 +388,8 @@ pub async fn screenshot_record_start(
         width,
         height,
         format: fmt.clone(),
+        cursor,
+        click_effect,
     };
     let app_for_task = app.clone();
     std::thread::spawn(move || {

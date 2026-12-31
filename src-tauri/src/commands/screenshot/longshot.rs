@@ -209,7 +209,7 @@ fn run_longshot(
     }
     let row_bytes = w as usize * 4;
     let region = (req.x, req.y, w, h);
-    let cap = super::wgc::WgcCapture::start_monitor(monitor.x, monitor.y)?;
+    let cap = super::wgc::WgcCapture::start_monitor(monitor.x, monitor.y, false)?;
     let first = cap.grab_frame(1500, Some(region))?;
     if first.len() != row_bytes * h as usize {
         return Err("抓屏画面尺寸不匹配".to_string());

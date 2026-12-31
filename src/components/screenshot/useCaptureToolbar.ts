@@ -39,6 +39,10 @@ interface CaptureToolbarOptions {
   setRecordMode: Dispatch<SetStateAction<boolean>>;
   recordFormat: "mp4" | "gif";
   setRecordFormat: Dispatch<SetStateAction<"mp4" | "gif">>;
+  recordCursor: boolean;
+  setRecordCursor: Dispatch<SetStateAction<boolean>>;
+  recordClickEffect: boolean;
+  setRecordClickEffect: Dispatch<SetStateAction<boolean>>;
   onStartRecord: () => void;
   onOcr: () => void;
   onTranslate: () => void;
@@ -93,6 +97,10 @@ export function useCaptureToolbar(options: CaptureToolbarOptions): ScreenshotToo
     onRenumber: () => setHistory(renumberAll),
     recordFormat: options.recordFormat,
     onRecordFormatChange: options.setRecordFormat,
+    recordCursor: options.recordCursor,
+    onToggleRecordCursor: options.setRecordCursor,
+    recordClickEffect: options.recordClickEffect,
+    onToggleRecordClickEffect: options.setRecordClickEffect,
     recordMode: options.recordMode,
     recorded: options.recorded,
     progress: actions.progress,

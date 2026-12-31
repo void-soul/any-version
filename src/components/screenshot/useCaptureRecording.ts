@@ -13,6 +13,8 @@ export function useCaptureRecording(monitor: ScreenshotMonitor) {
   const { t } = useTranslation();
   const [recordMode, setRecordMode] = useState(false);
   const [recordFormat, setRecordFormat] = useState<"mp4" | "gif">("mp4");
+  const [recordCursor, setRecordCursor] = useState(true);
+  const [recordClickEffect, setRecordClickEffect] = useState(true);
   const [recording, setRecording] = useState(false);
   const [recorded, setRecorded] = useState<RecordingReadyEvent | null>(null);
   const [status, setStatus] = useState({ message: "", seq: 0 });
@@ -68,6 +70,8 @@ export function useCaptureRecording(monitor: ScreenshotMonitor) {
       width: Math.max(1, Math.round(crop.width)),
       height: Math.max(1, Math.round(crop.height)),
       format: recordFormat,
+      cursor: recordCursor,
+      clickEffect: recordClickEffect,
     }).catch((err) => {
       setRecording(false);
       reportStatus(String(err));
@@ -79,6 +83,10 @@ export function useCaptureRecording(monitor: ScreenshotMonitor) {
     setRecordMode,
     recordFormat,
     setRecordFormat,
+    recordCursor,
+    setRecordCursor,
+    recordClickEffect,
+    setRecordClickEffect,
     recording,
     recorded,
     statusMessage: status.message,
