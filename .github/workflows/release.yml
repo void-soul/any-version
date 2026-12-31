@@ -102,9 +102,10 @@ jobs:
           node-version: 22
           cache: 'pnpm'
 
-      # Pinned to 1.93 — see comment in ci.yml. Keep both files in lockstep.
-      - name: Install Rust 1.93 (pinned)
-        uses: dtolnay/rust-toolchain@1.93
+      # 与 ci.yml 保持一致用 stable：锁定 1.93 时，新依赖（tauri-plugin-dialog 2.9 / fs 2.8 需 1.94、
+      # cargo-platform 0.3.5 需 1.97）会在 cargo metadata 阶段直接报 MSRV 错误导致构建失败。
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -131,7 +132,8 @@ jobs:
           # Using releaseId (instead of tagName/releaseDraft) makes tauri-action
           # upload to the EXISTING release rather than create its own — this is
           # what removes the duplicate-draft race. The release stays a draft
-          # until the operator flips it public via `gh release edit <tag> --draft=false`.
+          # until the `publish` job below verifies the uploaded assets and
+          # flips it public automatically.
           releaseId: ${{ needs.create-release.outputs.release_id }}
           # 仅 CI 构建开启更新产物（需要 TAURI_SIGNING_PRIVATE_KEY）；本地 tauri build 不要求私钥。
           args: '--config src-tauri/tauri.updater.conf.json'
@@ -204,3 +206,51 @@ jobs:
               echo "patched latest.json asset URLs after rename"
             fi
           fi
+
+  publish:
+    # 资产上传、改名与 latest.json 改写全部完成后，确认安装包与更新元数据齐全，
+    # 再把草稿 Release 转正；任何一步失败都不会公开，避免发布出空 Release 或坏掉自动更新。
+    needs: [create-release, rename-assets]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Verify assets and publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          REL_ID: ${{ needs.create-release.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          VER="${TAG#v}"
+          NAMES=$(gh api --paginate "repos/${REPO}/releases/${REL_ID}/assets" --jq '.[].name')
+          echo "$NAMES"
+          printf '%s\n' "$NAMES" | grep -Eq 'AnyVersion_.*_x64-setup\.exe$' || { echo "缺少 x64 安装包 (exe)"; exit 1; }
+          printf '%s\n' "$NAMES" | grep -Eq 'AnyVersion_.*_x64\.msi$' || { echo "缺少 x64 安装包 (msi)"; exit 1; }
+          printf '%s\n' "$NAMES" | grep -Fxq 'latest.json' || { echo "缺少 latest.json"; exit 1; }
+
+          # latest.json 里的版本号必须跟本次 tag 一致，防止误发布旧构建。
+          LATEST_URL=$(gh api "repos/${REPO}/releases/${REL_ID}/assets" \
+            --jq '.[] | select(.name == "latest.json") | .url')
+          TMP_LATEST=$(mktemp)
+          gh api -H "Accept: application/octet-stream" "$LATEST_URL" > "$TMP_LATEST"
+          python3 - "$TMP_LATEST" "$VER" <<'PY'
+          import json
+          import sys
+
+          path, expected = sys.argv[1], sys.argv[2]
+          data = json.load(open(path, encoding="utf-8"))
+          platform = data.get("platforms", {}).get("windows-x86_64", {})
+          version = data.get("version")
+          if version != expected:
+              raise SystemExit(f"latest.json version mismatch: {version} != {expected}")
+          if not platform.get("signature"):
+              raise SystemExit("latest.json is missing the updater signature")
+          if not platform.get("url"):
+              raise SystemExit("latest.json is missing the updater url")
+          print("latest.json ok", platform["url"])
+          PY
+
+          gh api -X PATCH "repos/${REPO}/releases/${REL_ID}" -F draft=false --jq '.html_url'
+          echo "published ${TAG}"
