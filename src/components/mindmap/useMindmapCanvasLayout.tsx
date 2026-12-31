@@ -18,7 +18,10 @@ export function useMindmapCanvasLayout({ full, measuredMap, hlDepth, fitView, tr
 
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // 多选：Shift 框选 / Ctrl 点选会经 React Flow 的 select 变更维护这里的 id 列表；
+  // selectedId 取最后一个作为「主选中」（驱动关联高亮、键盘导航、聚焦等既有逻辑）。
+  const [selectedIds, setSelectedIdsState] = useState<string[]>([]);
+  const selectedId = selectedIds.length > 0 ? selectedIds[selectedIds.length - 1] : null;
 
   const treeListRef = useRef<HTMLDivElement | null>(null);
 
@@ -30,6 +33,31 @@ export function useMindmapCanvasLayout({ full, measuredMap, hlDepth, fitView, tr
   const links = useMemo(() => full.links ?? [], [full.links]);
 
   const byId = useMemo(() => new Map(graphNodes.map((n) => [n.id, n])), [graphNodes]);
+
+  /** 单选/清空选择（保持既有调用点语义不变）。 */
+  const setSelectedId = useCallback((id: string | null) => {
+    setSelectedIdsState(id ? [id] : []);
+  }, []);
+
+  /** 应用 React Flow 发来的 select 变更（框选 / Ctrl 点选 / 空白处取消选择）。 */
+  const applySelectionChanges = useCallback((changes: { id: string; selected: boolean }[]) => {
+    setSelectedIdsState(prev => {
+      let changed = false;
+      const next = prev.filter(id => {
+        const hit = changes.find(ch => ch.id === id && !ch.selected);
+        if (hit) changed = true;
+        return !hit;
+      });
+      const set = new Set(next);
+      for (const ch of changes) {
+        if (!ch.selected || !byId.has(ch.id) || set.has(ch.id)) continue;
+        set.add(ch.id);
+        next.push(ch.id);
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [byId]);
 
   // 布局方向（画布级设置）：切换后自动重排并持久化；初始值取该文档保存的方向
   const [dir, setDir] = useState<LayoutDir>(() => (isLayoutDir(full.document.layoutDir) ? full.document.layoutDir : "lr"));
@@ -273,6 +301,8 @@ export function useMindmapCanvasLayout({ full, measuredMap, hlDepth, fitView, tr
     setCollapsed,
     selectedId,
     setSelectedId,
+    selectedIds,
+    applySelectionChanges,
     treeListRef,
     graphNodes,
     stickers,

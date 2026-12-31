@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use super::groups::{MindmapBoundary, MindmapSummary};
+
 // ─── 文档 ───
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -405,6 +407,12 @@ pub struct DocumentFull {
     /// 自由关系线（旧数据/旧前端可为空）
     #[serde(default)]
     pub links: Vec<MindmapLink>,
+    /// 概要括线标注（旧数据可为空）
+    #[serde(default)]
+    pub summaries: Vec<MindmapSummary>,
+    /// 外框标注（旧数据可为空）
+    #[serde(default)]
+    pub boundaries: Vec<MindmapBoundary>,
 }
 
 /// 某个视图生成失败的原因（不影响其它已成功的视图）

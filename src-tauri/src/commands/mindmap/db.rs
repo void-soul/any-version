@@ -68,6 +68,7 @@ fn build_connection() -> Result<rusqlite::Connection, String> {
         );
         CREATE INDEX IF NOT EXISTS idx_mm_agent_messages_session ON mindmap_agent_messages(session_id);
     "#).map_err(|e| format!("初始化思维导图表失败: {}", e))?;
+    super::groups::ensure_schema(&conn)?;
 
     // 旧版本贴纸表没有 image_data，启动时幂等补列，保留已有文字贴纸。
     let sticker_cols: Vec<String> = conn.prepare("PRAGMA table_info(mindmap_stickers)")
@@ -342,14 +343,12 @@ pub fn delete_document(id: &str) -> Result<(), String> {
     with_conn(|c| { sql(c.execute("DELETE FROM mindmap_documents WHERE id=?1", rusqlite::params![id]))?; Ok(()) })
 }
 
-fn touch_document_inner(c: &rusqlite::Connection, id: &str) -> Result<(), String> {
+pub(crate) fn touch_document_inner(c: &rusqlite::Connection, id: &str) -> Result<(), String> {
     sql(c.execute("UPDATE mindmap_documents SET updated_at=?1 WHERE id=?2", rusqlite::params![now_ts(), id]))?;
     Ok(())
 }
 
-pub fn touch_document(id: &str) -> Result<(), String> {
-    with_conn(|c| touch_document_inner(c, id))
-}
+pub fn touch_document(id: &str) -> Result<(), String> { with_conn(|c| touch_document_inner(c, id)) }
 
 // ─── AI Agent 会话（按文档持久化）───
 
@@ -583,6 +582,7 @@ pub fn delete_node(document_id: &str, node_id: &str) -> Result<(), String> {
             // 连带删除与这些节点相关的额外连线（作为来源或目标）
             sql(c.execute("DELETE FROM mindmap_links WHERE source_id=?1 OR target_id=?1", rusqlite::params![id]))?;
         }
+        super::groups::detach_deleted_nodes(c, document_id, &ids)?;
         touch_document_inner(c, document_id)?;
         Ok(())
     })
@@ -687,8 +687,8 @@ pub fn load_full(document_id: &str) -> Result<Option<DocumentFull>, String> {
         let mut s = c.prepare("SELECT id,name,description,source_type,source_desc,folder_id,background_texture,layout_dir,created_at,updated_at,ai_imports,ai_input_tokens,ai_output_tokens,project_dir FROM mindmap_documents WHERE id=?1").map_err(|e| e.to_string())?;
         let mut rows = s.query_map(rusqlite::params![document_id], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?,r.get::<_,Option<String>>(5)?,r.get::<_,String>(6)?,r.get::<_,String>(7)?,r.get::<_,String>(8)?,r.get::<_,String>(9)?,r.get::<_,i64>(10)?,r.get::<_,i64>(11)?,r.get::<_,i64>(12)?,r.get::<_,Option<String>>(13)?))).map_err(|e| e.to_string())?;
         if let Some(Ok((id,name,desc,st,sd,fid,bt,ld,ca,ua,aii,ait,aot,pd))) = rows.next() {
-            let n = list_nodes_inner(c, &id)?; let sc = list_stickers_inner(c, &id)?; let lk = list_links_inner(c, &id)?;
-            Ok(Some(DocumentFull { document: MindmapDocument { id, name, description: desc, source_type: st, source_desc: sd, folder_id: fid, background_texture: bt, layout_dir: ld, node_count: n.len(), sticker_count: sc.len(), ai_imports: aii, ai_input_tokens: ait, ai_output_tokens: aot, project_dir: pd, created_at: ca, updated_at: ua }, nodes: n, stickers: sc, links: lk }))
+            let n = list_nodes_inner(c, &id)?; let sc = list_stickers_inner(c, &id)?; let lk = list_links_inner(c, &id)?; let su = super::groups::list_summaries_inner(c, &id)?; let bd = super::groups::list_boundaries_inner(c, &id)?;
+            Ok(Some(DocumentFull { document: MindmapDocument { id, name, description: desc, source_type: st, source_desc: sd, folder_id: fid, background_texture: bt, layout_dir: ld, node_count: n.len(), sticker_count: sc.len(), ai_imports: aii, ai_input_tokens: ait, ai_output_tokens: aot, project_dir: pd, created_at: ca, updated_at: ua }, nodes: n, stickers: sc, links: lk, summaries: su, boundaries: bd }))
         } else { Ok(None) }
     })
 }

@@ -88,6 +88,33 @@ export interface MindmapLink {
   updatedAt: string;
 }
 
+// ─── 概要 / 外框分组标注 ───
+
+/** 概要：同一父级下一组同级节点右侧的括线标注 + 可编辑标签。 */
+export interface MindmapSummary {
+  id: string;
+  documentId: string;
+  /** 被覆盖节点共同的父节点（根级同级为 null） */
+  parentId: string | null;
+  /** 被覆盖的节点 id（保持顺序） */
+  nodeIds: string[];
+  label: string;
+  color: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 外框：圈住所选节点自身（不含子节点）的圆角虚线框 + 文字说明。 */
+export interface MindmapBoundary {
+  id: string;
+  documentId: string;
+  nodeIds: string[];
+  label: string;
+  color: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 // ─── 完整负载 ───
 
 export interface DocumentFull {
@@ -96,6 +123,10 @@ export interface DocumentFull {
   stickers: MindmapSticker[];
   /** 自由关系线（旧数据可能为空） */
   links?: MindmapLink[];
+  /** 概要标注（旧数据可能为空） */
+  summaries?: MindmapSummary[];
+  /** 外框标注（旧数据可能为空） */
+  boundaries?: MindmapBoundary[];
 }
 
 /** 一次 AI 导入运行（或单个视图）的 token 消耗统计。 */
@@ -214,6 +245,26 @@ export interface DeleteLinkInput {
   linkId: string;
 }
 
+export interface UpsertSummaryInput {
+  documentId: string;
+  summary: MindmapSummary;
+}
+
+export interface DeleteSummaryInput {
+  documentId: string;
+  summaryId: string;
+}
+
+export interface UpsertBoundaryInput {
+  documentId: string;
+  boundary: MindmapBoundary;
+}
+
+export interface DeleteBoundaryInput {
+  documentId: string;
+  boundaryId: string;
+}
+
 export interface AiProjectInput {
   documentId: string;
   projectPath: string;
@@ -297,6 +348,11 @@ export const mmApi = {
 
   upsertLink: (i: UpsertLinkInput) => invoke<void>("mm_upsert_link", { input: i }),
   deleteLink: (i: DeleteLinkInput) => invoke<void>("mm_delete_link", { input: i }),
+
+  upsertSummary: (i: UpsertSummaryInput) => invoke<void>("mm_upsert_summary", { input: i }),
+  deleteSummary: (i: DeleteSummaryInput) => invoke<void>("mm_delete_summary", { input: i }),
+  upsertBoundary: (i: UpsertBoundaryInput) => invoke<void>("mm_upsert_boundary", { input: i }),
+  deleteBoundary: (i: DeleteBoundaryInput) => invoke<void>("mm_delete_boundary", { input: i }),
 
   exportMd: (id: string) => invoke<string>("mm_export_markdown", { documentId: id }),
   aiFromProject: (i: AiProjectInput) => invoke<AiImportResult>("mm_ai_from_project", { input: i }),

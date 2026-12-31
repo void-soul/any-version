@@ -50,6 +50,8 @@ fn write_ops_are_reflected_in_the_snapshot() {
         nodes: vec![node_for_snapshot("r", None, "根")],
         links: vec![],
         stickers: vec![],
+        summaries: vec![],
+        boundaries: vec![],
     };
 
     // 加子节点 → 快照里能查到，且大纲能列出它

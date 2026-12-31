@@ -55,6 +55,13 @@ export function useMindmapHistory({ full, setFull, setDocs, setError }: {
         const snapLinks = new Set((snap.links ?? []).map(l => l.id));
         for (const l of (cur.links ?? [])) if (!snapLinks.has(l.id)) { await mmApi.deleteLink({ documentId: snap.document.id, linkId: l.id }); }
         for (const l of (snap.links ?? [])) { await mmApi.upsertLink({ documentId: snap.document.id, link: l }); }
+        // 概要 / 外框分组标注按快照对齐
+        const snapSummaries = new Set((snap.summaries ?? []).map(s => s.id));
+        for (const s of (cur.summaries ?? [])) if (!snapSummaries.has(s.id)) { await mmApi.deleteSummary({ documentId: snap.document.id, summaryId: s.id }); }
+        for (const s of (snap.summaries ?? [])) { await mmApi.upsertSummary({ documentId: snap.document.id, summary: s }); }
+        const snapBoundaries = new Set((snap.boundaries ?? []).map(b => b.id));
+        for (const b of (cur.boundaries ?? [])) if (!snapBoundaries.has(b.id)) { await mmApi.deleteBoundary({ documentId: snap.document.id, boundaryId: b.id }); }
+        for (const b of (snap.boundaries ?? [])) { await mmApi.upsertBoundary({ documentId: snap.document.id, boundary: b }); }
       } catch (e) {
         // 本地已恢复，但持久化失败：明确告知用户，避免数据丢失后无从排查
         console.error("[mindmap] 撤销/重做持久化失败:", e);

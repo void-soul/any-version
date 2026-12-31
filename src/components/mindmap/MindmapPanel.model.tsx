@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { BaseEdge, EdgeLabelRenderer, Handle, Position, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { EDGE_STYLES, edgePath, type EdgeStyle } from "../../utils/graphEdgeStyle";
-import { EDGE_FLOW_CLASS, EDGE_GLOW_CLASS, headerTint, highlightColor, neonRing, neonTextGlow } from "../../utils/graphHighlight";
+import { EDGE_FLOW_CLASS, EDGE_GLOW_CLASS, EDGE_TREE_FLOW_CLASS, EDGE_TREE_GLOW_CLASS, EDGE_TREE_SOLID_CLASS, headerTint, highlightColor, neonRing, neonTextGlow } from "../../utils/graphHighlight";
 import { Brain, File, Image, Trash2, X, Plus, Eye, ChevronDown, ChevronRight, ChevronsRight, Code2, FileText, ListTree, RotateCcw, RotateCw, ArrowLeft, ArrowRight, ArrowUp, ArrowDown } from "lucide-react";
 import { DocumentFull, MindmapFolder, MindmapNode, MindmapSticker, kindColor } from "./types";
 import { type LayoutDir } from "./layout";
@@ -89,7 +89,7 @@ export const ZOOM_HIDE_TEXT = 0.45;
 
 /** 节点卡片数据：标题 + 描述区（文件列表可点击跳转）。
  *  连线不再带文字标签（旧 PortChip 类别胶囊已移除，仅保留连接点色块）。 */
-export type FlowNodeData = { node: MindmapNode; selected: boolean; /** 与选中节点相连（层级由「高亮层级」偏好决定，默认直接父 / 子）：点亮但比选中弱一档 */ related?: boolean; /** 选中了别人而自己不在其关联范围：压暗，把注意力收到选中项上 */ dimmed?: boolean; /** 高亮强度倍率（画布外观浮层）：环 / 辉光 / 表头底色按它缩放 */ hlBoost?: number; /** 无关项的透明度（按「淡化强度」算出来，不再写死 opacity-35） */ dimOpacity?: number; hasChildren: boolean; collapsed: boolean; hiddenCount: number; hideText: boolean; parentColor: string | null; targetPosition: Position; sourcePosition: Position; projectRoot: string | null; onSelect: () => void; onOpenDetail: () => void; onToggle: () => void; onAddChild: () => void; onPreview: (e: React.MouseEvent) => void; onPreviewEnd: () => void; onDelete: () => void; onContextMenu: (e: React.MouseEvent) => void; };
+export type FlowNodeData = { node: MindmapNode; selected: boolean; /** 与选中节点相连（层级由「高亮层级」偏好决定，默认直接父 / 子）：点亮但比选中弱一档 */ related?: boolean; /** 选中了别人而自己不在其关联范围：压暗，把注意力收到选中项上 */ dimmed?: boolean; /** 高亮强度倍率（画布外观浮层）：环 / 辉光 / 表头底色按它缩放 */ hlBoost?: number; /** 无关项的透明度（按「淡化强度」算出来，不再写死 opacity-35） */ dimOpacity?: number; hasChildren: boolean; collapsed: boolean; hiddenCount: number; hideText: boolean; parentColor: string | null; targetPosition: Position; sourcePosition: Position; projectRoot: string | null; onSelect: (e: React.MouseEvent) => void; onOpenDetail: () => void; onToggle: () => void; onAddChild: () => void; onPreview: (e: React.MouseEvent) => void; onPreviewEnd: () => void; onDelete: () => void; onContextMenu: (e: React.MouseEvent) => void; };
 
 export const FlowNode = memo(function FlowNode({ data }: NodeProps<Node<FlowNodeData>>) {
   const { t } = useTranslation();
@@ -234,10 +234,15 @@ export const ColorEdge = memo(function ColorEdge({ id, sourceX, sourceY, targetX
   return (<>
     <defs><linearGradient id={gid} x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stopColor={color} /><stop offset="100%" stopColor="#f8fafc" /></linearGradient></defs>
     {/* 光晕层：必须显式关掉 dasharray —— React Flow 的 `.animated path` 是「所有 path」，
-        不关的话这道光晕会被一起打成流动虚线，观感变脏 */}
-    <path d={path} fill="none" stroke={color} strokeWidth={rel ? (width ?? 2.2) * 2.2 : 3} opacity={dim ? 0.03 : rel ? 0.22 : 0.12} className={EDGE_GLOW_CLASS} style={glow ? { filter: glow } : undefined} />
-    {/* 内层实线：流转动画挂在这条上（仅当这条边被标记 animated 时才真的动） */}
-    <path d={path} fill="none" stroke={dim && stroke ? stroke : `url(#${gid})`} strokeWidth={width ?? 1.5} strokeLinecap="round" markerEnd={arrow ? `url(#arrow-${gid})` : undefined} opacity={dim ? 0.4 : 1} className={EDGE_FLOW_CLASS} />
+        不关的话这道光晕会被一起打成流动虚线，观感变脏。层级线高亮时改用呼吸光晕（树边实线 + 光晕明暗变化），
+        与关系线高亮的流动虚线区分开 */}
+    <path d={path} fill="none" stroke={color} strokeWidth={rel ? (width ?? 2.2) * 2.2 : 3} opacity={dim ? 0.03 : rel ? 0.22 : 0.12} className={`${EDGE_GLOW_CLASS}${rel ? ` ${EDGE_TREE_GLOW_CLASS}` : ""}`} style={glow ? { filter: glow } : undefined} />
+    {/* 内层实线：层级线始终实线；高亮动画改在光晕层做呼吸，和关系线的流动虚线一眼可分 */}
+    <path d={path} fill="none" stroke={dim && stroke ? stroke : `url(#${gid})`} strokeWidth={width ?? 1.5} strokeLinecap="round" markerEnd={arrow ? `url(#arrow-${gid})` : undefined} opacity={dim ? 0.4 : 1} className={EDGE_TREE_SOLID_CLASS} />
+    {/* 层级线高亮时的方向光点：沿 path（父→子）方向流动的小圆点，与关系线的流动虚线区分 */}
+    {rel && (
+      <path d={path} fill="none" stroke="#f8fafc" strokeWidth={Math.max(1.5, (width ?? 2.2) * 0.6)} strokeLinecap="round" opacity={0.95} pointerEvents="none" className={EDGE_TREE_FLOW_CLASS} />
+    )}
     <marker id={`arrow-${gid}`} markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#f8fafc" /></marker>
   </>);
 });

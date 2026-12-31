@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Controls, MarkerType, MiniMap, ReactFlow, useReactFlow, type Connection, type Edge, type Node, type NodeChangeset, type Viewport } from "@xyflow/react";
+import { Controls, MarkerType, MiniMap, ReactFlow, useReactFlow, type Edge, type Node, type NodeChangeset, type Viewport } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { CONNECTION_LINE_BY_STYLE, useEdgeStyle } from "../../utils/graphEdgeStyle";
 import EdgeStyleSelect from "../shared/EdgeStyleSelect";
@@ -15,13 +15,21 @@ import GraphLookPrefs from "../shared/GraphLookPrefs";
 import { DocumentMarkdown } from "../shared/markdown/DocumentMarkdown";
 import { HoverPreview, useHoverPreview } from "../shared/HoverPreview";
 import { Brain, LayoutGrid, ScrollText, StickyNote, Image, Plus, Pencil, Eye, ChevronDown, ChevronRight, ListTree, Link2, LocateFixed } from "lucide-react";
-import { DocumentFull, MindmapLink, MindmapNode, MindmapSticker, mmApi } from "./types";
+import { DocumentFull, MindmapNode, MindmapSticker, mmApi } from "./types";
 import { isLayoutDir, layoutTree, type LayoutDir } from "./layout";
 import { VEX_CYBER_CYAN } from "../../utils/brand";
 import { usePaneWidth } from "./paneWidths";
 import { ACCENT, LAYOUT_DIR_ICONS, LAYOUT_DIR_KEYS, STICKER_PALETTE, ZOOM_HIDE_TEXT, button, effectiveNodeColor, mmEdgeTypes, mmNodeTypes, randomNodeColor, stickerRotation, stickerSpawnPosition, type FlowNodeData, type NodeCacheEntry, type PosOverride, type StickerNodeData } from "./MindmapPanel.model";
 import { ArrangeHighlightedButton } from "./MindmapPanel.ArrangeHighlightedButton";
 import { DetailModal } from "./MindmapPanel.DetailModal";
+import { useMindmapRelationLinks } from "./useMindmapRelationLinks";
+import { MindmapLinkPopover } from "./MindmapLinkPopover";
+import { useMindmapOverlays } from "./useMindmapOverlays";
+import { MindmapGroupOverlay } from "./MindmapGroupOverlay";
+import { MindmapOverlayEditor } from "./MindmapOverlayEditor";
+import { MindmapSelectionToolbar } from "./MindmapSelectionToolbar";
+import { useMindmapEdgeVisibility } from "./useMindmapEdgeVisibility";
+import { stripNodeIds } from "./overlayGeometry";
 
 export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, historyVersion, onAiProject, onExportMd, onError, aiPill, treeOpen, onTreeOpenChange }: { full: DocumentFull; accent: string; onDocumentUpdate: (d: DocumentFull) => void; onHistoryPush: () => void; historyVersion: number; onAiProject: () => void; onExportMd: () => void; onError: (message: string) => void; aiPill?: React.ReactNode; treeOpen: boolean; onTreeOpenChange: (open: boolean) => void }) {
   const { t } = useTranslation();
@@ -54,13 +62,6 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
   } = useMindmapPositionWriter({
     full,
   });
-  // ── 自由关系线 ──
-  // 关系线模式：此模式下拖拽连线只加「额外关系线」，不改父子关系（按住 Shift 拖线等效）。
-  const [linkMode, setLinkMode] = useState(false);
-  // 连线时是否按住了 Shift（onConnectStart 记录，onConnect 消费）
-  const shiftConnectRef = useRef(false);
-  // 关系线编辑弹层：新建草稿（isNew=true）或编辑已有关系线
-  const [linkDraft, setLinkDraft] = useState<{ id: string; sourceId: string; targetId: string; label: string; x: number; y: number; isNew: boolean } | null>(null);
   // 画布内的轻提示（改上级 / 建关系线后的反馈）
   const [canvasNotice, setCanvasNotice] = useState<string>("");
   const noticeTimer = useRef<number | null>(null);
@@ -69,18 +70,10 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
     if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
     noticeTimer.current = window.setTimeout(() => setCanvasNotice(""), 2600);
   }, []);
+  // 层级线 / 关系线显隐（快捷键 L / R，持久化）
+  const { showTreeEdges, showRelEdges, toggleTreeEdges, toggleRelEdges } = useMindmapEdgeVisibility(flashCanvas);
   // 拖拽改上级：拖拽过程中命中的目标节点（松手时生效）
   const dropTargetRef = useRef<string | null>(null);
-  // 点击式连线：关系线模式下第一次点选的节点＝关系线起点，再点一个节点即完成
-  const [linkFrom, setLinkFrom] = useState<string | null>(null);
-  // 节点 data 里的回调会被 React Flow 缓存，不能闭包捕获会变的状态 → 用 ref 镜像
-  const linkFromRef = useRef<string | null>(null);
-  const linkModeRef = useRef(false);
-  useEffect(() => { linkFromRef.current = linkFrom; }, [linkFrom]);
-  useEffect(() => { linkModeRef.current = linkMode; }, [linkMode]);
-  // 本次拖线的起点节点 / onConnect 是否已受理（onConnectEnd 兜底用，见下方 onConnectEnd）
-  const connectStartRef = useRef<string | null>(null);
-  const connectHandledRef = useRef(false);
   // 用户拖放产生的位置覆盖（本地状态）。节点位置 = posOverrides ?? (已保存坐标 ?? 自动布局)。
   // 关键：拖放不再依赖 nodes state + useEffect 同步（那会在 WebView2/React19 下形成
   // onNodesChange → setNodes → 重建节点 → 重新测量 → onNodesChange 的死循环），
@@ -96,6 +89,8 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
     setCollapsed,
     selectedId,
     setSelectedId,
+    selectedIds,
+    applySelectionChanges,
     treeListRef,
     graphNodes,
     stickers,
@@ -129,6 +124,27 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
     treeOpen,
   });
 
+  const {
+    linkMode,
+    setLinkMode,
+    linkFrom,
+    setLinkFrom,
+    linkDraft,
+    setLinkDraft,
+    openLinkEditor,
+    saveLinkDraft,
+    removeLink,
+    selectNode,
+    onConnect,
+    onConnectStart,
+    onConnectEnd,
+  } = useMindmapRelationLinks({
+    full, links, byId, setSelectedId, onDocumentUpdate, onHistoryPush, flashCanvas, linkAnchorOnScreen,
+  });
+  const { overlayDraft, setOverlayDraft, openCreate, openEditor, saveDraft, removeOverlay, pruneDraft } = useMindmapOverlays({
+    full, byId, selectedIds, onDocumentUpdate, onHistoryPush, flashCanvas,
+  });
+
   const zoomHideRef = useRef(false);
   const [zoomHide, setZoomHide] = useState(false);
   const onViewportMove = useCallback((_e: unknown, vp: Viewport) => {
@@ -137,8 +153,6 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
   }, []);
   // 切换文档时清空位置覆盖（新文档用其自身已保存坐标或自动布局）
   useEffect(() => { setPosOverrides({}); }, [full.document.id]);
-  // 切换文档时丢弃「关系线起点」的待完成状态
-  useEffect(() => { setLinkFrom(null); }, [full.document.id]);
   // 切换文档时恢复该文档保存的布局方向（避免沿用上一份导图的方向）
   useEffect(() => {
     const d = full.document.layoutDir;
@@ -171,117 +185,12 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
     onDocumentUpdate({ ...full, nodes: full.nodes.map(n => n.id === nodeId ? updated : n) });
   }, [byId, full, onDocumentUpdate, onHistoryPush]);
 
-  // ── 自由关系线：新建 / 编辑 / 删除 ──
-
-  /** 节点卡片中心的画布坐标（关系线弹层定位用）。 */
-
-  /** 两节点连线中点的屏幕坐标（新建关系线时给弹层定位；坐标缺失则退回屏幕中心）。 */
-
-  /** 打开「新建关系线」弹层；同向关系线已存在时直接打开它编辑（不重复建线）。 */
-  const openLinkCreator = useCallback((sourceId: string, targetId: string) => {
-    const existing = links.find(l => l.sourceId === sourceId && l.targetId === targetId);
-    const p = linkAnchorOnScreen(sourceId, targetId);
-    if (existing) { setLinkDraft({ id: existing.id, sourceId, targetId, label: existing.label, x: p.x, y: p.y, isNew: false }); return; }
-    setLinkDraft({ id: `lk${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, sourceId, targetId, label: "", x: p.x, y: p.y, isNew: true });
-  }, [links, linkAnchorOnScreen]);
-
-  /** 点击关系线标签 → 就地编辑（弹层贴着鼠标位置）。 */
-  const openLinkEditor = useCallback((link: MindmapLink, e: React.MouseEvent) => {
-    setLinkDraft({ id: link.id, sourceId: link.sourceId, targetId: link.targetId, label: link.label, x: e.clientX, y: e.clientY, isNew: false });
-  }, []);
-
-  /** 点选节点：关系线模式下退化为「点起点 → 点终点」的点击式连线（不必去够连接点）。
-   *  注意：本函数会存进节点 data 被 React Flow 缓存，因此只读 ref，不闭包捕获 linkMode/linkFrom。 */
-  const selectNode = useCallback((id: string) => {
-    setSelectedId(id);
-    if (!linkModeRef.current) return;
-    const from = linkFromRef.current;
-    if (!from) { setLinkFrom(id); flashCanvas(t("mindmap.linkPickFrom", { name: byId.get(id)?.name ?? id })); return; }
-    if (from === id) { setLinkFrom(null); return; } // 再点起点＝取消
-    setLinkFrom(null);
-    openLinkCreator(from, id);
-  }, [byId, openLinkCreator, flashCanvas, t]);
-
-  /** 保存关系线（新建或改文字）。 */
-  const saveLinkDraft = useCallback(() => {
-    if (!linkDraft) return;
-    const now = new Date().toISOString();
-    const old = links.find(l => l.id === linkDraft.id);
-    const link: MindmapLink = {
-      id: linkDraft.id, documentId: full.document.id, sourceId: linkDraft.sourceId, targetId: linkDraft.targetId,
-      label: linkDraft.label.trim(), createdAt: old?.createdAt ?? now, updatedAt: now,
-    };
+  const deleteNodes = useCallback((nodeIds: string[]) => {
+    const roots = nodeIds.filter(id => byId.has(id));
+    if (roots.length === 0) return;
     onHistoryPush();
-    void mmApi.upsertLink({ documentId: full.document.id, link });
-    const next = old ? links.map(l => (l.id === link.id ? link : l)) : [...links, link];
-    onDocumentUpdate({ ...full, links: next });
-    setLinkDraft(null);
-    flashCanvas(t("mindmap.linkSaved", { label: link.label || t("mindmap.linkMode") }));
-  }, [linkDraft, links, full, onDocumentUpdate, onHistoryPush, flashCanvas, t]);
-
-  /** 删除关系线。 */
-  const removeLink = useCallback((linkId: string) => {
-    onHistoryPush();
-    void mmApi.deleteLink({ documentId: full.document.id, linkId });
-    onDocumentUpdate({ ...full, links: links.filter(l => l.id !== linkId) });
-    setLinkDraft(prev => (prev?.id === linkId ? null : prev));
-  }, [links, full, onDocumentUpdate, onHistoryPush]);
-
-  const onConnect = useCallback((connection: Connection) => {
-    // 只要连接点之间连上了（哪怕后面被防环等规则拒绝），就不该再走 onConnectEnd 的兜底
-    connectHandledRef.current = true;
-    const source = connection.source;
-    const target = connection.target;
-    if (!source || !target || source === target || !byId.has(source) || !byId.has(target)) return;
-    // 关系线模式（或按住 Shift 拖线）：只加一条带文字的额外关系线，不改父子关系。
-    if (linkMode || shiftConnectRef.current) { openLinkCreator(source, target); return; }
-    // 不能连到自己的后代，否则成环。
-    let cursor: string | null = source;
-    const seen = new Set<string>();
-    while (cursor && !seen.has(cursor)) {
-      if (cursor === target) return;
-      seen.add(cursor);
-      cursor = byId.get(cursor)?.parentId ?? null;
-    }
-    const child = byId.get(target)!;
-    onHistoryPush();
-    // 目标已有上级 → 改挂到新上级（其子树一并跟随）；没有上级 → 设置上级。
-    const updated = { ...child, parentId: source, kind: child.kind === "root" ? "other" : child.kind };
-    void mmApi.upsertNode({ documentId: full.document.id, node: updated });
-    onDocumentUpdate({ ...full, nodes: full.nodes.map(n => n.id === target ? updated : n) });
-    if (child.parentId && child.parentId !== source) {
-      flashCanvas(t("mindmap.reparented", { name: child.name, parent: byId.get(source)?.name ?? source }));
-    }
-  }, [byId, full, onDocumentUpdate, onHistoryPush, linkMode, openLinkCreator, flashCanvas, t]);
-
-  /** 记录拖线起点与是否按住 Shift（松手时 onConnect / onConnectEnd 据此分流）。 */
-  const onConnectStart = useCallback((event: MouseEvent | TouchEvent, params: { nodeId?: string | null }) => {
-    shiftConnectRef.current = "shiftKey" in event ? Boolean(event.shiftKey) : false;
-    connectStartRef.current = params?.nodeId ?? null;
-    connectHandledRef.current = false;
-  }, []);
-
-  /** 拖线兜底：关系线模式下可以「拖到目标节点的任意位置」松手（不必精确命中 12px 的连接点）。
-   *  语义＝从起点节点连到落点节点；只有连接点之间没连上（onConnect 未触发）时才生效。 */
-  const onConnectEnd = useCallback((event: MouseEvent | TouchEvent) => {
-    const fromId = connectStartRef.current;
-    const handled = connectHandledRef.current;
-    connectStartRef.current = null;
-    connectHandledRef.current = false;
-    if (handled || !fromId) return;
-    if (!linkMode && !shiftConnectRef.current) return;
-    const point = "changedTouches" in event ? event.changedTouches[0] : event;
-    if (!point) return;
-    const el = document.elementFromPoint(point.clientX, point.clientY);
-    const toId = el?.closest(".react-flow__node")?.getAttribute("data-id") ?? null;
-    if (!toId || toId === fromId || !byId.has(toId)) return;
-    openLinkCreator(fromId, toId);
-  }, [linkMode, byId, openLinkCreator]);
-
-  const deleteNode = useCallback((nodeId: string) => {
-    onHistoryPush();
-    void mmApi.deleteNode({ documentId: full.document.id, nodeId });
-    const removed = new Set<string>([nodeId]);
+    for (const id of roots) void mmApi.deleteNode({ documentId: full.document.id, nodeId: id });
+    const removed = new Set<string>(roots);
     let changed = true;
     while (changed) {
       changed = false;
@@ -289,12 +198,21 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
         if (n.parentId && removed.has(n.parentId) && !removed.has(n.id)) { removed.add(n.id); changed = true; }
       }
     }
-    onDocumentUpdate({ ...full, nodes: full.nodes.filter(n => !removed.has(n.id)), links: links.filter(l => !removed.has(l.sourceId) && !removed.has(l.targetId)) });
-    if (selectedId === nodeId) setSelectedId(null);
-    if (detailNode?.id === nodeId) setDetailNode(null);
+    onDocumentUpdate({
+      ...full,
+      nodes: full.nodes.filter(n => !removed.has(n.id)),
+      links: links.filter(l => !removed.has(l.sourceId) && !removed.has(l.targetId)),
+      summaries: stripNodeIds(full.summaries ?? [], removed),
+      boundaries: stripNodeIds(full.boundaries ?? [], removed),
+    });
+    if (selectedIds.some(id => removed.has(id))) setSelectedId(null);
+    if (detailNode && removed.has(detailNode.id)) setDetailNode(null);
     hp.hideNow();
     setLinkDraft(prev => (prev && (removed.has(prev.sourceId) || removed.has(prev.targetId)) ? null : prev));
-  }, [selectedId, detailNode, full, links, onDocumentUpdate, onHistoryPush]);
+    pruneDraft(removed);
+  }, [byId, selectedIds, setSelectedId, detailNode, full, links, onDocumentUpdate, onHistoryPush, setLinkDraft, pruneDraft]);
+
+  const deleteNode = useCallback((nodeId: string) => deleteNodes([nodeId]), [deleteNodes]);
 
   // 打开详情弹窗前先记录历史快照：整个编辑会话（改名称/描述/颜色/进度/detail）算一步撤销
   const openDetail = useCallback((n: MindmapNode) => {
@@ -318,7 +236,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
       const base = hasSaved ? { x: n.positionX, y: n.positionY } : layout.get(n.id) ?? { x: 0, y: 0 };
       const p = posOverrides[n.id] ?? base;
       // 选中只认自己；祖先链不再当高亮（否则选中深处节点会亮一大片），改由 relatedIds 承担
-      const selected = selectedId === n.id;
+      const selected = selectedIds.includes(n.id);
       const related = relatedIds.has(n.id);
       const dimmed = selectedId !== null && !selected && !related;
       // 「淡化强度」只在真的选中了别人时才算：没选中时整图都该是常态亮度
@@ -344,7 +262,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
       const prevData = prev ? (prev.obj as Node<FlowNodeData>).data : null;
       const dataChanged = !prevData || prev!.full !== full || prev!.node !== n || prev!.selected !== selected || prev!.related !== related || prev!.dimmed !== dimmed || prev!.hlBoost !== hlBoost || prev!.dimOpacity !== dimOpacity || prev!.hasChildren !== hasChildren || prev!.collapsed !== isCollapsed || prev!.hiddenCount !== hiddenCount || prevData.targetPosition !== endpointPositions.target || prevData.sourcePosition !== endpointPositions.source || prevData.hideText !== zoomHide || prevData.parentColor !== parentColor;
       const data: FlowNodeData = dataChanged ? { node: n, selected, related, dimmed, hlBoost, dimOpacity, hasChildren, collapsed: isCollapsed, hiddenCount, hideText: zoomHide, parentColor, projectRoot, targetPosition: endpointPositions.target, sourcePosition: endpointPositions.source,
-            onSelect: () => selectNode(n.id), onOpenDetail: () => openDetail(n),
+            onSelect: (e) => selectNode(n.id, e), onOpenDetail: () => openDetail(n),
             onToggle: () => setCollapsed(cur => { const nx = new Set(cur); nx.has(n.id) ? nx.delete(n.id) : nx.add(n.id); return nx; }),
             onAddChild: () => addChildNode(n.id),
             onPreview: (e) => hp.show({ title: n.name, x: e.clientX, y: e.clientY, accent: effectiveNodeColor(n), content: <DocumentMarkdown content={n.detail || t("mindmap.missingView")} /> }),
@@ -355,8 +273,8 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
       const prevObj = (prev?.obj ?? null) as Node<FlowNodeData> | null;
       const measured = measuredMap[n.id] ?? prevObj?.measured;
       const obj: Node<FlowNodeData> = prevObj
-        ? { ...prevObj, position: p, data, measured, sourcePosition: endpointPositions.source, targetPosition: endpointPositions.target }
-        : { id: n.id, type: "mmNode", position: p, data, measured, sourcePosition: endpointPositions.source, targetPosition: endpointPositions.target };
+        ? { ...prevObj, position: p, data, measured, selected, sourcePosition: endpointPositions.source, targetPosition: endpointPositions.target }
+        : { id: n.id, type: "mmNode", position: p, data, measured, selected, sourcePosition: endpointPositions.source, targetPosition: endpointPositions.target };
       cache.set(n.id, { node: n, full, px: p.x, py: p.y, selected, related, dimmed, hlBoost, dimOpacity, hasChildren, collapsed: isCollapsed, hiddenCount, hideText: zoomHide, parentColor, obj });
       main.push(obj);
     }
@@ -403,15 +321,15 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
       const prevObj = (prev?.obj ?? null) as Node<StickerNodeData> | null;
       const measured = measuredMap[sid] ?? prevObj?.measured;
       const obj: Node<StickerNodeData> = prevObj
-        ? { ...prevObj, position: p, data, measured }
-        : { id: sid, type: "stickerNode", position: p, data, measured };
+        ? { ...prevObj, position: p, data, measured, selectable: false }
+        : { id: sid, type: "stickerNode", position: p, data, measured, selectable: false };
       cache.set(sid, { node: s, full, px: p.x, py: p.y, selected: false, related: false, dimmed: false, hlBoost: lookPrefs.highlight, dimOpacity: 1, hasChildren: false, collapsed: false, hiddenCount: 0, hideText: false, parentColor: null, obj });
       stickerNodes.push(obj);
     }
     // 清理不再显示的缓存项
     for (const k of cache.keys()) if (!alive.has(k)) cache.delete(k);
     return [...main, ...stickerNodes];
-  }, [visibleNodes, layout, selectedId, collapsed, childrenCount, stickers, full, onDocumentUpdate, relatedIds, posOverrides, measuredMap, addChildNode, deleteNode, openDetail, endpointPositions, zoomHide, byId, selectNode, lookPrefs.dim, lookPrefs.highlight]);
+  }, [visibleNodes, layout, selectedId, selectedIds, collapsed, childrenCount, stickers, full, onDocumentUpdate, relatedIds, posOverrides, measuredMap, addChildNode, deleteNode, openDetail, endpointPositions, zoomHide, byId, selectNode, lookPrefs.dim, lookPrefs.highlight]);
 
   const edges = useMemo<Edge[]>(() => {
     const visible = new Set(visibleNodes.map(n => n.id));
@@ -444,8 +362,8 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
         dimWidth: dimmedEdgeWidth(dim),
       };
     };
-    // 树形主连线（实线，走主输入/输出口）
-    for (const n of visibleNodes) {
+    // 树形主连线（实线，走主输入/输出口）；快捷键 L 可隐藏
+    for (const n of showTreeEdges ? visibleNodes : []) {
       if (!n.parentId || !visible.has(n.parentId)) continue;
       // 样式经 `data` 传给自定义 edge（ColorEdge 不吃 edge.style —— 它自己画 path）。
       const lk = look(`mm-e-${n.id}`, n.parentId, n.id, effectiveNodeColor(n));
@@ -454,8 +372,8 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
         data: { color: effectiveNodeColor(n), style: edgeStyle, rel: lk.rel, dim: lk.dim, stroke: lk.dim ? lk.stroke : undefined, width: lk.rel ? lk.width : lk.dimWidth, glow: lk.rel ? lk.glow : undefined, arrow: lk.arrow },
         markerEnd: lk.arrow ? { type: MarkerType.ArrowClosed, color: "#f8fafc" } : undefined } as Edge);
     }
-    // 自由关系线（虚线 + 文字标签）：两端节点都可见时才画（折叠隐藏的子树不画）
-    for (const l of links) {
+    // 自由关系线（虚线 + 文字标签）：两端节点都可见时才画（折叠隐藏的子树不画）；快捷键 R 可隐藏
+    for (const l of showRelEdges ? links : []) {
       if (!visible.has(l.sourceId) || !visible.has(l.targetId)) continue;
       const src = byId.get(l.sourceId);
       const lk = look(`mm-l-${l.id}`, l.sourceId, l.targetId, src ? effectiveNodeColor(src) : VEX_CYBER_CYAN);
@@ -480,7 +398,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
       } as Edge);
     }
     return out;
-  }, [visibleNodes, byId, selectedId, scope, hopOfEdge, links, openLinkEditor, removeLink, edgeStyle, lookPrefs]);
+  }, [visibleNodes, byId, selectedId, scope, hopOfEdge, links, openLinkEditor, removeLink, edgeStyle, lookPrefs, showTreeEdges, showRelEdges]);
 
   // 受控节点：React Flow 拖放时把位置写入 posOverrides。仅处理 position 变更，
   // 选择由 selectedId 管理。一次 setState → 一次渲染 → 收敛，无反馈循环。
@@ -489,6 +407,9 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
   // 未测量并重新测量，导致拖动中节点尺寸逐帧塌陷/恢复 → 闪烁（JSON 画布用
   // applyNodeChanges 写回 measured 所以不闪）。
   const onNodesChange = useCallback((changes: NodeChangeset<Node<FlowNodeData | StickerNodeData>>) => {
+    const selChanges: { id: string; selected: boolean }[] = [];
+    for (const ch of changes) if (ch.type === "select") selChanges.push({ id: ch.id, selected: ch.selected });
+    if (selChanges.length > 0) applySelectionChanges(selChanges);
     setPosOverrides(prev => {
       let next: Record<string, PosOverride> | null = null;
       for (const ch of changes) {
@@ -510,7 +431,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
         });
       }
     }
-  }, []);
+  }, [applySelectionChanges]);
 
   // 视口初始对齐：仅在切换文档时 fitView。
   // 注意：不能把 collapsed 放进依赖——点击节点折叠/展开按钮时 collapsed 变化会触发
@@ -587,9 +508,8 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
   }, [addSticker]);
 
   const deleteSelected = useCallback(() => {
-    if (!selectedId) return;
-    deleteNode(selectedId);
-  }, [selectedId, deleteNode]);
+    deleteNodes(selectedIds);
+  }, [selectedIds, deleteNodes]);
 
   // 键盘方向键按树关系移动：上=父节点，下=首个子节点，左右=前后同级节点。
   // 这比按画布几何位置猜测更稳定，尤其适用于自动布局和手动拖动混用的导图。
@@ -689,22 +609,24 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
 
   // 空白处按下即收起（用 mousedown 而非 click：拖线建立关系线是 mouseup 触发，
   // 紧随其后的 click 会把刚打开的弹层立刻关掉）。弹层内部各自 stopPropagation。
-  useEffect(() => { const close = () => { setCtxMenu(null); setLinkDraft(null); }; window.addEventListener("mousedown", close); return () => window.removeEventListener("mousedown", close); }, []);
+  useEffect(() => { const close = () => { setCtxMenu(null); setLinkDraft(null); setOverlayDraft(null); }; window.addEventListener("mousedown", close); return () => window.removeEventListener("mousedown", close); }, [setLinkDraft, setOverlayDraft]);
 
   // ── 键盘快捷键 ──
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (detailNode) return; // Detail modal open - let it handle keys
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
-      if (e.key === "Delete" || e.key === "Backspace") { if (selectedId) { e.preventDefault(); deleteSelected(); } }
+      if (e.key === "Delete" || e.key === "Backspace") { if (selectedIds.length > 0) { e.preventDefault(); deleteSelected(); } }
       else if (e.key === "Tab") { e.preventDefault(); addChildNode(); }
       else if (e.key === "Enter") { if (selectedId) { e.preventDefault(); const n = byId.get(selectedId); if (n) setDetailNode(n); } }
       else if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) { e.preventDefault(); navigateByKey(e.key); }
-      else if (e.key === "Escape") { setSelectedId(null); setCtxMenu(null); hp.hideNow(); setLinkDraft(null); setLinkFrom(null); }
+      else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "l") { e.preventDefault(); toggleTreeEdges(); }
+      else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "r") { e.preventDefault(); toggleRelEdges(); }
+      else if (e.key === "Escape") { setSelectedId(null); setCtxMenu(null); hp.hideNow(); setLinkDraft(null); setLinkFrom(null); setOverlayDraft(null); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedId, detailNode, deleteSelected, addChildNode, byId, navigateByKey]);
+  }, [selectedId, selectedIds.length, detailNode, deleteSelected, addChildNode, byId, navigateByKey, toggleTreeEdges, toggleRelEdges, setLinkDraft, setLinkFrom, setOverlayDraft]);
 
   return (
     // 四栏布局的第三栏（画布）：第二栏「节点树 + 底部选项」由下方 order-first 的
@@ -723,7 +645,22 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
           nodeColor={(n) => { const d = n.data as FlowNodeData | StickerNodeData; return 'node' in d ? effectiveNodeColor(d.node) : "#fef3c7"; }}
           nodeStrokeColor="#0f172a" nodeBorderRadius={2} maskColor="rgba(2,6,23,0.72)" pannable zoomable />
         <Controls className="canvas-flow-controls" showInteractive={false} />
+        <MindmapGroupOverlay
+          summaries={full.summaries ?? []}
+          boundaries={full.boundaries ?? []}
+          nodes={flowNodes}
+          dir={dir}
+          onEditSummary={(s, e) => openEditor("summary", s, e)}
+          onEditBoundary={(b, e) => openEditor("boundary", b, e)}
+        />
       </ReactFlow>
+
+      {/* 框选多选后的标注工具条：创建概要 / 创建外框 */}
+      <MindmapSelectionToolbar
+        count={linkMode ? 0 : selectedIds.length}
+        onSummary={(e) => openCreate("summary", e)}
+        onBoundary={(e) => openCreate("boundary", e)}
+      />
 
       {/* 连线样式原先是这里的右下角浮层，已挪到左侧设置区（与「布局」并排一行）*/}
 
@@ -758,7 +695,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
 
       {/* 画布轻提示：改上级 / 建关系线的即时反馈 */}
       {canvasNotice && (
-        <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full border border-[var(--module-accent-ring)] bg-slate-900/95 px-3 py-1.5 text-tiny text-[var(--module-accent)] shadow-xl">
+        <div className="pointer-events-none absolute left-1/2 top-14 z-30 -translate-x-1/2 rounded-full border border-[var(--module-accent-ring)] bg-slate-900/95 px-3 py-1.5 text-tiny text-[var(--module-accent)] shadow-xl">
           {canvasNotice}
         </div>
       )}
@@ -901,6 +838,8 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
                 <div><kbd className="rounded border border-white/15 px-1 py-0.5 text-[7px] text-slate-400">Enter</kbd> {t("mindmap.kbdDetail")}</div>
                 <div><kbd className="rounded border border-white/15 px-1 py-0.5 text-[7px] text-slate-400">Del</kbd> {t("mindmap.kbdDelete")}</div>
                 <div><kbd className="rounded border border-white/15 px-1 py-0.5 text-[7px] text-slate-400">Esc</kbd> {t("mindmap.kbdCancel")}</div>
+                <div><kbd className="rounded border border-white/15 px-1 py-0.5 text-[7px] text-slate-400">L</kbd> {t("mindmap.kbdTreeEdges")}</div>
+                <div><kbd className="rounded border border-white/15 px-1 py-0.5 text-[7px] text-slate-400">R</kbd> {t("mindmap.kbdRelEdges")}</div>
               </div>
             )}
           </div>
@@ -923,40 +862,28 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
       </div>
 
       {/* 关系线弹层：新建时输入说明文字，编辑时改文字或删除 */}
-      {linkDraft && (() => {
-        const fromName = byId.get(linkDraft.sourceId)?.name ?? linkDraft.sourceId;
-        const toName = byId.get(linkDraft.targetId)?.name ?? linkDraft.targetId;
-        return (
-          <div className="fixed z-[220] w-[248px] rounded-ctl border border-[var(--module-accent-ring)] bg-surface-modal p-2 shadow-2xl"
-            style={{ left: Math.max(8, Math.min(linkDraft.x, window.innerWidth - 256)), top: Math.max(8, Math.min(linkDraft.y, window.innerHeight - 132)) }}
-            onClick={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()}>
-            <div className="mb-1.5 flex items-center gap-1 text-tiny text-slate-400">
-              <Link2 className="h-3 w-3 shrink-0 text-[var(--module-accent)]" />
-              <span className="min-w-0 truncate" title={`${fromName} → ${toName}`}>{t("mindmap.linkTitle", { from: fromName, to: toName })}</span>
-            </div>
-            <input autoFocus value={linkDraft.label} placeholder={t("mindmap.linkLabelPh")}
-              onChange={(e) => setLinkDraft(prev => prev ? { ...prev, label: e.target.value } : prev)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") { e.preventDefault(); saveLinkDraft(); }
-                else if (e.key === "Escape") { e.preventDefault(); setLinkDraft(null); }
-              }}
-              className="w-full rounded border border-white/10 bg-slate-900/80 px-2 py-1 text-caption text-slate-200 outline-none focus:border-[var(--module-accent-ring)]" />
-            <div className="mt-2 flex items-center justify-between gap-1">
-              <span className="text-[8px] text-slate-600">{t("mindmap.linkHint")}</span>
-              <div className="flex shrink-0 items-center gap-1">
-                {!linkDraft.isNew && (
-                  <button type="button" className="rounded border border-red-500/30 bg-red-500/10 px-2 py-1 text-tiny text-red-300 hover:bg-red-500/20"
-                    onClick={() => removeLink(linkDraft.id)}>{t("mindmap.delete")}</button>
-                )}
-                <button type="button" className="rounded border border-white/10 bg-white/[0.05] px-2 py-1 text-tiny text-slate-300 hover:bg-white/[0.1] hover:text-white"
-                  onClick={() => setLinkDraft(null)}>{t("mindmap.cancel")}</button>
-                <button type="button" className="rounded bg-[var(--module-accent)] px-2 py-1 text-tiny font-semibold text-slate-950 hover:bg-[var(--module-accent-strong)]"
-                  onClick={saveLinkDraft}>{t("mindmap.save")}</button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      {linkDraft && (
+        <MindmapLinkPopover
+          draft={linkDraft}
+          fromName={byId.get(linkDraft.sourceId)?.name ?? linkDraft.sourceId}
+          toName={byId.get(linkDraft.targetId)?.name ?? linkDraft.targetId}
+          onChangeLabel={(v) => setLinkDraft(prev => prev ? { ...prev, label: v } : prev)}
+          onSave={saveLinkDraft}
+          onCancel={() => setLinkDraft(null)}
+          onDelete={() => removeLink(linkDraft.id)}
+        />
+      )}
+
+      {/* 概要 / 外框标签编辑弹层 */}
+      {overlayDraft && (
+        <MindmapOverlayEditor
+          draft={overlayDraft}
+          onChangeLabel={(v) => setOverlayDraft(prev => prev ? { ...prev, label: v } : prev)}
+          onSave={saveDraft}
+          onCancel={() => setOverlayDraft(null)}
+          onDelete={() => removeOverlay(overlayDraft.kind, overlayDraft.id)}
+        />
+      )}
 
       {ctxMenu && (
         <MindmapNodeContextMenu

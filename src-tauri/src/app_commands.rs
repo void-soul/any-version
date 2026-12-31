@@ -1,5 +1,6 @@
 use crate::{commands, tray};
 pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+    #[rustfmt::skip]
     let dispatch: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         commands::project::registry::project_registry_status,
         commands::serialtool::serial_list_ports,
@@ -603,8 +604,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::mindmap::quick_popup::hide_mindmap_sticker_popup,
         commands::mindmap::quick_popup::take_mindmap_quick_selection,
         commands::mindmap::mm_delete_sticker,
-        commands::mindmap::mm_upsert_link,
-        commands::mindmap::mm_delete_link,
+        commands::mindmap::mm_upsert_link, commands::mindmap::mm_delete_link, commands::mindmap::mm_upsert_summary, commands::mindmap::mm_delete_summary, commands::mindmap::mm_upsert_boundary, commands::mindmap::mm_delete_boundary,
         commands::mindmap::mm_export_markdown,
         commands::mindmap::mm_ai_from_project,
         commands::mindmap::mm_ai_from_text,

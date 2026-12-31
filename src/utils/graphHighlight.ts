@@ -275,3 +275,9 @@ export function edgeGlow(color: string, boost = 1): string {
 export const EDGE_FLOW_CLASS = "graph-edge-flow";
 /** 外层光晕 path：显式关掉 dasharray，否则会被 React Flow 的 `animated path` 规则打成虚线 */
 export const EDGE_GLOW_CLASS = "graph-edge-glow";
+/** 层级线（父子树连线）内层实线：高亮时保持实线，不与关系线的流动虚线混淆 */
+export const EDGE_TREE_SOLID_CLASS = "graph-edge-solid";
+/** 层级线高亮时的呼吸光晕（与关系线高亮的流动虚线区分） */
+export const EDGE_TREE_GLOW_CLASS = "graph-edge-tree-glow";
+/** 层级线高亮时的方向光点（实线上流动的小圆点，表示父→子方向） */
+export const EDGE_TREE_FLOW_CLASS = "graph-edge-tree-flow";

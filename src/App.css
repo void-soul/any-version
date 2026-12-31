@@ -969,6 +969,28 @@ select option,
   stroke-dasharray: none;
 }
 
+/* 层级线（父子树连线）高亮：保持实线 + 光晕呼吸，与关系线高亮的流动虚线区分。
+   否则两者都是 dasharray 10 6 的流动虚线，高亮时肉眼分不清哪条是层级线、哪条是关系线。 */
+@keyframes graph-edge-tree-glow {
+  0%, 100% { opacity: 0.14; }
+  50% { opacity: 0.6; }
+}
+.react-flow__edge.animated path.graph-edge-solid {
+  stroke-dasharray: none;
+  animation: none;
+}
+.react-flow__edge.animated path.graph-edge-glow.graph-edge-tree-glow {
+  animation: graph-edge-tree-glow 1.5s ease-in-out infinite;
+}
+/* 层级线的方向光点：沿路径正向（父→子）流过，关系线则是流动虚线，两者形态与节奏都不同 */
+@keyframes graph-edge-tree-flow {
+  to { stroke-dashoffset: -18; }
+}
+.react-flow__edge.animated path.graph-edge-tree-flow {
+  stroke-dasharray: 2 16;
+  animation: graph-edge-tree-flow 1.2s linear infinite;
+}
+
 /* ─── 桌面组件独立窗口（desktop.html）：透明方形小窗 ─── */
 html.desktop-widget-window,
 html.desktop-widget-window body,
