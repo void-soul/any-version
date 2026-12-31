@@ -145,6 +145,7 @@ export default function TaskListPanel() {
         await tasksApi.setDate(target.id, values.scheduledDate);
       }
       if (target.status !== values.status) await tasksApi.setStatus(target.id, values.status);
+      if ((target.color ?? null) !== values.color) await tasksApi.setColor(target.id, values.color);
       setModal(null);
       await refresh(target.id);
     } else {
@@ -153,9 +154,8 @@ export default function TaskListPanel() {
         parentId: values.parentId,
         scheduledDate: values.scheduledDate,
       });
-      if (values.status !== "not_started") {
-        await tasksApi.setStatus(created.id, values.status);
-      }
+      if (values.status !== "not_started") await tasksApi.setStatus(created.id, values.status);
+      if (values.color) await tasksApi.setColor(created.id, values.color);
       setModal(null);
       if (filter === "archived" || filter === "completed") setFilter("default");
       await refresh(created.id);

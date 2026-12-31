@@ -20,6 +20,7 @@ function item(id: string, overrides: Partial<TaskItem> = {}): TaskItem {
     completedAt: null,
     noteCount: 0,
     milestoneCount: 0,
+    color: null,
     ...overrides,
   };
 }

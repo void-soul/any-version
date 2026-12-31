@@ -1781,7 +1781,10 @@
     "removeAttachment": "移除附件",
     "removeAttachmentHint": "将从任务中移除并删除附件副本，不影响你的原始文件。",
     "logsTitle": "操作日志",
-    "logsEmpty": "暂无操作记录"
+    "logsEmpty": "暂无操作记录",
+    "colorLabel": "背景色",
+    "colorNone": "无",
+    "customColor": "自定义颜色"
   },
   "tasks": {
     "title": "任务画布",

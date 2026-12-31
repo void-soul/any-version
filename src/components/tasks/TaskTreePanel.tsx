@@ -17,6 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { buildVisibleRows, collectCollapsibleIds, type TaskFilter } from "./taskTree";
+import { taskRowStyle } from "./taskColor";
 import { STATUS_META, todayStr, type TaskItem } from "./types";
 
 interface TaskTreePanelProps {
@@ -179,7 +180,7 @@ export function TaskTreePanel({
                     ? "border-[var(--module-accent)]/45 bg-[var(--module-accent-soft)]"
                     : "border-transparent hover:bg-white/[0.05]"
                 } ${row.contextOnly ? "opacity-60" : ""}`}
-                style={{ paddingLeft: `${6 + depth * 18}px` }}
+                style={{ paddingLeft: `${6 + depth * 18}px`, ...taskRowStyle(task.color, selected) }}
               >
                 {/* 竖向父子引导线 */}
                 {Array.from({ length: depth }).map((_, lvl) => (

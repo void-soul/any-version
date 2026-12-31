@@ -40,7 +40,8 @@ const CREATE_SCHEMA_SQL: &str = r#"
         sort_order     INTEGER NOT NULL DEFAULT 0,
         created_at     TEXT NOT NULL,
         updated_at     TEXT NOT NULL,
-        completed_at   TEXT
+        completed_at   TEXT,
+        color          TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_tasks_parent ON tasks(parent_id);
     CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
@@ -120,7 +121,8 @@ pub fn init_schema(conn: &Connection) -> Result<(), String> {
         .map_err(|e| format!("初始化任务表失败: {e}"))?;
     // v2 老库原地补列（CREATE TABLE IF NOT EXISTS 不会改已有表），不删数据、不触发重建。
     ensure_column(conn, "task_notes", "is_milestone", "INTEGER NOT NULL DEFAULT 0")?;
-    ensure_column(conn, "task_notes", "is_key_point", "INTEGER NOT NULL DEFAULT 0")
+    ensure_column(conn, "task_notes", "is_key_point", "INTEGER NOT NULL DEFAULT 0")?;
+    ensure_column(conn, "tasks", "color", "TEXT")
 }
 
 fn ensure_column(conn: &Connection, table: &str, column: &str, decl: &str) -> Result<(), String> {

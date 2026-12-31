@@ -3,6 +3,7 @@
 // 数据存储使用独立 SQLite（~/.any-version/tasks.db），旧库首次打开直接重建。
 
 pub mod attachments;
+pub mod color;
 pub mod commands;
 pub mod contacts;
 pub mod db;

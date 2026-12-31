@@ -17,6 +17,7 @@ where
         crate::commands::tasks::commands::tasks_set_status,
         crate::commands::tasks::commands::tasks_set_parent,
         crate::commands::tasks::commands::tasks_set_date,
+        crate::commands::tasks::commands::tasks_set_color,
         crate::commands::tasks::commands::tasks_reorder,
         crate::commands::tasks::commands::tasks_delete,
         crate::commands::tasks::notes::tasks_add_note,

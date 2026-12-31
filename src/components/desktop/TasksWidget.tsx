@@ -17,6 +17,7 @@ import { desktopApi } from "./desktopApi";
 import { openModuleSafely } from "./widgetUtils";
 import { clearOpenRequest, requestOpenTask } from "../tasks/openTask";
 import { buildVisibleRows, collectCollapsibleIds, type OutlineRow } from "../tasks/taskTree";
+import { taskRowStyle } from "../tasks/taskColor";
 import { tasksApi, todayStr, type TaskItem } from "../tasks/types";
 import { useVisibleInterval } from "../../utils/useVisibleInterval";
 import { reportInvokeError } from "../../utils/invokeOrReport";
@@ -141,7 +142,7 @@ export default function TasksWidget() {
         className={`relative flex h-7 items-center gap-1 rounded-ctl pr-1.5 transition-colors hover:bg-white/5 ${
           contextOnly ? "opacity-60" : ""
         }`}
-        style={{ paddingLeft: depth * INDENT }}
+        style={{ paddingLeft: depth * INDENT, ...taskRowStyle(task.color) }}
       >
         {/* 竖向父子引导线 */}
         {Array.from({ length: depth }, (_, level) => (

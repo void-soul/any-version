@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { inputCls, labelCls, SharedButton } from "../shared/Button";
 import { SharedModal } from "../shared/Modal";
 import { candidateParentOptions } from "./taskTree";
+import { TASK_COLOR_PRESETS } from "./taskColor";
 import { STATUS_META, STATUS_ORDER, type TaskItem, type TaskStatus } from "./types";
 
 export interface TaskEditorSaveValues {
@@ -10,6 +11,7 @@ export interface TaskEditorSaveValues {
   parentId: string | null;
   scheduledDate: string | null;
   status: TaskStatus;
+  color: string | null;
 }
 
 interface TaskEditorModalProps {
@@ -32,6 +34,7 @@ export function TaskEditorModal({
   const [parentId, setParentId] = useState<string>(task?.parentId ?? initialParentId ?? "");
   const [date, setDate] = useState<string>(task?.scheduledDate ?? "");
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? "not_started");
+  const [color, setColor] = useState<string | null>(task?.color ?? null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -52,6 +55,7 @@ export function TaskEditorModal({
         parentId: parentId || null,
         scheduledDate: date || null,
         status,
+        color,
       });
     } catch (e) {
       setErr(String(e));
@@ -121,6 +125,50 @@ export function TaskEditorModal({
           <div>
             <label className={labelCls}>{t("taskPlan.dateLabel")}</label>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
+          </div>
+        </div>
+
+        <div>
+          <label className={labelCls}>{t("taskPlan.colorLabel")}</label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              aria-pressed={!color}
+              onClick={() => setColor(null)}
+              className={`h-6 rounded-full border px-2 text-micro transition-colors ${
+                !color ? "border-white/60 bg-white/15 text-white" : "border-white/15 text-slate-300 hover:bg-white/10"
+              }`}
+            >
+              {t("taskPlan.colorNone")}
+            </button>
+            {TASK_COLOR_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                aria-label={preset}
+                title={preset}
+                aria-pressed={color === preset}
+                onClick={() => setColor(preset)}
+                className={`h-5 w-5 rounded-full border ${color === preset ? "border-white" : "border-white/20"}`}
+                style={{ backgroundColor: preset, boxShadow: color === preset ? `0 0 6px ${preset}` : "none" }}
+              />
+            ))}
+            <label
+              className="relative inline-flex h-5 w-5 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-white/30"
+              title={t("taskPlan.customColor")}
+            >
+              <input
+                type="color"
+                value={color ?? "#38bdf8"}
+                aria-label={t("taskPlan.customColor")}
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                onChange={(e) => setColor(e.target.value)}
+              />
+              <span
+                className="h-3 w-3 rounded-full"
+                style={{ background: "conic-gradient(#f87171,#fbbf24,#34d399,#22d3ee,#a78bfa,#f87171)" }}
+              />
+            </label>
           </div>
         </div>
 

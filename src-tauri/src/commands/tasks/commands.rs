@@ -7,8 +7,8 @@ use super::logs::{excerpt, list_ops, record_op};
 use super::models::*;
 use super::notes::list_notes;
 
-const TASK_SELECT: &str = "SELECT id, title, status, parent_id, scheduled_date, sort_order, created_at, updated_at, completed_at, (SELECT COUNT(*) FROM task_notes WHERE task_id = tasks.id), (SELECT COUNT(*) FROM task_notes WHERE task_id = tasks.id AND is_milestone = 1) FROM tasks";
-const TASK_BY_ID_SQL: &str = "SELECT id, title, status, parent_id, scheduled_date, sort_order, created_at, updated_at, completed_at, (SELECT COUNT(*) FROM task_notes WHERE task_id = tasks.id), (SELECT COUNT(*) FROM task_notes WHERE task_id = tasks.id AND is_milestone = 1) FROM tasks WHERE id = ?1";
+const TASK_SELECT: &str = "SELECT id, title, status, parent_id, scheduled_date, sort_order, created_at, updated_at, completed_at, (SELECT COUNT(*) FROM task_notes WHERE task_id = tasks.id), (SELECT COUNT(*) FROM task_notes WHERE task_id = tasks.id AND is_milestone = 1), color FROM tasks";
+const TASK_BY_ID_SQL: &str = "SELECT id, title, status, parent_id, scheduled_date, sort_order, created_at, updated_at, completed_at, (SELECT COUNT(*) FROM task_notes WHERE task_id = tasks.id), (SELECT COUNT(*) FROM task_notes WHERE task_id = tasks.id AND is_milestone = 1), color FROM tasks WHERE id = ?1";
 
 pub(crate) fn map_task(row: &rusqlite::Row<'_>) -> rusqlite::Result<TaskItem> {
     let status: String = row.get(2)?;
@@ -24,6 +24,7 @@ pub(crate) fn map_task(row: &rusqlite::Row<'_>) -> rusqlite::Result<TaskItem> {
         completed_at: row.get(8)?,
         note_count: row.get(9)?,
         milestone_count: row.get(10)?,
+        color: row.get(11)?,
     })
 }
 
@@ -290,6 +291,11 @@ pub fn tasks_set_parent(id: String, parent_id: Option<String>) -> Result<TaskIte
 #[tauri::command]
 pub fn tasks_set_date(id: String, scheduled_date: Option<String>) -> Result<TaskItem, String> {
     with_transaction(|conn| reschedule_task(conn, &id, scheduled_date))
+}
+
+#[tauri::command]
+pub fn tasks_set_color(id: String, color: Option<String>) -> Result<TaskItem, String> {
+    with_transaction(|conn| super::color::recolor_task(conn, &id, color))
 }
 
 #[tauri::command]

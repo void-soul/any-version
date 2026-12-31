@@ -99,6 +99,9 @@ pub struct TaskItem {
     /// 里程碑日记条数。
     #[serde(default)]
     pub milestone_count: i64,
+    /// 任务背景色（#rrggbb），None 表示不设背景色。
+    #[serde(default)]
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

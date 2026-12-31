@@ -15,6 +15,8 @@ export interface TaskItem {
   completedAt: string | null;
   noteCount: number;
   milestoneCount: number;
+  /** 任务背景色（#rrggbb），null 表示不设背景色。 */
+  color: string | null;
 }
 
 export interface CreateTaskInput {
@@ -139,6 +141,8 @@ export const tasksApi = {
     invoke<TaskItem>("tasks_set_parent", { id, parentId }),
   setDate: (id: string, scheduledDate: string | null) =>
     invoke<TaskItem>("tasks_set_date", { id, scheduledDate }),
+  setColor: (id: string, color: string | null) =>
+    invoke<TaskItem>("tasks_set_color", { id, color }),
   reorder: (parentId: string | null, ids: string[]) =>
     invoke<void>("tasks_reorder", { parentId, ids }),
   remove: (id: string) => invoke<void>("tasks_delete", { id }),

@@ -1775,7 +1775,10 @@
     "removeAttachment": "Remove attachment",
     "removeAttachmentHint": "Removes the stored copy only; your original file is untouched.",
     "logsTitle": "Operation Log",
-    "logsEmpty": "No operations recorded"
+    "logsEmpty": "No operations recorded",
+    "colorLabel": "Background color",
+    "colorNone": "None",
+    "customColor": "Custom color"
   },
   "tasks": {
     "title": "Task Canvas",
