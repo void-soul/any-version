@@ -5,10 +5,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Controls, MarkerType, MiniMap, ReactFlow, useReactFlow, type Edge, type Node, type NodeChangeset, type Viewport } from "@xyflow/react";
+import { MarkerType, ReactFlow, useReactFlow, type Edge, type Node, type NodeChangeset, type Viewport } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { CONNECTION_LINE_BY_STYLE, useEdgeStyle } from "../../utils/graphEdgeStyle";
 import EdgeStyleSelect from "../shared/EdgeStyleSelect";
+import { CANVAS_PRO_OPTIONS, CanvasControls, CanvasMiniMap } from "../shared/CanvasChrome";
+import { scheduleFitView } from "../../utils/canvasViewport";
 import { DIM_MAX, HL_BOOST_MAX, dimmedEdgeStroke, dimmedEdgeWidth, dimmedOpacity, edgeGlow, hasVisibleHighlight, relatedEdgeWidth, useGraphDepthPref, useGraphHighlightPrefs } from "../../utils/graphHighlight";
 import { hopFade } from "../../utils/graphScope";
 import GraphLookPrefs from "../shared/GraphLookPrefs";
@@ -437,7 +439,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
   // 注意：不能把 collapsed 放进依赖——点击节点折叠/展开按钮时 collapsed 变化会触发
   // 全图 fitView（整屏缩放），用户感知为「点折叠按钮却缩放全屏」；
   // 折叠本应只是局部收缩子节点，不应扰动当前视口。
-  useEffect(() => { const t = window.setTimeout(() => fitView({ padding: 0.2, duration: 260 }), 0); return () => window.clearTimeout(t); }, [fitView, full.document.id]);
+  useEffect(() => scheduleFitView(fitView, { duration: 260 }), [fitView, full.document.id]);
 
   const updateNode = useCallback((patch: Partial<MindmapNode>) => {
     if (!detailNode) return;
@@ -569,7 +571,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
       return next;
     });
     flashCanvas(t("mindmap.arrangeDone", { count: n2.length }));
-    window.setTimeout(() => fitView({ nodes: n2.map((p) => ({ id: p.nodeId })), padding: 0.25, duration: 260 }), 30);
+    scheduleFitView(fitView, { nodes: n2.map((p) => ({ id: p.nodeId })), padding: 0.25, duration: 260, delayMs: 30 });
   }, [relatedIds, full, dir, flowNodes, fitView, flashCanvas, t]);
 
   const arrangeDisabled = selectedId === null || relatedIds.size < 2;
@@ -584,7 +586,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
       for (const p of n2) next[p.nodeId] = { x: p.x, y: p.y };
       return next;
     });
-    window.setTimeout(() => fitView({ padding: 0.2, duration: 260 }), 30);
+    scheduleFitView(fitView, { duration: 260, delayMs: 30 });
   }, [flowNodes, full, dir, fitView]);
 
   // 切换布局方向：立即按新方向重排（覆盖已保存坐标）并适配视口，同时持久化方向
@@ -600,7 +602,7 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
       for (const p of n2) next[p.nodeId] = { x: p.x, y: p.y };
       return next;
     });
-    window.setTimeout(() => fitView({ padding: 0.2, duration: 260 }), 30);
+    scheduleFitView(fitView, { duration: 260, delayMs: 30 });
   }, [dir, flowNodes, full, fitView]);
 
   const onNodeContextMenu = useCallback((event: React.MouseEvent, node: Node) => {
@@ -640,11 +642,9 @@ export function CanvasInner({ full, accent, onDocumentUpdate, onHistoryPush, his
         onEdgeClick={(e, ed) => { const l = links.find(x => `mm-l-${x.id}` === ed.id); if (l) openLinkEditor(l, e); }}
         connectionLineType={CONNECTION_LINE_BY_STYLE[edgeStyle]}
         minZoom={0.1} maxZoom={2.5} nodesConnectable
-        proOptions={{ hideAttribution: true }}>
-        <MiniMap style={{ backgroundColor: "var(--color-surface-deep)", border: "1px solid rgba(255,255,255,.12)" }} className="!bg-slate-950/95"
-          nodeColor={(n) => { const d = n.data as FlowNodeData | StickerNodeData; return 'node' in d ? effectiveNodeColor(d.node) : "#fef3c7"; }}
-          nodeStrokeColor="#0f172a" nodeBorderRadius={2} maskColor="rgba(2,6,23,0.72)" pannable zoomable />
-        <Controls className="canvas-flow-controls" showInteractive={false} />
+        proOptions={CANVAS_PRO_OPTIONS}>
+        <CanvasMiniMap nodeColor={(n) => { const d = n.data as FlowNodeData | StickerNodeData; return 'node' in d ? effectiveNodeColor(d.node) : "#fef3c7"; }} />
+        <CanvasControls />
         <MindmapGroupOverlay
           summaries={full.summaries ?? []}
           boundaries={full.boundaries ?? []}

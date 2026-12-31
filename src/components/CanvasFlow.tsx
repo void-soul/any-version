@@ -1,11 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Background,
-  Controls,
   Handle,
   MarkerType,
-  MiniMap,
   Position,
   ReactFlow,
   ReactFlowProvider,
@@ -29,6 +26,8 @@ import { graphScope, hopFade } from "../utils/graphScope";
 import { treeLayout } from "../utils/treeLayout";
 import EdgeStyleSelect from "./shared/EdgeStyleSelect";
 import GraphLookPrefs from "./shared/GraphLookPrefs";
+import { CANVAS_PRO_OPTIONS, CanvasBackground, CanvasControls, CanvasMiniMap } from "./shared/CanvasChrome";
+import { scheduleFitView } from "../utils/canvasViewport";
 import type { JsonValue, SearchMatches } from "../contracts/jsonBrowser";
 import { flattenTreeRows } from "./SystemTools/JsonBrowser.tree";
 
@@ -370,7 +369,7 @@ function JsonFlowInner({ value, selectedPath, searchMatches, onSelectPath, onCop
   }, [computedNodes]);
   // JSON 内容变化时重置位置（整张图换了，用户手拖过的坐标也一并作废）
   useEffect(() => { setNodes(computedNodes); manualPositions.current.clear(); }, [value]);
-  useEffect(() => { const timer = window.setTimeout(() => fitView({ padding: 0.2, duration: 240 }), 0); return () => window.clearTimeout(timer); }, [fitView, value, collapsed, autoLayoutToken]);
+  useEffect(() => scheduleFitView(fitView, { duration: 240 }), [fitView, value, collapsed, autoLayoutToken]);
   /** 自动布局：清掉手动位置，所有节点回到层级树算出来的坐标。 */
   const resetToAutoLayout = useCallback(() => {
     manualPositions.current.clear();
@@ -402,7 +401,7 @@ function JsonFlowInner({ value, selectedPath, searchMatches, onSelectPath, onCop
     setAutoLayoutToken((token) => token + 1);
   }, [selectedPath, relatedPaths, visibleItems, measuredSizes, posById]);
   const arrangeDisabled = !selectedPath || relatedPaths.size < 2;
-  return <div className="relative h-full min-h-0"><ReactFlow nodes={nodes} edges={edges} nodeTypes={{ jsonNode: JsonFlowNode }} edgeTypes={{ color: ColorEdge }} onNodesChange={handleNodesChange} onNodeDrag={(_e, n) => { manualPositions.current.add(n.id); setNodes((cur) => cur.map((x) => (x.id === n.id ? { ...x, position: n.position } : x))); }} onPaneClick={() => onSelectPath("")} fitView minZoom={0.15} maxZoom={2.2} nodesDraggable nodesConnectable={false} elementsSelectable proOptions={{ hideAttribution: true }}><Background color="#1e293b" gap={24} size={1} /><MiniMap style={{ backgroundColor: "var(--color-surface-deep)", border: "1px solid rgba(255,255,255,.12)" }} className="!bg-slate-950/95" nodeColor={(node) => hashColor(String(node.id), JSON_EDGE_COLORS)} nodeStrokeColor="#0f172a" nodeBorderRadius={2} maskColor="rgba(2, 6, 23, 0.72)" pannable zoomable /><Controls className="canvas-flow-controls" showInteractive={false} /></ReactFlow>{graphTruncated && <div className="pointer-events-none absolute left-3 top-3 z-10 rounded border border-amber-400/20 bg-slate-900/90 px-2 py-1 text-tiny text-amber-200">{t("canvasflow.graphTruncated", { count: MAX_JSON_FLOW_ITEMS })}</div>}{/* 连线样式：与 ER 设计、思维导图共用一份偏好。
+  return <div className="relative h-full min-h-0"><ReactFlow nodes={nodes} edges={edges} nodeTypes={{ jsonNode: JsonFlowNode }} edgeTypes={{ color: ColorEdge }} onNodesChange={handleNodesChange} onNodeDrag={(_e, n) => { manualPositions.current.add(n.id); setNodes((cur) => cur.map((x) => (x.id === n.id ? { ...x, position: n.position } : x))); }} onPaneClick={() => onSelectPath("")} fitView minZoom={0.15} maxZoom={2.2} nodesDraggable nodesConnectable={false} elementsSelectable proOptions={CANVAS_PRO_OPTIONS}><CanvasBackground /><CanvasMiniMap nodeColor={(node) => hashColor(String(node.id), JSON_EDGE_COLORS)} /><CanvasControls /></ReactFlow>{graphTruncated && <div className="pointer-events-none absolute left-3 top-3 z-10 rounded border border-amber-400/20 bg-slate-900/90 px-2 py-1 text-tiny text-amber-200">{t("canvasflow.graphTruncated", { count: MAX_JSON_FLOW_ITEMS })}</div>}{/* 连线样式：与 ER 设计、思维导图共用一份偏好。
       位置刻意**贴着左下角的缩放按钮**并与之同宽对齐 —— 原来它在右下角，
       和 Controls 隔了整个画布宽，两个「画布控件」散在对角，找起来要来回扫。
       left-0 / w-[30px] 对齐 RF 的 `.react-flow__panel.bottom.left`（Controls 落在 left:0，

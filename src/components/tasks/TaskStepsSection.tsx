@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Background,
-  Controls,
   MarkerType,
   Position,
   ReactFlow,
@@ -25,6 +23,8 @@ import {
   Workflow,
 } from "lucide-react";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { CANVAS_FIT_VIEW_OPTIONS, CANVAS_PRO_OPTIONS, CanvasBackground, CanvasControls } from "../shared/CanvasChrome";
+import { scheduleFitView } from "../../utils/canvasViewport";
 import { reportInvokeError } from "../../utils/invokeOrReport";
 import type { TreeLayoutDir } from "../../utils/treeLayout";
 import { tasksApi, type TaskContact, type TaskStep } from "./types";
@@ -270,7 +270,7 @@ function TaskStepsCanvas({
       .resetStepPositions(taskId)
       .then(() => {
         onChanged();
-        setTimeout(() => void fitView({ padding: 0.2, duration: 300 }), 120);
+        scheduleFitView(fitView, { duration: 300, delayMs: 120 });
       })
       .catch((err) => reportInvokeError(err, { context: "tasks.resetStepPositions", notify: true }))
       .finally(() => setBusy(false));
@@ -285,7 +285,7 @@ function TaskStepsCanvas({
       .resetStepPositions(taskId)
       .then(() => {
         onChanged();
-        setTimeout(() => void fitView({ padding: 0.2, duration: 300 }), 120);
+        scheduleFitView(fitView, { duration: 300, delayMs: 120 });
       })
       .catch((err) => reportInvokeError(err, { context: "tasks.resetStepPositions", notify: true }))
       .finally(() => setBusy(false));
@@ -382,7 +382,9 @@ function TaskStepsCanvas({
           </button>
           <button
             type="button"
-            onClick={() => void fitView({ padding: 0.2, duration: 300 })}
+            onClick={() => {
+              scheduleFitView(fitView, { duration: 300 });
+            }}
             className="flex h-6 items-center gap-1 rounded px-1.5 text-micro text-slate-300 hover:bg-white/10"
           >
             <Maximize2 className="h-3 w-3" />
@@ -418,17 +420,17 @@ function TaskStepsCanvas({
           }}
           onPaneClick={() => setSelectedId(STEP_ROOT_ID)}
           fitView
-          fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+          fitViewOptions={CANVAS_FIT_VIEW_OPTIONS}
           minZoom={0.25}
           maxZoom={2}
           deleteKeyCode={null}
           nodesDraggable={!hasDraft}
           nodesConnectable={false}
           elementsSelectable
-          proOptions={{ hideAttribution: true }}
+          proOptions={CANVAS_PRO_OPTIONS}
         >
-          <Background color="#1e293b" gap={24} size={1} />
-          <Controls className="canvas-flow-controls" showInteractive={false} />
+          <CanvasBackground />
+          <CanvasControls />
         </ReactFlow>
 
         {steps.length === 0 && !hasDraft && (
