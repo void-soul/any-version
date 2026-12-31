@@ -8,12 +8,20 @@
 //! 读取官方客户端当前的登录文件：同一账号且客户端那份令牌更新时，同步进 Kira
 //! 账号库。刷新完全交给官方客户端，Kira 只读不写 refresh。
 
+use std::time::Duration;
+
 use base64::Engine;
 use serde_json::Value;
+use tauri::Emitter;
 
 use super::api::STATUS_AUTH_REVOKED;
 use super::models::{BuddyAccount, BuddyPlatform};
 use super::store;
+
+/// 客户端令牌巡查事件：账号列表需要重新加载令牌/有效期/当前账号。
+pub const ACCOUNT_TOKENS_CHANGED_EVENT: &str = "buddy-account-tokens-changed";
+/// 巡查间隔：与 2API 旧巡查一致的 30 秒。
+const CLIENT_WATCH_INTERVAL: Duration = Duration::from_secs(30);
 
 /// 读取官方客户端当前登录账号（只读，不发任何网络请求）。
 pub(crate) fn client_account_snapshot(platform: BuddyPlatform) -> Option<BuddyAccount> {
@@ -178,6 +186,146 @@ pub fn sync_account_tokens_and_persist(
     }
 }
 
+/// 巡查命中的目标账号：客户端当前登录身份对应的 Kira 账号。
+struct ResolvedTarget {
+    account: BuddyAccount,
+    current_changed: bool,
+}
+
+/// 选出生效账号：优先当前账号标记且身份匹配，否则按身份匹配（客户端切号后跟随）。
+fn resolve_current_target(
+    accounts: &[BuddyAccount],
+    snapshot: &BuddyAccount,
+    stored_current: Option<&str>,
+) -> Option<ResolvedTarget> {
+    if let Some(account) = stored_current.and_then(|id| {
+        accounts
+            .iter()
+            .find(|account| account.id == id && same_identity(account, snapshot))
+    }) {
+        return Some(ResolvedTarget {
+            account: account.clone(),
+            current_changed: false,
+        });
+    }
+    let account = accounts
+        .iter()
+        .find(|account| same_identity(account, snapshot))?;
+    Some(ResolvedTarget {
+        account: account.clone(),
+        current_changed: stored_current != Some(account.id.as_str()),
+    })
+}
+
+struct SyncOutcome {
+    account_id: String,
+    changed: bool,
+}
+
+/// 把客户端快照同步进 Kira 账号库，必要时更新「当前账号」标记。
+fn sync_snapshot_to_store(platform: BuddyPlatform, snapshot: &BuddyAccount) -> Option<SyncOutcome> {
+    let accounts = store::list_accounts(platform);
+    let stored_current = store::get_current_account_id(platform);
+    let target = resolve_current_target(&accounts, snapshot, stored_current.as_deref())?;
+    let mut changed = false;
+    if target.current_changed {
+        match store::set_current_account_id(platform, Some(&target.account.id)) {
+            Ok(()) => changed = true,
+            Err(error) => eprintln!(
+                "[Buddy Sync] 更新 {} 当前账号标记失败: {}",
+                platform.as_str(),
+                error
+            ),
+        }
+    }
+    if let Some(merged) = merge_client_token(&target.account, snapshot) {
+        match store::upsert_account(platform, merged) {
+            Ok(_) => changed = true,
+            Err(error) => eprintln!(
+                "[Buddy Sync] 账号 {} 客户端令牌写回失败: {}",
+                target.account.id, error
+            ),
+        }
+    }
+    Some(SyncOutcome {
+        account_id: target.account.id,
+        changed,
+    })
+}
+
+/// 2API 热更新的变更判据：客户端登录的 uid 或 access token 变了。
+fn client_identity_key(snapshot: &BuddyAccount) -> (String, String) {
+    (
+        snapshot.uid.clone().unwrap_or_default(),
+        snapshot.access_token.clone(),
+    )
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AccountTokensChanged {
+    platform: &'static str,
+    account_id: String,
+}
+
+fn emit_account_tokens_changed(app: &tauri::AppHandle, platform: BuddyPlatform, account_id: &str) {
+    let _ = app.emit(
+        ACCOUNT_TOKENS_CHANGED_EVENT,
+        AccountTokensChanged {
+            platform: platform.as_str(),
+            account_id: account_id.to_string(),
+        },
+    );
+}
+
+/// 启动两平台客户端令牌巡查：客户端刷新令牌或切号后，Kira 生效账号自动跟随并落盘。
+pub fn start_client_token_watcher(app: tauri::AppHandle) {
+    crate::runtime_tasks::spawn_task("buddy", "client-token-watch", async move {
+        let mut last_workbuddy = client_account_snapshot(BuddyPlatform::Workbuddy)
+            .map(|snapshot| client_identity_key(&snapshot));
+        let mut twoapi_retry = false;
+        loop {
+            tokio::time::sleep(CLIENT_WATCH_INTERVAL).await;
+            for platform in [BuddyPlatform::Workbuddy, BuddyPlatform::CodebuddyCn] {
+                let snapshot = client_account_snapshot(platform);
+                if platform == BuddyPlatform::Workbuddy {
+                    match snapshot.as_ref() {
+                        Some(snapshot) => {
+                            let key = client_identity_key(snapshot);
+                            if last_workbuddy.as_ref() != Some(&key) || twoapi_retry {
+                                match super::twoapi::on_account_switched().await {
+                                    Ok(_) => {
+                                        super::twoapi::clear_sync_error();
+                                        last_workbuddy = Some(key);
+                                        twoapi_retry = false;
+                                    }
+                                    Err(error) => {
+                                        eprintln!("[Buddy Sync] 2API 凭据同步失败：{error}");
+                                        super::twoapi::note_sync_error(&error);
+                                        twoapi_retry = true;
+                                    }
+                                }
+                            }
+                        }
+                        None => {
+                            last_workbuddy = None;
+                            twoapi_retry = false;
+                        }
+                    }
+                }
+                let Some(snapshot) = snapshot else {
+                    continue;
+                };
+                if let Some(outcome) = sync_snapshot_to_store(platform, &snapshot) {
+                    if outcome.changed {
+                        emit_account_tokens_changed(&app, platform, &outcome.account_id);
+                    }
+                }
+            }
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,5 +384,50 @@ mod tests {
         let mut local = account("uid-1", 3_000, 4_000, None);
         local.expires_at = None;
         assert!(client_token_is_newer(&stored, &local));
+    }
+
+    #[test]
+    fn current_target_follows_client_switch_and_keeps_matching_marker() {
+        let mut first = account("uid-1", 1_000, 2_000, None);
+        first.id = "acc-1".to_string();
+        let mut second = account("uid-2", 1_000, 2_000, None);
+        second.id = "acc-2".to_string();
+        let accounts = vec![first, second];
+
+        // 客户端当前登录 uid-2，而 Kira 当前账号是 acc-1 → 跟随切到 acc-2
+        let snapshot = account("uid-2", 3_000, 4_000, None);
+        let target = resolve_current_target(&accounts, &snapshot, Some("acc-1")).unwrap();
+        assert_eq!(target.account.id, "acc-2");
+        assert!(target.current_changed);
+
+        // 标记与客户端身份一致 → 不改当前账号标记
+        let snapshot = account("uid-1", 3_000, 4_000, None);
+        let target = resolve_current_target(&accounts, &snapshot, Some("acc-1")).unwrap();
+        assert_eq!(target.account.id, "acc-1");
+        assert!(!target.current_changed);
+
+        // 没有当前账号标记但身份匹配 → 补齐标记
+        let snapshot = account("uid-2", 3_000, 4_000, None);
+        let target = resolve_current_target(&accounts, &snapshot, None).unwrap();
+        assert_eq!(target.account.id, "acc-2");
+        assert!(target.current_changed);
+
+        // 客户端账号不在 Kira 库里 → 不处理
+        let unknown = account("uid-x", 3_000, 4_000, None);
+        assert!(resolve_current_target(&accounts, &unknown, Some("acc-1")).is_none());
+    }
+
+    #[test]
+    fn client_identity_key_moves_on_uid_or_token_change() {
+        let base = account("uid-1", 1_000, 2_000, None);
+        let key = client_identity_key(&base);
+        let other_uid = account("uid-2", 1_000, 2_000, None);
+        assert_ne!(key, client_identity_key(&other_uid));
+        let refreshed = account("uid-1", 3_000, 4_000, None);
+        assert_ne!(key, client_identity_key(&refreshed));
+        assert_eq!(
+            key,
+            client_identity_key(&account("uid-1", 1_000, 2_000, None))
+        );
     }
 }

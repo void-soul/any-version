@@ -549,8 +549,8 @@ pub fn run() {
                 tokio::time::sleep(std::time::Duration::from_secs(5)).await;
                 commands::picky::picky_sync_if_enabled().await;
             });
-            // Buddy 自动签到调度器（WorkBuddy / CodeBuddy CN 后台签到）
-            commands::buddy::start_auto_checkin_scheduler(app.handle().clone());
+            // Buddy 后台调度（自动签到 + 客户端令牌巡查）
+            commands::buddy::start_buddy_background_tasks(app.handle().clone());
             // 两平台同邮箱账号的倒计时一次性互相补齐（幂等，无缺失时不写文件）
             if runtime_tasks::is_enabled("buddy") {
                 commands::buddy::backfill_expiry_times();

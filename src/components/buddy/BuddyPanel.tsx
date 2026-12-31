@@ -7,7 +7,7 @@ import { buddyAccountDisplayName } from "./accountDisplayName";
 import { BuddyAccountSearch, useBuddyAccountSearch } from "./BuddyAccountSearch";
 import { runBuddyAccountSwitch, formatBuddySwitchResult } from "./runBuddyAccountSwitch";
 import { loadBuddyPlatform } from "./loadBuddyPlatform";
-import { useBuddyPlatformScope } from "./useBuddyPlatformScope";
+import { useBuddyPlatformScope, useBuddyClientTokenEvents } from "./useBuddyPlatformScope";
 import { BuddyExpiryCell } from "./BuddyExpiryCell";
 import { BuddyDeleteAccountsDialog } from "./BuddyDeleteAccountsDialog";
 import { BuddyAccountUsageDialog } from "./BuddyAccountUsageDialog";
@@ -207,7 +207,6 @@ export default function BuddyPanel() {
     onAccountsSynced: synced => setAccounts(prev => mergeBuddyAccounts(prev, synced.filter(a => normalizeBuddyPlatform(a.platform) === normalizeBuddyPlatform(platform)))),
     platform,
   });
-
   const load = useCallback(() => loadBuddyPlatform({
     scope: platformScope, platform,
     onLoaded: snapshot => {
@@ -217,6 +216,7 @@ export default function BuddyPanel() {
     onError: error => setMessage({ ok: false, text: String(error) }),
     onFinished: () => setPlatformLoading(false),
   }), [platform, platformScope]);
+  useBuddyClientTokenEvents(platform, platformScope, load);
 
   // 切换平台：先让旧请求作废、清空旧平台数据，再拉新列表。
   // 不清空的话，加载期间新标签下会挂着上一个平台的账号（快速来回切时尤其明显）。

@@ -336,6 +336,12 @@ pub fn start_auto_checkin_scheduler(app: tauri::AppHandle) {
     auto_checkin::start_auto_checkin_scheduler(app);
 }
 
+/// 启动 Buddy 后台调度（自动签到 + 两平台客户端令牌巡查），应用启动时调用
+pub fn start_buddy_background_tasks(app: tauri::AppHandle) {
+    auto_checkin::start_auto_checkin_scheduler(app.clone());
+    client_sync::start_client_token_watcher(app);
+}
+
 #[cfg(test)]
 mod switch_guard_tests {
     use super::*;

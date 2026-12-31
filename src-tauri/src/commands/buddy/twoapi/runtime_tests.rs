@@ -18,24 +18,6 @@ async fn updating_an_unregistered_port_is_a_noop() {
 }
 
 #[test]
-fn watcher_applies_only_when_uid_or_token_moves() {
-    let prev = ("uid-a".to_string(), "tok-1".to_string());
-    assert!(identity_changed(None, "uid-a", "tok-1"), "首轮必须写进服务");
-    assert!(
-        !identity_changed(Some(&prev), "uid-a", "tok-1"),
-        "没变就别反复写（每 30s 一次的无谓重写）"
-    );
-    assert!(
-        identity_changed(Some(&prev), "uid-b", "tok-1"),
-        "客户端切号 → uid 变了，必须更新"
-    );
-    assert!(
-        identity_changed(Some(&prev), "uid-a", "tok-2"),
-        "token 刷新 → 同一个 uid 也要更新（否则长期运行会撞上过期 token）"
-    );
-}
-
-#[test]
 fn sync_failure_reaches_the_panel_not_only_stderr() {
     let _guard = status_guard();
     // 同步失败若只 eprintln，用户永远看不到：旧账号仍有效时请求照样 200，

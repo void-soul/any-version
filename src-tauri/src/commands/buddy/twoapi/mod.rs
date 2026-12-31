@@ -443,9 +443,6 @@ pub async fn buddy2api_start(port: Option<u16>) -> Result<TwoApiStatus, String> 
                 .unwrap_or(0),
         );
     });
-    // 巡查只在服务运行期间有意义：它热更新的就是这份运行中的配置。
-    // 客户端里切号（不会通知我们）与 token 过期，都靠它兜住。
-    start_credentials_watcher(creds, (account.uid.clone(), account.access_token.clone()));
     Ok(status_snapshot())
 }
 
@@ -453,11 +450,6 @@ pub async fn buddy2api_start(port: Option<u16>) -> Result<TwoApiStatus, String> 
 #[tauri::command]
 pub fn buddy2api_stop() -> Result<TwoApiStatus, String> {
     if let Ok(mut guard) = SERVER_TASK.lock() {
-        if let Some(handle) = guard.take() {
-            handle.abort();
-        }
-    }
-    if let Ok(mut guard) = WATCHER_TASK.lock() {
         if let Some(handle) = guard.take() {
             handle.abort();
         }
@@ -522,84 +514,16 @@ pub fn note_sync_error(err: &str) {
     });
 }
 
-fn clear_sync_error() {
+pub(crate) fn clear_sync_error() {
     set_status(|state| {
-        if state.last_error.as_deref().is_some_and(|error| error.starts_with("2API 凭据同步失败：")) {
+        if state
+            .last_error
+            .as_deref()
+            .is_some_and(|error| error.starts_with("2API 凭据同步失败："))
+        {
             state.last_error = None;
         }
     });
-}
-
-// ─── 凭据巡查 ───
-
-/// 巡查间隔（ms）。
-///
-/// 30s 是权衡：最坏情况是切号后半分钟才生效，而 2API 请求本来就走网络，
-/// 用户不会盯着这半分钟；再密就是白白 stat 文件。
-pub const WATCH_INTERVAL_MS: u64 = 30_000;
-
-/// 巡查任务句柄（停止服务时 abort，避免残留一轮）
-static WATCHER_TASK: LazyLock<Mutex<Option<tokio::task::AbortHandle>>> =
-    LazyLock::new(|| Mutex::new(None));
-
-/// 巡查的纯判定：这份凭据是否与上次写进服务的那份不同。
-///
-/// 抽成纯函数是为了能单测 —— 巡查本体要起异步任务、依赖运行中的服务，测不动。
-fn identity_changed(previous: Option<&(String, String)>, uid: &str, token: &str) -> bool {
-    match previous {
-        None => true,
-        Some((u, t)) => u != uid || t != token,
-    }
-}
-
-/// 起凭据巡查：**用户在 WorkBuddy 客户端里自己切号**这条路径靠它兜住。
-///
-/// 启动时的鉴权头是**快照**进 `ProxyConfig` 的（见 [`buddy2api_start`]），而客户端切号
-/// 不会通知我们，也没有人会来调 [`on_account_switched`] —— 不巡查的话服务会一直用旧
-/// 账号发请求。`credentials::Credentials::reload_if_changed` 注释里写的"每个请求前调用"
-/// 是**不成立的**：proxy 请求路径根本不碰 `Credentials`，那条路径实际上是死的。
-///
-/// `ensure_fresh` 每轮重读登录态文件：客户端刷新/切号后的新令牌会被读到并热更新。
-///
-/// `initial` = 启动时写进服务的那份凭据，避免第一轮就无谓地重写一次。
-fn start_credentials_watcher(
-    creds: std::sync::Arc<credentials::Credentials>,
-    initial: (String, String),
-) {
-    let mut applied: Option<(String, String)> = Some(initial);
-    let Some(handle) = crate::runtime_tasks::spawn_owned("buddy","2api-credentials",async move {
-        loop {
-            tokio::time::sleep(std::time::Duration::from_millis(WATCH_INTERVAL_MS)).await;
-            // ensure_fresh 重读登录态文件，客户端刷新令牌或切号都会在这一步被读到。
-            let account = match creds.ensure_fresh().await {
-                Ok(a) => a,
-                Err(e) => {
-                    eprintln!("[2api] 巡查：读取凭据失败：{e}");
-                    note_sync_error(&e);
-                    continue;
-                }
-            };
-            if !identity_changed(applied.as_ref(), &account.uid, &account.access_token) {
-                clear_sync_error();
-                continue;
-            }
-            // 每轮重新取端口：改端口会重启服务，写死启动时的端口会打空
-            let updated = apply_account_to_running(status().port, &account).await;
-            if !updated {
-                // 服务没在跑（或重启中间态）：不记进 applied，下一轮再试
-                continue;
-            }
-            set_status(|s| {
-                s.account = Some(account_display(&account));
-                s.last_error = None;
-            });
-            applied = Some((account.uid.clone(), account.access_token.clone()));
-            eprintln!("[2api] 巡查：账号已变，鉴权头热更新（uid={}）", account.uid);
-        }
-    }) else {return;};
-    if let Ok(mut guard) = WATCHER_TASK.lock() {
-        *guard = Some(handle);
-    }
 }
 
 #[cfg(test)]
