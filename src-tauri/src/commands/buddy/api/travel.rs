@@ -186,6 +186,11 @@ pub(super) async fn travel_request_once(
     let status = resp.status().as_u16();
     let text = resp.text().await.unwrap_or_default();
     if status == 401 || status == 403 {
+        // 无宠物账号的 depart 返回 HTTP 403 + {"code":403,"msg":"no active buddy"}：
+        // 令牌有效，只是尚未领取 Buddy，不能误报成登录态失效。
+        if super::pet::is_no_buddy_body(&text) {
+            return Err(TravelAttempt::Fatal(super::pet::no_buddy_error()));
+        }
         // 令牌域与该 host 不匹配：换 host 无用，直接暴露（域不匹配的真因要看得见）
         return Err(TravelAttempt::Fatal(format!(
             "{}令牌已失效（HTTP {}，host={}），请打开 WorkBuddy 刷新登录态",

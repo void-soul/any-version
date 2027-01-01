@@ -301,6 +301,66 @@ pub async fn run_auto_travel_cycle_if_needed(
         } else if status.state == "idle" {
             // 空闲且未达上限：到达计划时间后派出（当日只派一次）
             if sch.last_depart_date.as_deref() != Some(&today_str) {
+                // 未领取 Buddy（宠物）的账号直接 depart 会被官方 403 `no active buddy` 拒绝，
+                // 旧实现还会把它误报成令牌失效。先检查当前 Buddy 并按官方流程自动领养。
+                match api::ensure_buddy_for_travel(
+                    &account.access_token,
+                    account.uid.as_deref(),
+                    account.enterprise_id.as_deref(),
+                    account.domain.as_deref(),
+                )
+                .await
+                {
+                    api::BuddyEnsureOutcome::Ready => {}
+                    api::BuddyEnsureOutcome::NeedsUserTask(message) => {
+                        // 任务未完成（需在 WorkBuddy 新建任务并发起对话）：当日跳过，
+                        // 不再反复撞 depart 接口；任务完成后下次自动领养并派出。
+                        state.last_done_date = Some(today_str.clone());
+                        acted = true;
+                        eprintln!(
+                            "[BuddyAutoTravel] 账号 {} {}（当日跳过旅行）",
+                            account.id, message
+                        );
+                        entries.push(action_log::make_entry(
+                            "travel",
+                            &account.id,
+                            &email_display,
+                            "depart_rejected",
+                            Some(message.clone()),
+                            None,
+                        ));
+                        archive_travel(
+                            account,
+                            &travel_day,
+                            TravelPatch::new()
+                                .status(travel_status::REJECTED)
+                                .message(Some(message)),
+                        );
+                        continue;
+                    }
+                    api::BuddyEnsureOutcome::Failed(e) => {
+                        eprintln!(
+                            "[BuddyAutoTravel] 账号 {} 检查/领取 Buddy 失败（下轮重试）: {}",
+                            account.id, e
+                        );
+                        entries.push(action_log::make_entry(
+                            "travel",
+                            &account.id,
+                            &email_display,
+                            "failed",
+                            Some(e.clone()),
+                            None,
+                        ));
+                        archive_travel(
+                            account,
+                            &travel_day,
+                            TravelPatch::new()
+                                .status(travel_status::FAILED)
+                                .message(Some(e)),
+                        );
+                        continue;
+                    }
+                }
                 match api::travel_depart(
                     config.location_id,
                     &account.access_token,
@@ -337,9 +397,11 @@ pub async fn run_auto_travel_cycle_if_needed(
                         );
                     }
                     Err(e) => {
-                        if e.starts_with(super::super::api::TRAVEL_REJECTED_PREFIX) {
-                            // 业务拒绝（如「今日太累了」等提示）：当日不再派出，
-                            // 否则会以调度间隔无限重试打扰官方接口
+                        if e.starts_with(super::super::api::TRAVEL_REJECTED_PREFIX)
+                            || e.starts_with(super::super::api::TRAVEL_NO_BUDDY_PREFIX)
+                        {
+                            // 业务拒绝（如「今日太累了」等提示）或未领取 Buddy：
+                            // 当日不再派出，否则会以调度间隔无限重试打扰官方接口
                             state.last_done_date = Some(today_str.clone());
                             acted = true;
                             eprintln!(

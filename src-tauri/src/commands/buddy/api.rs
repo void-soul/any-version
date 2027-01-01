@@ -306,6 +306,9 @@ pub use token_keepalive::ensure_fresh_access_token;
 mod travel;
 pub use travel::*;
 
+mod pet;
+pub use pet::*;
+
 mod checkin;
 mod checkin_paths;
 mod checkin_status_paths;
