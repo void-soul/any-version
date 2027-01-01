@@ -182,7 +182,7 @@ pub fn sql<T>(r: rusqlite::Result<T>) -> Result<T, String> { r.map_err(|e| e.to_
 pub fn list_folders() -> Result<Vec<MindmapFolder>, String> {
     with_conn(|c| {
         let mut s = c.prepare("SELECT f.id,f.name,f.sort_order,f.parent_id,f.created_at,f.updated_at,(SELECT COUNT(*) FROM mindmap_documents WHERE folder_id=f.id) FROM mindmap_folders f ORDER BY f.sort_order").map_err(|e| e.to_string())?;
-        let rows = s.query_map([], |r| Ok(MindmapFolder { id: r.get(0)?, name: r.get(1)?, sort_order: r.get(2)?, parent_id: r.get(3)?, created_at: r.get(4)?, updated_at: r.get(5)?, document_count: r.get(6)? })).map_err(|e| e.to_string())?;
+        let rows = s.query_map([], |r| Ok(MindmapFolder { id: r.get(0)?, name: r.get(1)?, sort_order: r.get(2)?, parent_id: r.get(3)?, created_at: r.get(4)?, updated_at: r.get(5)?, document_count: r.get::<_, i64>(6)? as usize })).map_err(|e| e.to_string())?;
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())
     })
 }
@@ -258,7 +258,7 @@ pub fn list_documents(folder_id: Option<&str>) -> Result<Vec<MindmapDocument>, S
         let mapped = s.query_map(rusqlite::params![folder_id], |r| Ok(MindmapDocument {
             id: r.get(0)?, name: r.get(1)?, description: r.get(2)?, source_type: r.get(3)?,
             source_desc: r.get(4)?, folder_id: r.get(5)?, background_texture: r.get(6)?, layout_dir: r.get(7)?,
-            node_count: r.get(10)?, sticker_count: r.get(11)?, ai_imports: r.get(12)?, ai_input_tokens: r.get(13)?, ai_output_tokens: r.get(14)?,
+            node_count: r.get::<_, i64>(10)? as usize, sticker_count: r.get::<_, i64>(11)? as usize, ai_imports: r.get(12)?, ai_input_tokens: r.get(13)?, ai_output_tokens: r.get(14)?,
             project_dir: r.get(15)?,
             created_at: r.get(8)?, updated_at: r.get(9)?,
         })).map_err(|e| e.to_string())?;

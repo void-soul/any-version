@@ -46,7 +46,7 @@ zip = "9"
 # 原本用 sevenz-rust 0.6，但它在 RUSTSEC-2026-0245（解压路径穿越 → 任意文件写）
 # 之外还被标记 unmaintained（RUSTSEC-2026-0246），最新只有 0.6.1、无补丁可用。
 # sevenz-rust2 是活跃的维护分支，API 基本同源。
-sevenz-rust2 = "0.16"
+sevenz-rust2 = "0.21"
 tar = "0.4"
 flate2 = "1.0"
 xz2 = "0.1"
@@ -59,7 +59,7 @@ futures-util = "0.3"
 # 只原地改写受管键。文本级替换在「嵌套表 + 数组表头」上会写出非法/错位的结果。
 toml_edit = "0.22"
 md5 = "0.7"
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 hmac = "0.12"
 sha2 = "0.10"
 # sqleet / SQLite3MultipleCiphers (chacha20) 加密数据库解密（用于导入 Dawn Launcher Data.db）
@@ -129,20 +129,17 @@ cbc = { version = "0.1", features = ["alloc"] }
 # FinalShell 连接密码兼容：DES/ECB/PKCS5Padding，密钥由 8 字节 salt 经 Java Random + MD5 派生
 des = "0.8"
 ecb = { version = "0.1", features = ["alloc", "block-padding"] }
-# 内建 SSH 客户端。锁 0.63.1：0.63.2+ 的 MSRV 是 1.89，本项目工具链为 1.88。
+# 内建 SSH 客户端。自 0.65 起修复 RUSTSEC-2026-0495；CI/Release 使用 stable 工具链（MSRV ≥1.89）。
 # 关掉默认 feature 里的 aws-lc-rs（需要 C 工具链），改用 ring，保证新机器可直接构建。
-russh = { version = "=0.63.1", default-features = false, features = ["ring", "flate2"] }
-# SFTP 协议层（阶段 2）：只依赖 bytes/tokio，russh 仅其 dev 依赖，可与 0.63.1 共存。
+russh = { version = "0.65", default-features = false, features = ["ring", "flate2"] }
+# SFTP 协议层（阶段 2）：只依赖 bytes/tokio，russh 仅其 dev 依赖，可与 russh 共存。
 russh-sftp = "=3.0.1"
 rodio = { version = "0.22.2", features = ["symphonia-all"] }
 # 音频标签/时长读取。0.24 会拉起 ogg_pager 0.7.2（要求 rustc 1.89），
 # 本项目工具链为 1.88，故锁在 0.22。
 lofty = "0.22"
 
-# russh 的 Windows 无条件依赖 pageant ^0.2，0.2.3+ 要求 rustc 1.89（本项目 1.88）。
-# 显式钳制传递依赖版本，保证新机器重新解析依赖时不会拉到不兼容版本。
 [target.'cfg(windows)'.dependencies]
-pageant = "=0.2.2"
 # 截图增强：WGC 抓屏（Graphics_Capture）、系统 OCR（Media_Ocr）、
 # 录制编码（Media Foundation）。与 tauri 依赖的 windows 0.62.x 对齐，避免多版本共存。
 windows = { version = "0.62", features = [

@@ -19,8 +19,8 @@ pub(super) fn config_from_row(row: &rusqlite::Row) -> rusqlite::Result<PickySync
         last_sync_at: row.get(8)?,
         addressing_style: row.get(9)?,
         tls_verify: row.get::<_, i64>(10)? != 0,
-        timeout_seconds: row.get(11)?,
-        concurrent_reqs: row.get(12)?,
+        timeout_seconds: row.get::<_, i64>(11)? as u64,
+        concurrent_reqs: row.get::<_, i64>(12)? as u32,
     })
 }
 
