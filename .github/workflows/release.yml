@@ -183,7 +183,11 @@ jobs:
           # tauri-action 生成的 latest.json 保存的是改名前的安装包 URL；
           # 资源改名后必须同步改写，否则 tauri-plugin-updater 下载会 404。
           LATEST_ASSET_ID=$(awk -F'\t' '$2 == "latest.json" { print $1; exit }' "$ASSETS")
-          if [ -n "$LATEST_ASSET_ID" ] && [ -s "$RENAMES" ]; then
+          if [ -z "$LATEST_ASSET_ID" ]; then
+            echo "缺少 latest.json 资源（tauri-action 未上传），无法继续"
+            exit 1
+          fi
+          if [ -s "$RENAMES" ]; then
             TMP_DIR=$(mktemp -d)
             gh api -H "Accept: application/octet-stream" \
               "repos/${REPO}/releases/assets/${LATEST_ASSET_ID}" > "$TMP_DIR/latest.json"
@@ -200,8 +204,9 @@ jobs:
           PY
             if ! cmp -s "$TMP_DIR/latest.orig.json" "$TMP_DIR/latest.json"; then
               gh api -X DELETE "repos/${REPO}/releases/assets/${LATEST_ASSET_ID}"
+              # 上传 release asset 必须走 uploads.github.com，api.github.com 的同一路径会返回 404。
               gh api -X POST -H "Content-Type: application/json" \
-                "repos/${REPO}/releases/${REL_ID}/assets?name=latest.json" \
+                "https://uploads.github.com/repos/${REPO}/releases/${REL_ID}/assets?name=latest.json" \
                 --input "$TMP_DIR/latest.json" > /dev/null
               echo "patched latest.json asset URLs after rename"
             fi
