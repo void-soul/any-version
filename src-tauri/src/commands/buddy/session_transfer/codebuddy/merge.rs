@@ -1,5 +1,4 @@
 use super::*;
-
 /// 合并单个工作区：会话目录 + index.json（去重、取新、保留 current）+ 辅助目录。
 pub(super) fn merge_workspace_history(
     source_workspace: &Path,
@@ -140,11 +139,20 @@ pub(super) fn merge_workspace_history(
         // 后台自动化产生的会话不合并（参考侧 5 处 `COALESCE(is_background_automation,0)=0`）：
         // 它们不属于「用户会话」，复制过去只会让目标账号列表多出一堆无人认领的条目。
         if crate::commands::buddy::sessions::is_background_automation(&source_conversation) {
-            tracker.record(id, &label, SessionSyncStatus::Skipped, "backgroundAutomation", None);
+            tracker.record(
+                id,
+                &label,
+                SessionSyncStatus::Skipped,
+                "backgroundAutomation",
+                None,
+            );
             continue;
         }
         if let Err(error) = validate_conversation_id(id) {
-            eprintln!("[Buddy SessionTransfer] 会话 id 非法，已跳过: {} ({})", id, error);
+            eprintln!(
+                "[Buddy SessionTransfer] 会话 id 非法，已跳过: {} ({})",
+                id, error
+            );
             tracker.record(id, &label, SessionSyncStatus::Failed, "invalidId", None);
             continue;
         }
@@ -170,7 +178,13 @@ pub(super) fn merge_workspace_history(
                         "[Buddy SessionTransfer] 备份目标工作区索引失败，已跳过该会话: {} ({})",
                         id, error
                     );
-                    tracker.record(id, &label, SessionSyncStatus::Failed, "indexBackupFailed", None);
+                    tracker.record(
+                        id,
+                        &label,
+                        SessionSyncStatus::Failed,
+                        "indexBackupFailed",
+                        None,
+                    );
                     continue;
                 }
                 let target_conversation_dir = target_workspace.join(id);
@@ -188,7 +202,13 @@ pub(super) fn merge_workspace_history(
                         "[Buddy SessionTransfer] 目标会话路径不是目录，已跳过: {}",
                         target_conversation_dir.display()
                     );
-                    tracker.record(id, &label, SessionSyncStatus::Failed, "targetNotDirectory", None);
+                    tracker.record(
+                        id,
+                        &label,
+                        SessionSyncStatus::Failed,
+                        "targetNotDirectory",
+                        None,
+                    );
                     continue;
                 }
                 let replace_orphaned = target_conversation_dir.exists();
@@ -254,7 +274,13 @@ pub(super) fn merge_workspace_history(
                         "[Buddy SessionTransfer] 目标会话路径不是目录，已跳过: {}",
                         target_conversation_dir.display()
                     );
-                    tracker.record(id, &label, SessionSyncStatus::Failed, "targetNotDirectory", None);
+                    tracker.record(
+                        id,
+                        &label,
+                        SessionSyncStatus::Failed,
+                        "targetNotDirectory",
+                        None,
+                    );
                     continue;
                 }
                 // 「只处理有变化的会话」+「两侧都改过即冲突」：参考 WorkDaddy §17 的三分支。
@@ -343,7 +369,13 @@ pub(super) fn merge_workspace_history(
                             "[Buddy SessionTransfer] 备份目标工作区索引失败，已跳过该会话: {} ({})",
                             id, error
                         );
-                        tracker.record(id, &label, SessionSyncStatus::Failed, "indexBackupFailed", None);
+                        tracker.record(
+                            id,
+                            &label,
+                            SessionSyncStatus::Failed,
+                            "indexBackupFailed",
+                            None,
+                        );
                         continue;
                     }
                     let replaced = with_copy_retry("会话替换", || {
@@ -370,7 +402,13 @@ pub(super) fn merge_workspace_history(
                             "[Buddy SessionTransfer] 替换会话失败，已记为失败并继续: id={}, error={}",
                             id, error
                         );
-                        tracker.record(id, &label, SessionSyncStatus::Failed, "replaceFailed", None);
+                        tracker.record(
+                            id,
+                            &label,
+                            SessionSyncStatus::Failed,
+                            "replaceFailed",
+                            None,
+                        );
                         continue;
                     }
                     let reason = if tracker.baseline_of(id).is_none() {
@@ -457,6 +495,5 @@ pub(super) fn merge_workspace_history(
             );
         }
     }
-
     Ok(())
 }

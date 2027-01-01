@@ -1,9 +1,6 @@
 use super::*;
 
-fn columns_of(
-    connection: &rusqlite::Connection,
-    table: &str,
-) -> std::collections::HashSet<String> {
+fn columns_of(connection: &rusqlite::Connection, table: &str) -> std::collections::HashSet<String> {
     table_column_names(connection, table).expect("表必须存在")
 }
 

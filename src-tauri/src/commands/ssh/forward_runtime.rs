@@ -52,7 +52,9 @@ pub async fn start(
 ) -> Result<u16, String> {
     validate_rule(&rule)?;
     {
-        let mut reg = registry().lock().map_err(|_| "转发注册表不可用".to_string())?;
+        let mut reg = registry()
+            .lock()
+            .map_err(|_| "转发注册表不可用".to_string())?;
         if reg.contains_key(&id) {
             return Err(format!("转发已存在: {id}"));
         }
@@ -66,7 +68,10 @@ pub async fn start(
             let listener = TcpListener::bind((rule.bind_host.as_str(), rule.bind_port))
                 .await
                 .map_err(|e| format!("监听 {}:{} 失败: {e}", rule.bind_host, rule.bind_port))?;
-            let port = listener.local_addr().map(|a| a.port()).unwrap_or(rule.bind_port);
+            let port = listener
+                .local_addr()
+                .map(|a| a.port())
+                .unwrap_or(rule.bind_port);
             let mut rx = cancelled.clone();
             let r = rule.clone();
             let h = Arc::new(tokio::sync::Mutex::new(handle));
@@ -91,7 +96,10 @@ pub async fn start(
             remote_targets()
                 .lock()
                 .map_err(|_| "转发目标表不可用".to_string())?
-                .insert(u32::from(assigned), (rule.target_host.clone(), rule.target_port));
+                .insert(
+                    u32::from(assigned),
+                    (rule.target_host.clone(), rule.target_port),
+                );
             assigned
         }
     };
@@ -101,8 +109,12 @@ pub async fn start(
     let bind_host = rule.bind_host.clone();
     tokio::spawn(async move {
         let _ = rx.changed().await;
-        let _ = handle.cancel_tcpip_forward(&bind_host, u32::from(effective_port)).await;
-        let _ = handle.disconnect(Disconnect::ByApplication, "", "English").await;
+        let _ = handle
+            .cancel_tcpip_forward(&bind_host, u32::from(effective_port))
+            .await;
+        let _ = handle
+            .disconnect(Disconnect::ByApplication, "", "English")
+            .await;
         if let Ok(mut m) = remote_targets().lock() {
             m.remove(&u32::from(effective_port));
         }
@@ -120,7 +132,14 @@ fn register(
     registry()
         .lock()
         .map_err(|_| "转发注册表不可用".to_string())?
-        .insert(id, Arc::new(Active { cancel, rule, connection_id }));
+        .insert(
+            id,
+            Arc::new(Active {
+                cancel,
+                rule,
+                connection_id,
+            }),
+        );
     Ok(port)
 }
 
@@ -257,4 +276,3 @@ pub async fn stop_all() {
         let _ = item.cancel.send(true);
     }
 }
-

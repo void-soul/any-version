@@ -35,7 +35,12 @@ pub fn plan_transfer(target_size: u64, source_size: u64, meta_ok: bool) -> Trans
 /// 带「是否允许续传」开关的决策。
 /// `resume=false` 表示用户要求覆盖：即使两端大小相同也必须重传，
 /// 否则「上传一个同名同大小但内容不同的文件」会被静默跳过。
-pub fn plan_transfer_with_resume(resume: bool, target_size: u64, source_size: u64, meta_ok: bool) -> TransferPlan {
+pub fn plan_transfer_with_resume(
+    resume: bool,
+    target_size: u64,
+    source_size: u64,
+    meta_ok: bool,
+) -> TransferPlan {
     if !resume {
         return TransferPlan::Fresh;
     }

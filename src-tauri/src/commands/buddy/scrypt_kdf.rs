@@ -194,7 +194,14 @@ mod tests {
         for (password, salt, log_n, r, p, expected) in cases {
             let mut out = [0u8; 64];
             derive(password.as_bytes(), salt.as_bytes(), log_n, r, p, &mut out).unwrap();
-            assert_eq!(hex(&out), expected, "params: log_n={} r={} p={}", log_n, r, p);
+            assert_eq!(
+                hex(&out),
+                expected,
+                "params: log_n={} r={} p={}",
+                log_n,
+                r,
+                p
+            );
         }
     }
 

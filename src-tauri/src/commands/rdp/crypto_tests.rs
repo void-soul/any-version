@@ -27,12 +27,28 @@ const DERIVE_VECTORS: &[(&str, &str)] = &[
 
 /// (明文, salt, 密文) —— 密文由独立 DES 生成并经 FinalShell 自身解密函数验收
 const CIPHER_VECTORS: &[(&str, &str, &str)] = &[
-    ("TestPass123!", "0102030405060708", "AQIDBAUGBwilR6eyge2ytjlkFhf60b0q"),
+    (
+        "TestPass123!",
+        "0102030405060708",
+        "AQIDBAUGBwilR6eyge2ytjlkFhf60b0q",
+    ),
     ("a", "6a252f67066b0a5f", "aiUvZwZrCl+prWRh/2FM/w=="),
     ("", "ff8000010203fe63", "/4AAAQID/mOUwP0OZaabCw=="),
-    ("中文密码Abc!", "0102030405060708", "AQIDBAUGBwiaLKZ7HCtE4jpbFaqQ7LwhTKkcgmOGhO4="),
-    ("0123456789abcdefXYZ", "6a252f67066b0a5f", "aiUvZwZrCl93uVO9rz8onikLBwpRjmHoq/nDJnlSt3c="),
-    ("!@#$%^&*()", "ff8000010203fe63", "/4AAAQID/mOY5FPmoLiMPX8RLUMtiRP1"),
+    (
+        "中文密码Abc!",
+        "0102030405060708",
+        "AQIDBAUGBwiaLKZ7HCtE4jpbFaqQ7LwhTKkcgmOGhO4=",
+    ),
+    (
+        "0123456789abcdefXYZ",
+        "6a252f67066b0a5f",
+        "aiUvZwZrCl93uVO9rz8onikLBwpRjmHoq/nDJnlSt3c=",
+    ),
+    (
+        "!@#$%^&*()",
+        "ff8000010203fe63",
+        "/4AAAQID/mOY5FPmoLiMPX8RLUMtiRP1",
+    ),
 ];
 
 #[test]
@@ -52,7 +68,11 @@ fn decrypt_matches_known_vectors() {
 #[test]
 fn encrypt_with_salt_matches_known_vectors() {
     for (plain, s, want) in CIPHER_VECTORS {
-        assert_eq!(encrypt_with_salt(plain, &salt(s)).unwrap(), *want, "plain={plain}");
+        assert_eq!(
+            encrypt_with_salt(plain, &salt(s)).unwrap(),
+            *want,
+            "plain={plain}"
+        );
     }
 }
 
@@ -86,7 +106,13 @@ fn encrypt_never_fails_because_of_salt() {
 }
 
 fn random_salt_round_trips_for_many_lengths() {
-    for plain in ["x", "12345678", "123456789", "a".repeat(200).as_str(), "中文🔐 mixed"] {
+    for plain in [
+        "x",
+        "12345678",
+        "123456789",
+        "a".repeat(200).as_str(),
+        "中文🔐 mixed",
+    ] {
         let cipher = encrypt(plain).unwrap();
         assert!(is_finalshell_cipher(&cipher), "密文形态应被接受: {cipher}");
         assert_eq!(decrypt(&cipher).unwrap(), plain);
@@ -105,7 +131,13 @@ fn cipher_shape_allows_padding_and_longer_plaintexts() {
 
 #[test]
 fn malformed_cipher_is_rejected_not_panicking() {
-    for bad in ["", "AAAA", "!!!!", "AQIDBAUGBw==", "AQIDBAUGBwilR6eyge2ytjlkFhf60b0!"] {
+    for bad in [
+        "",
+        "AAAA",
+        "!!!!",
+        "AQIDBAUGBw==",
+        "AQIDBAUGBwilR6eyge2ytjlkFhf60b0!",
+    ] {
         assert!(decrypt(bad).is_err(), "应拒绝 {bad:?}");
     }
 }

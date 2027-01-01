@@ -2,8 +2,12 @@
 //!
 //! 明文密码只在内存中交给 russh，不落盘、不进日志、不进 command 返回值。
 //! 每个会话是一个 tokio task，前端通过 Tauri `Channel` 收数据、通过命令写数据。
-use super::host_keys::{self, encode_host_key_prompt, HostKeyDecision, HostKeyPrompt, TrustDecision};
-use super::target::{classify_ssh_error, normalize_target, terminal_size, validate_key_auth, SshTarget};
+use super::host_keys::{
+    self, encode_host_key_prompt, HostKeyDecision, HostKeyPrompt, TrustDecision,
+};
+use super::target::{
+    classify_ssh_error, normalize_target, terminal_size, validate_key_auth, SshTarget,
+};
 use base64::{engine::general_purpose, Engine as _};
 use russh::client::{self, Handle, Handler};
 use russh::{ChannelMsg, ChannelReadHalf, ChannelWriteHalf, Disconnect, Error as SshLibError};
@@ -67,7 +71,12 @@ impl Handler for ClientHandler {
             "{}",
             server_public_key.public_key().fingerprint(HashAlg::Sha256)
         );
-        let decision = match host_keys::trust_key(&host_keys::load_store(), &self.host, self.port, &fingerprint) {
+        let decision = match host_keys::trust_key(
+            &host_keys::load_store(),
+            &self.host,
+            self.port,
+            &fingerprint,
+        ) {
             TrustDecision::Trusted => return Ok(true),
             TrustDecision::Unknown => HostKeyDecision::Unknown,
             TrustDecision::Changed => HostKeyDecision::Changed,
@@ -115,7 +124,12 @@ impl Handler for ClientHandler {
     }
 }
 
-fn output(session_id: &str, kind: &str, data: Option<String>, message: Option<String>) -> SshOutput {
+fn output(
+    session_id: &str,
+    kind: &str,
+    data: Option<String>,
+    message: Option<String>,
+) -> SshOutput {
     SshOutput {
         session_id: session_id.to_string(),
         kind: kind.to_string(),
@@ -141,22 +155,22 @@ pub async fn authenticate(target: SshTarget) -> Result<Handle<ClientHandler>, St
         pending_host_key: pending.clone(),
     };
     let config = Arc::new(client::Config::default());
-    let mut handle: Handle<ClientHandler> = match client::connect(
-        config,
-        (target.host.as_str(), target.port),
-        handler,
-    )
-    .await
-    {
-        Ok(h) => h,
-        Err(e) => {
-            // 指纹未信任/已变更时 russh 只会报泛化的 KEX 错误，用槽位还原成可操作提示。
-            if let Some(p) = pending.lock().ok().and_then(|mut slot| slot.take()) {
-                return Err(encode_host_key_prompt(&p.host, p.port, &p.fingerprint, p.decision));
+    let mut handle: Handle<ClientHandler> =
+        match client::connect(config, (target.host.as_str(), target.port), handler).await {
+            Ok(h) => h,
+            Err(e) => {
+                // 指纹未信任/已变更时 russh 只会报泛化的 KEX 错误，用槽位还原成可操作提示。
+                if let Some(p) = pending.lock().ok().and_then(|mut slot| slot.take()) {
+                    return Err(encode_host_key_prompt(
+                        &p.host,
+                        p.port,
+                        &p.fingerprint,
+                        p.decision,
+                    ));
+                }
+                return Err(classify_ssh_error(&e.to_string()).message);
             }
-            return Err(classify_ssh_error(&e.to_string()).message);
-        }
-    };
+        };
 
     let auth = if let Some(key_auth) = target.key_auth.as_ref() {
         validate_key_auth(key_auth)?;
@@ -180,7 +194,9 @@ pub async fn authenticate(target: SshTarget) -> Result<Handle<ClientHandler>, St
             .map_err(|e| classify_ssh_error(&e.to_string()).message)?
     };
     if !auth.success() {
-        let _ = handle.disconnect(Disconnect::ByApplication, "", "English").await;
+        let _ = handle
+            .disconnect(Disconnect::ByApplication, "", "English")
+            .await;
         return Err(classify_ssh_error("authentication failed").message);
     }
     Ok(handle)
@@ -238,7 +254,10 @@ pub async fn connect(
     let (handle, read_half, write_half) = establish(target, cols, rows).await?;
 
     let (tx, rx) = mpsc::unbounded_channel::<SessionCommand>();
-    registry().lock().await.insert(sid.clone(), SessionHandle { tx });
+    registry()
+        .lock()
+        .await
+        .insert(sid.clone(), SessionHandle { tx });
     tokio::spawn(async move {
         run_session(sid.clone(), handle, read_half, write_half, rx, channel).await;
         registry().lock().await.remove(&sid);
@@ -256,7 +275,9 @@ async fn run_session(
     channel: Channel<SshOutput>,
 ) {
     if !emit(&channel, output(&session_id, "open", None, None)).await {
-        let _ = handle.disconnect(Disconnect::ByApplication, "", "English").await;
+        let _ = handle
+            .disconnect(Disconnect::ByApplication, "", "English")
+            .await;
         return;
     }
     loop {
@@ -287,7 +308,9 @@ async fn run_session(
             }
         }
     }
-    let _ = handle.disconnect(Disconnect::ByApplication, "", "English").await;
+    let _ = handle
+        .disconnect(Disconnect::ByApplication, "", "English")
+        .await;
     let _ = emit(&channel, output(&session_id, "closed", None, None)).await;
 }
 

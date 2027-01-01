@@ -39,10 +39,7 @@ impl JavaRandom {
     }
 
     fn next(&mut self, bits: u32) -> i32 {
-        self.seed = (self.seed
-            .wrapping_mul(0x5DEE_CE66_D)
-            .wrapping_add(0xB))
-            & ((1_i64 << 48) - 1);
+        self.seed = (self.seed.wrapping_mul(0x5DEE_CE66_D).wrapping_add(0xB)) & ((1_i64 << 48) - 1);
         (self.seed >> (48 - bits)) as i32
     }
 
@@ -126,7 +123,9 @@ pub fn is_finalshell_cipher(s: &str) -> bool {
 
 fn decode_blob(cipher: &str) -> Result<Vec<u8>, String> {
     if !is_finalshell_cipher(cipher) {
-        return Err("FinalShell 密码密文形态不符（应为标准 Base64，长度 ≥16 且密文为 8 的倍数）".into());
+        return Err(
+            "FinalShell 密码密文形态不符（应为标准 Base64，长度 ≥16 且密文为 8 的倍数）".into(),
+        );
     }
     general_purpose::STANDARD
         .decode(cipher)

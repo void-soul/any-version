@@ -2,11 +2,11 @@
 //! FinalShell 密文未编辑时逐字节透传，解密能力在 finalshell_crypto。
 mod commands;
 pub mod credentials;
-pub mod folders;
-pub mod rdp_file;
 pub mod finalshell;
 pub mod finalshell_crypto;
+pub mod folders;
 pub mod models;
+pub mod rdp_file;
 pub mod store;
 
 pub use commands::*;

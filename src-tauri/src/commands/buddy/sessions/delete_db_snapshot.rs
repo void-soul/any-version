@@ -160,7 +160,10 @@ pub(super) fn backup_before_delete(
     }
     // 轮转失败只记日志：快照本身已经落盘，删除可以继续（参考侧 rotationFailed）
     if let Err(error) = rotate_snapshots(&dir, label) {
-        eprintln!("[Buddy Sessions] 会话数据库已备份，但旧快照清理失败: {}", error);
+        eprintln!(
+            "[Buddy Sessions] 会话数据库已备份，但旧快照清理失败: {}",
+            error
+        );
     }
     Ok(final_path)
 }
@@ -201,7 +204,11 @@ mod tests {
         ));
         // 自己生成的名字必须受管（否则永远轮转不掉）
         let generated = snapshot_file_name("workbuddy", 7);
-        assert!(is_managed_snapshot("workbuddy", &generated), "{}", generated);
+        assert!(
+            is_managed_snapshot("workbuddy", &generated),
+            "{}",
+            generated
+        );
     }
 
     #[test]
@@ -264,9 +271,11 @@ mod tests {
             &snapshot.file_name().unwrap().to_string_lossy()
         ));
         // 快照是独立库：能只读打开并读到删除前的全部行
-        let conn =
-            rusqlite::Connection::open_with_flags(&snapshot, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-                .unwrap();
+        let conn = rusqlite::Connection::open_with_flags(
+            &snapshot,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
         let count: i64 = conn
             .query_row("SELECT COUNT(*) FROM sessions", [], |row| row.get(0))
             .unwrap();

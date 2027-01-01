@@ -1,10 +1,18 @@
 //! SFTP 路径/错误分类的纯函数回归测试（不触网、不读真实凭据）。
-use super::sftp_path::{classify_sftp_error, normalize_remote_path, safe_local_name, SftpErrorKind};
+use super::sftp_path::{
+    classify_sftp_error, normalize_remote_path, safe_local_name, SftpErrorKind,
+};
 
 #[test]
 fn absolute_and_relative_paths_are_normalized() {
-    assert_eq!(normalize_remote_path("/home/u", "a.txt").unwrap(), "/home/u/a.txt");
-    assert_eq!(normalize_remote_path("/home/u", "/etc/hosts").unwrap(), "/etc/hosts");
+    assert_eq!(
+        normalize_remote_path("/home/u", "a.txt").unwrap(),
+        "/home/u/a.txt"
+    );
+    assert_eq!(
+        normalize_remote_path("/home/u", "/etc/hosts").unwrap(),
+        "/etc/hosts"
+    );
     assert_eq!(normalize_remote_path("/home/u", "").unwrap(), "/home/u");
     assert_eq!(normalize_remote_path("/home/u", ".").unwrap(), "/home/u");
 }
@@ -19,7 +27,11 @@ fn dot_dot_never_escapes_root() {
 #[test]
 fn redundant_separators_and_tilde_are_handled() {
     assert_eq!(normalize_remote_path("/a", "//b///c").unwrap(), "/b/c");
-    assert_eq!(normalize_remote_path("/a", "~/x").unwrap(), "~/x", "~ 交给远端展开，不本地臆造家目录");
+    assert_eq!(
+        normalize_remote_path("/a", "~/x").unwrap(),
+        "~/x",
+        "~ 交给远端展开，不本地臆造家目录"
+    );
 }
 
 #[test]

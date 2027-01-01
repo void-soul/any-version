@@ -150,7 +150,8 @@ pub(super) async fn try_channel_rescue(input: RescueInput<'_>) -> Rescue {
                             let status = salvage_resp.status();
                             let error_body = salvage_resp.text().await.unwrap_or_default();
                             let kind = upstream_error::classify(status.as_u16(), &error_body);
-                            let err_label = upstream_error::label(kind, status.as_u16(), &error_body);
+                            let err_label =
+                                upstream_error::label(kind, status.as_u16(), &error_body);
                             log_proxy(&format!(
                                 "✗ 抢救也失败: {} [{}]",
                                 status.as_u16(),
@@ -199,7 +200,9 @@ pub(super) struct PlainRetry<'a> {
 ///
 /// 只在错误报文点名该字段时由调用方触发（`proxy::stream_options::is_stream_options_rejected`）。
 /// 不兜这一手的话，「同协议也注入 include_usage」反而把原本能通的请求变成 400。
-pub(super) async fn retry_without_stream_options(input: PlainRetry<'_>) -> Option<reqwest::Response> {
+pub(super) async fn retry_without_stream_options(
+    input: PlainRetry<'_>,
+) -> Option<reqwest::Response> {
     let mut stripped = input.body.clone();
     if let Some(o) = stripped.as_object_mut() {
         o.remove("stream_options");

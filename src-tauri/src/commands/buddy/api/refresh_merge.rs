@@ -65,8 +65,14 @@ pub(super) fn payload_to_account(
         status_reason: p.status_reason,
         quota_query_last_error: None,
         quota_query_last_error_at: None,
-        usage_updated_at: p.usage_raw.is_some().then_some(now).or_else(|| base.and_then(|b| b.usage_updated_at)),
-        usage_raw: p.usage_raw.or_else(|| base.and_then(|b| b.usage_raw.clone())), // 失败仍保留旧数据供展示
+        usage_updated_at: p
+            .usage_raw
+            .is_some()
+            .then_some(now)
+            .or_else(|| base.and_then(|b| b.usage_updated_at)),
+        usage_raw: p
+            .usage_raw
+            .or_else(|| base.and_then(|b| b.usage_raw.clone())), // 失败仍保留旧数据供展示
         last_checkin_time: base.and_then(|b| b.last_checkin_time),
         checkin_streak: base.map(|b| b.checkin_streak).unwrap_or(0),
         checkin_rewards: base.and_then(|b| b.checkin_rewards.clone()),

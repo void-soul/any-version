@@ -69,12 +69,7 @@ pub(super) fn transfer_local_sessions(
         // vscdb 只是 legacy index。共享模式下所有账号共用同一批 conversationId，
         // 而 catalog 的 `id` 是全局主键 —— 靠官方 marker 重新导入会被 `existing.userId !== target` 全部 skip
         // （2026-12-04 真机：importable=243 inserted=0 skipped=243），所以这里直接收敛 catalog 归属。
-        note_vscdb_ownership_changed(
-            target_uid,
-            report.updated_session_rows,
-            true,
-            &backup_root,
-        );
+        note_vscdb_ownership_changed(target_uid, report.updated_session_rows, true, &backup_root);
         let (summary, next_baseline) = tracker.finish();
         crate::commands::buddy::session_sync::save_baseline(
             BACKUP_PLATFORM_LABEL,
@@ -131,12 +126,7 @@ pub(super) fn transfer_local_sessions(
         &source_pins,
     )?;
     // 非共享模式：每账号各自 conversationId，导入不会撞主键，走官方 marker 重新导入即可。
-    note_vscdb_ownership_changed(
-        target_uid,
-        report.updated_session_rows,
-        false,
-        &backup_root,
-    );
+    note_vscdb_ownership_changed(target_uid, report.updated_session_rows, false, &backup_root);
     if report.updated_session_rows > 0 {
         // 这是整库汇总行（id 为空），不归属任何工作区，显式给 None，
         // 免得继承到别处设定的「当前工作区」上下文

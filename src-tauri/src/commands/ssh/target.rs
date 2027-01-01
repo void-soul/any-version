@@ -63,7 +63,13 @@ pub struct SshErrorView {
 
 /// 规整并校验连接参数。IPv6 字面量的方括号、首尾空白都容忍，但空值/端口 0 直接拒绝。
 pub fn normalize_target(mut t: SshTarget) -> Result<SshTarget, String> {
-    t.host = t.host.trim().trim_start_matches('[').trim_end_matches(']').trim().to_string();
+    t.host = t
+        .host
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim()
+        .to_string();
     t.username = t.username.trim().to_string();
     if t.host.is_empty() {
         return Err("主机地址不能为空".to_string());
@@ -94,15 +100,33 @@ pub fn classify_ssh_error(raw: &str) -> SshErrorView {
         || lower.contains("permission denied")
         || lower.contains("auth failed")
     {
-        (SshErrorKind::Auth, "认证失败：用户名或密码不正确，或该用户不允许密码登录".to_string())
+        (
+            SshErrorKind::Auth,
+            "认证失败：用户名或密码不正确，或该用户不允许密码登录".to_string(),
+        )
     } else if lower.contains("refused") || lower.contains("10061") {
-        (SshErrorKind::Refused, "连接被拒绝：目标主机的 SSH 服务未启动或端口不对".to_string())
+        (
+            SshErrorKind::Refused,
+            "连接被拒绝：目标主机的 SSH 服务未启动或端口不对".to_string(),
+        )
     } else if lower.contains("timed out") || lower.contains("timeout") || lower.contains("10060") {
-        (SshErrorKind::Timeout, "连接超时：主机不可达或被防火墙拦截".to_string())
-    } else if lower.contains("no such host") || lower.contains("dns") || lower.contains("name or service not known") {
-        (SshErrorKind::Dns, "域名解析失败：请检查主机地址".to_string())
+        (
+            SshErrorKind::Timeout,
+            "连接超时：主机不可达或被防火墙拦截".to_string(),
+        )
+    } else if lower.contains("no such host")
+        || lower.contains("dns")
+        || lower.contains("name or service not known")
+    {
+        (
+            SshErrorKind::Dns,
+            "域名解析失败：请检查主机地址".to_string(),
+        )
     } else if lower.contains("host key") || lower.contains("key exchange") {
-        (SshErrorKind::HostKey, "主机密钥校验或密钥交换失败".to_string())
+        (
+            SshErrorKind::HostKey,
+            "主机密钥校验或密钥交换失败".to_string(),
+        )
     } else {
         (SshErrorKind::Other, "SSH 连接失败".to_string())
     };

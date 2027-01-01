@@ -60,7 +60,10 @@ pub fn rdp_folder_create(path: String) -> Result<FolderState, String> {
     if super::folders::create_folder(&mut folders, &path) {
         store::save_groups(&folders)?;
     }
-    Ok(FolderState { connections: store::load()?, folders })
+    Ok(FolderState {
+        connections: store::load()?,
+        folders,
+    })
 }
 
 /// 重命名 / 移动文件夹：同步改写后代文件夹与其中的连接路径。
@@ -73,7 +76,10 @@ pub fn rdp_folder_rename(from: String, to: String) -> Result<FolderState, String
         store::save(&connections)?;
     }
     store::save_groups(&folders)?;
-    Ok(FolderState { connections, folders })
+    Ok(FolderState {
+        connections,
+        folders,
+    })
 }
 
 /// 删除文件夹：里面的连接上移到父级（**连接本身不删**），子文件夹一并移除。
@@ -86,7 +92,10 @@ pub fn rdp_folder_delete(path: String) -> Result<FolderState, String> {
         store::save(&connections)?;
     }
     store::save_groups(&folders)?;
-    Ok(FolderState { connections, folders })
+    Ok(FolderState {
+        connections,
+        folders,
+    })
 }
 
 #[tauri::command]
@@ -209,13 +218,16 @@ pub fn rdp_export_backup(path: String) -> Result<usize, String> {
 /// 跨机器时 `ENC_V2:` 密文可能解不开（主密钥不同）→ 清空该密码并如实提示，不谎报成功。
 #[tauri::command]
 pub fn rdp_import_backup(path: String) -> Result<ImportReport, String> {
-    let text = std::fs::read_to_string(&path)
-        .map_err(|e| format!("读取备份失败 {path}: {e}"))?;
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("读取备份失败 {path}: {e}"))?;
     let value: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
         .map_err(|e| format!("备份文件不是有效 JSON: {e}"))?;
     let array = value
         .as_array()
-        .or_else(|| value.get("connections").and_then(serde_json::Value::as_array))
+        .or_else(|| {
+            value
+                .get("connections")
+                .and_then(serde_json::Value::as_array)
+        })
         .ok_or_else(|| "备份文件缺少连接数组".to_string())?
         .clone();
     let incoming: Vec<RdpConnection> = serde_json::from_value(serde_json::Value::Array(array))
@@ -224,8 +236,7 @@ pub fn rdp_import_backup(path: String) -> Result<ImportReport, String> {
     let mut report = ImportReport::default();
     for mut conn in incoming {
         if let Some(enc) = conn.password.clone() {
-            if enc.starts_with("ENC_V2:")
-                && crate::commands::secrets::decrypt_secret(&enc).is_err()
+            if enc.starts_with("ENC_V2:") && crate::commands::secrets::decrypt_secret(&enc).is_err()
             {
                 conn.password = None;
                 report.messages.push(format!(
@@ -258,7 +269,10 @@ pub fn rdp_reveal_password(id: String) -> Result<String, String> {
 /// 用 FinalShell 自己的算法重新加密明文密码并写回密文字段。
 /// 只改 `finalshell_cipher`；`finalshell_raw` 保留原样，导出时由 `export_finalshell` 覆盖 password。
 #[tauri::command]
-pub fn rdp_set_finalshell_password(id: String, plain: String) -> Result<Vec<RdpConnection>, String> {
+pub fn rdp_set_finalshell_password(
+    id: String,
+    plain: String,
+) -> Result<Vec<RdpConnection>, String> {
     let cipher = super::finalshell_crypto::encrypt(&plain)?;
     let mut list = store::load()?;
     let conn = list
@@ -285,7 +299,7 @@ pub fn rdp_launch(id: String) -> Result<Option<String>, String> {
     if conn.kind == "ssh" {
         return Err("该连接是 SSH 服务器，请使用终端按钮连接".to_string());
     }
-        // 优先把密码以 DPAPI 密文写进 .rdp，做到与 FinalShell 一样免输入。
+    // 优先把密码以 DPAPI 密文写进 .rdp，做到与 FinalShell 一样免输入。
     // 取不到密码或加密失败时回退到系统凭据框，并如实告知原因（不静默降级）。
     let mut warning: Option<String> = None;
     let mut password_line: Option<String> = None;

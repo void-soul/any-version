@@ -53,7 +53,21 @@ pub fn safe_local_name(name: &str) -> String {
     let last = name.rsplit(['/', '\\']).next().unwrap_or("");
     let cleaned: String = last
         .chars()
-        .map(|c| if c.is_control() || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|' { '_' } else { c })
+        .map(|c| {
+            if c.is_control()
+                || c == ':'
+                || c == '*'
+                || c == '?'
+                || c == '"'
+                || c == '<'
+                || c == '>'
+                || c == '|'
+            {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
     let trimmed = cleaned.trim().trim_end_matches('.');
     if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
@@ -71,9 +85,18 @@ pub fn classify_sftp_error(raw: &str) -> SftpErrorView {
     } else if lower.contains("permission denied") || lower.contains("access denied") {
         (SftpErrorKind::Permission, "没有权限执行该操作".to_string())
     } else if lower.contains("timeout") {
-        (SftpErrorKind::Timeout, "操作超时，请检查网络后重试".to_string())
-    } else if lower.contains("connection closed") || lower.contains("closed") || lower.contains("disconnect") {
-        (SftpErrorKind::Disconnected, "SFTP 连接已断开，请重新打开".to_string())
+        (
+            SftpErrorKind::Timeout,
+            "操作超时，请检查网络后重试".to_string(),
+        )
+    } else if lower.contains("connection closed")
+        || lower.contains("closed")
+        || lower.contains("disconnect")
+    {
+        (
+            SftpErrorKind::Disconnected,
+            "SFTP 连接已断开，请重新打开".to_string(),
+        )
     } else {
         (SftpErrorKind::Other, "SFTP 操作失败".to_string())
     };

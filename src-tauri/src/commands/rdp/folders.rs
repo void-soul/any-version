@@ -123,7 +123,10 @@ pub fn delete_folder(items: &mut [RdpConnection], records: &mut Vec<String>, pat
     if target.is_empty() {
         return 0;
     }
-    let parent = target.rsplit_once('/').map(|(p, _)| p.to_string()).unwrap_or_default();
+    let parent = target
+        .rsplit_once('/')
+        .map(|(p, _)| p.to_string())
+        .unwrap_or_default();
 
     let mut changed = 0;
     for item in items.iter_mut() {

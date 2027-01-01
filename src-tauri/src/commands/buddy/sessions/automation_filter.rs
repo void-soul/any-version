@@ -45,21 +45,43 @@ mod tests {
     #[test]
     fn missing_or_null_means_normal_session() {
         assert!(!is_background_automation(&json!({})));
-        assert!(!is_background_automation(&json!({"isBackgroundAutomation": null})));
-        assert!(!is_background_automation(&json!({"is_background_automation": ""})));
-        assert!(!is_background_automation(&json!({"isBackgroundAutomation": 0})));
-        assert!(!is_background_automation(&json!({"isBackgroundAutomation": false})));
-        assert!(!is_background_automation(&json!({"isBackgroundAutomation": "0"})));
+        assert!(!is_background_automation(
+            &json!({"isBackgroundAutomation": null})
+        ));
+        assert!(!is_background_automation(
+            &json!({"is_background_automation": ""})
+        ));
+        assert!(!is_background_automation(
+            &json!({"isBackgroundAutomation": 0})
+        ));
+        assert!(!is_background_automation(
+            &json!({"isBackgroundAutomation": false})
+        ));
+        assert!(!is_background_automation(
+            &json!({"isBackgroundAutomation": "0"})
+        ));
     }
 
     #[test]
     fn truthy_forms_are_all_recognised() {
-        assert!(is_background_automation(&json!({"isBackgroundAutomation": true})));
-        assert!(is_background_automation(&json!({"isBackgroundAutomation": 1})));
-        assert!(is_background_automation(&json!({"is_background_automation": 1})));
-        assert!(is_background_automation(&json!({"isBackgroundAutomation": "1"})));
-        assert!(is_background_automation(&json!({"isBackgroundAutomation": " true "})));
-        assert!(is_background_automation(&json!({"isBackgroundAutomation": "TRUE"})));
+        assert!(is_background_automation(
+            &json!({"isBackgroundAutomation": true})
+        ));
+        assert!(is_background_automation(
+            &json!({"isBackgroundAutomation": 1})
+        ));
+        assert!(is_background_automation(
+            &json!({"is_background_automation": 1})
+        ));
+        assert!(is_background_automation(
+            &json!({"isBackgroundAutomation": "1"})
+        ));
+        assert!(is_background_automation(
+            &json!({"isBackgroundAutomation": " true "})
+        ));
+        assert!(is_background_automation(
+            &json!({"isBackgroundAutomation": "TRUE"})
+        ));
         // camelCase 优先：两个键同时存在时以 camelCase 为准（与 vscdb 实际字段一致）
         assert!(is_background_automation(&json!({
             "isBackgroundAutomation": 1,
@@ -69,8 +91,12 @@ mod tests {
 
     #[test]
     fn unrelated_shapes_do_not_panic() {
-        assert!(!is_background_automation(&json!({"isBackgroundAutomation": []})));
-        assert!(!is_background_automation(&json!({"isBackgroundAutomation": {}})));
+        assert!(!is_background_automation(
+            &json!({"isBackgroundAutomation": []})
+        ));
+        assert!(!is_background_automation(
+            &json!({"isBackgroundAutomation": {}})
+        ));
         assert!(!is_background_automation(&json!([1, 2, 3])));
         assert!(!is_background_automation(&json!(null)));
     }

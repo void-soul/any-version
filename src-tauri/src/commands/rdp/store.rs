@@ -60,7 +60,9 @@ pub fn migrate_legacy_switches() -> Result<bool, String> {
 
     let mut changed = false;
     for item in items {
-        let Some(obj) = item.as_object_mut() else { continue };
+        let Some(obj) = item.as_object_mut() else {
+            continue;
+        };
         if !obj.contains_key("mapDrives") {
             let source = obj.get("source").and_then(|v| v.as_str()).unwrap_or("");
             let raw = obj.get("finalshellRaw").and_then(|v| v.as_str());
@@ -96,8 +98,12 @@ pub fn load_groups() -> Result<Vec<String>, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(format!("读取远程连接文件夹失败 {}: {e}", path.display())),
     };
-    serde_json::from_slice(&bytes)
-        .map_err(|e| format!("远程连接文件夹文件无效，未覆盖原文件 {}: {e}", path.display()))
+    serde_json::from_slice(&bytes).map_err(|e| {
+        format!(
+            "远程连接文件夹文件无效，未覆盖原文件 {}: {e}",
+            path.display()
+        )
+    })
 }
 
 #[cfg(test)]
@@ -140,7 +146,10 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         let value: serde_json::Value = serde_json::from_str(&text).unwrap();
         let items = value.as_array().unwrap();
-        assert_eq!(items[0].get("mapDrives").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(
+            items[0].get("mapDrives").and_then(|v| v.as_bool()),
+            Some(true)
+        );
         assert_eq!(
             items[1].get("mapDrives").and_then(|v| v.as_bool()),
             Some(false),
@@ -151,10 +160,22 @@ mod tests {
             Some(true),
             "无原始配置的旧记录按新默认开启"
         );
-        assert_eq!(items[0].get("clipboard").and_then(|v| v.as_bool()), Some(true));
-        assert_eq!(items[1].get("clipboard").and_then(|v| v.as_bool()), Some(true));
-        assert_eq!(items[2].get("clipboard").and_then(|v| v.as_bool()), Some(true));
-        assert!(!migrate_legacy_switches().expect("二次迁移"), "已迁移过应无改动");
+        assert_eq!(
+            items[0].get("clipboard").and_then(|v| v.as_bool()),
+            Some(true)
+        );
+        assert_eq!(
+            items[1].get("clipboard").and_then(|v| v.as_bool()),
+            Some(true)
+        );
+        assert_eq!(
+            items[2].get("clipboard").and_then(|v| v.as_bool()),
+            Some(true)
+        );
+        assert!(
+            !migrate_legacy_switches().expect("二次迁移"),
+            "已迁移过应无改动"
+        );
     }
 }
 
@@ -163,5 +184,3 @@ pub fn save_groups(groups: &[String]) -> Result<(), String> {
     let bytes = serde_json::to_vec_pretty(groups).map_err(|e| e.to_string())?;
     crate::commands::foundation::atomic_write_file(&groups_path(), &bytes)
 }
-
-

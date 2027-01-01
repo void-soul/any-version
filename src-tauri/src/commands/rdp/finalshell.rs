@@ -68,7 +68,10 @@ pub fn parse_finalshell(text: &str) -> Result<Option<(RdpConnection, String)>, S
         .and_then(Value::as_bool)
         .unwrap_or(false);
     conn.source = "finalshell".to_string();
-    conn.created_at = value.get("create_time").and_then(Value::as_i64).unwrap_or(now);
+    conn.created_at = value
+        .get("create_time")
+        .and_then(Value::as_i64)
+        .unwrap_or(now);
     Ok(Some((conn, text.to_string())))
 }
 
@@ -80,8 +83,8 @@ pub fn export_finalshell(conn: &RdpConnection) -> Result<String, String> {
         .finalshell_raw
         .as_deref()
         .ok_or_else(|| "该连接不是从 FinalShell 导入的，无法导出兼容文件".to_string())?;
-    let original: Value = serde_json::from_str(raw)
-        .map_err(|e| format!("保存的 FinalShell 原始配置损坏: {e}"))?;
+    let original: Value =
+        serde_json::from_str(raw).map_err(|e| format!("保存的 FinalShell 原始配置损坏: {e}"))?;
     let current_cipher = conn.finalshell_cipher.clone().unwrap_or_default();
     let original_drives = original
         .get("drivestoredirect")
@@ -116,5 +119,8 @@ pub fn export_finalshell(conn: &RdpConnection) -> Result<String, String> {
 
 /// 从 Value 读取字符串字段。
 pub(super) fn str_field(v: &Value, key: &str) -> String {
-    v.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
+    v.get(key)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
 }

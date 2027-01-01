@@ -1,12 +1,17 @@
 //! SFTP 断点续传的纯逻辑回归测试（不触网）。
 use super::sftp_resume::{
-    parse_meta, plan_transfer, plan_transfer_with_resume, serialize_meta, sidecar_path, TransferPlan,
+    parse_meta, plan_transfer, plan_transfer_with_resume, serialize_meta, sidecar_path,
+    TransferPlan,
 };
 
 #[test]
 fn complete_file_is_skipped() {
     assert_eq!(plan_transfer(100, 100, true), TransferPlan::Skip);
-    assert_eq!(plan_transfer(100, 100, false), TransferPlan::Skip, "大小相同即视为已完成，与元数据无关");
+    assert_eq!(
+        plan_transfer(100, 100, false),
+        TransferPlan::Skip,
+        "大小相同即视为已完成，与元数据无关"
+    );
 }
 
 #[test]
@@ -22,8 +27,16 @@ fn smaller_target_restarts_when_metadata_mismatches() {
 
 #[test]
 fn empty_or_larger_target_restarts_from_zero() {
-    assert_eq!(plan_transfer(0, 100, true), TransferPlan::Fresh, "空文件无需续传");
-    assert_eq!(plan_transfer(120, 100, true), TransferPlan::Fresh, "目标比源还大，不可信");
+    assert_eq!(
+        plan_transfer(0, 100, true),
+        TransferPlan::Fresh,
+        "空文件无需续传"
+    );
+    assert_eq!(
+        plan_transfer(120, 100, true),
+        TransferPlan::Fresh,
+        "目标比源还大，不可信"
+    );
 }
 
 #[test]
@@ -40,7 +53,10 @@ fn forced_restart_never_skips_even_when_sizes_match() {
         plan_transfer_with_resume(false, 1048576, 1048576, true),
         TransferPlan::Fresh
     );
-    assert_eq!(plan_transfer_with_resume(false, 0, 100, false), TransferPlan::Fresh);
+    assert_eq!(
+        plan_transfer_with_resume(false, 0, 100, false),
+        TransferPlan::Fresh
+    );
 }
 
 #[test]

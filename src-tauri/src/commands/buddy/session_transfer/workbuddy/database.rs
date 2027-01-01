@@ -377,7 +377,9 @@ fn table_column_names(
     if !exists {
         return None;
     }
-    let mut statement = connection.prepare(&format!("PRAGMA table_info({})", table)).ok()?;
+    let mut statement = connection
+        .prepare(&format!("PRAGMA table_info({})", table))
+        .ok()?;
     let rows = statement
         .query_map([], |row| row.get::<_, String>(1))
         .ok()?;
@@ -424,12 +426,8 @@ fn space_rebind_subquery(
         .filter(|columns| columns.contains("space_id") && columns.contains("path"));
     // Windows 路径大小写不敏感（参考侧同样按平台加 COLLATE NOCASE）
     let collate = if cfg!(windows) { " COLLATE NOCASE" } else { "" };
-    let normalize = |expression: &str| {
-        format!(
-            "rtrim(replace(trim({}), char(92), '/'), '/')",
-            expression
-        )
-    };
+    let normalize =
+        |expression: &str| format!("rtrim(replace(trim({}), char(92), '/'), '/')", expression);
 
     let mut sql = String::from(
         "SELECT CASE WHEN COUNT(*) = 1 THEN MIN(s.id) END FROM spaces AS s \

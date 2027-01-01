@@ -91,7 +91,11 @@ pub fn parse_cli_auth_json(raw: &str) -> Result<ParsedCliAuth, String> {
         domain: text(auth.get("domain")),
         expires_at: millis(auth.get("expiresAt")),
         session_state: text(auth.get("sessionState")),
-        profile: if account.is_object() { Some(account) } else { None },
+        profile: if account.is_object() {
+            Some(account)
+        } else {
+            None
+        },
         auth: if auth.is_object() { Some(auth) } else { None },
     })
 }

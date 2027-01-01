@@ -109,7 +109,11 @@ mod tests {
             "会话文件正在变化",
             "会话备份校验失败",
         ] {
-            assert!(is_transient_copy_error(message), "应判为 transient: {}", message);
+            assert!(
+                is_transient_copy_error(message),
+                "应判为 transient: {}",
+                message
+            );
         }
     }
 

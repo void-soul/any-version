@@ -246,7 +246,10 @@ pub fn build_cli_auth_json(account: &BuddyAccount, existing: Option<&str>) -> St
     auth.insert("tokenType".to_string(), json!(token_type));
     auth.insert("domain".to_string(), json!(domain));
     auth.insert("expiresAt".to_string(), json!(expires_at));
-    auth.insert("expiresIn".to_string(), json!(remaining_secs(expires_at, now)));
+    auth.insert(
+        "expiresIn".to_string(),
+        json!(remaining_secs(expires_at, now)),
+    );
     let refresh_expires_at = refresh_expires_at(account, expires_at);
     auth.insert("refreshExpiresAt".to_string(), json!(refresh_expires_at));
     auth.insert(
@@ -345,7 +348,13 @@ pub(crate) fn write_account_to_auth_file_at(
         super::store::write_atomic(&auth_file.to_path_buf(), &content)?;
     }
 
-    finish_logout_marker(auth_file, &marker_path, marker_hash, injected_hash, existing_text)?;
+    finish_logout_marker(
+        auth_file,
+        &marker_path,
+        marker_hash,
+        injected_hash,
+        existing_text,
+    )?;
 
     let written = fs::read_to_string(auth_file)
         .map_err(|error| format!("校验 CodeBuddy CLI 登录信息失败: {error}"))?;

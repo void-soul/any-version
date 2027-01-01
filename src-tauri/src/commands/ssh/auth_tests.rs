@@ -4,12 +4,20 @@ use super::keys::{is_private_key, safe_key_name};
 use super::target::{validate_key_auth, KeyAuth};
 
 fn key_auth() -> KeyAuth {
-    KeyAuth { path: "/keys/id_ed25519".into(), passphrase: None }
+    KeyAuth {
+        path: "/keys/id_ed25519".into(),
+        passphrase: None,
+    }
 }
 
 #[test]
 fn host_key_prompt_roundtrips() {
-    let encoded = encode_host_key_prompt("203.0.113.9", 2222, "SHA256:abc+/=", HostKeyDecision::Unknown);
+    let encoded = encode_host_key_prompt(
+        "203.0.113.9",
+        2222,
+        "SHA256:abc+/=",
+        HostKeyDecision::Unknown,
+    );
     let p = decode_host_key_prompt(&encoded).expect("应能解析");
     assert_eq!(p.host, "203.0.113.9");
     assert_eq!(p.port, 2222);
@@ -27,7 +35,10 @@ fn normal_errors_are_not_mistaken_for_host_key_prompts() {
 #[test]
 fn changed_key_is_distinct_from_unknown() {
     let encoded = encode_host_key_prompt("h", 22, "SHA256:NEW", HostKeyDecision::Changed);
-    assert_eq!(decode_host_key_prompt(&encoded).unwrap().decision, HostKeyDecision::Changed);
+    assert_eq!(
+        decode_host_key_prompt(&encoded).unwrap().decision,
+        HostKeyDecision::Changed
+    );
 }
 
 #[test]

@@ -82,7 +82,10 @@ mod tests {
     /// 只有版本清单、没有下载地址 → 列得出但装不了。
     #[test]
     fn version_source_alone_is_not_enough() {
-        let def = def_with(|d| d.remote_versions_config = Some(serde_json::json!({ "type": "static", "versions": ["1.0"] })));
+        let def = def_with(|d| {
+            d.remote_versions_config =
+                Some(serde_json::json!({ "type": "static", "versions": ["1.0"] }))
+        });
         assert!(has_version_source(&def));
         assert!(!supports_online_install(&def));
     }
@@ -90,7 +93,9 @@ mod tests {
     /// 只有下载地址、没有版本清单 → 装得了但列不出来。
     #[test]
     fn url_builder_alone_is_not_enough() {
-        let def = def_with(|d| d.download_url_template = Some("https://example.com/{version}.zip".into()));
+        let def = def_with(|d| {
+            d.download_url_template = Some("https://example.com/{version}.zip".into())
+        });
         assert!(has_download_url_builder(&def));
         assert!(!supports_online_install(&def));
     }
@@ -99,7 +104,8 @@ mod tests {
     #[test]
     fn prefix_map_counts_as_url_builder() {
         let def = def_with(|d| {
-            d.remote_versions_config = Some(serde_json::json!({ "type": "static", "versions": ["7.0.0"] }));
+            d.remote_versions_config =
+                Some(serde_json::json!({ "type": "static", "versions": ["7.0.0"] }));
             d.version_url_prefix_map = Some(std::collections::HashMap::from([(
                 "7.".to_string(),
                 "https://example.com/{version}.zip".to_string(),

@@ -132,10 +132,7 @@ pub(super) fn verify_backup_failure_token(token: &str, fingerprint: &str) -> boo
     // 只判过期方向（签发时间由服务端给，不存在「未来签发」）
     let now = now_ms();
     if expires_at <= now {
-        return reject(&format!(
-            "已过期（{} 秒前到期）",
-            (now - expires_at) / 1000
-        ));
+        return reject(&format!("已过期（{} 秒前到期）", (now - expires_at) / 1000));
     }
     let Some(signature) = from_hex(signature_hex) else {
         return reject("签名无法解码");

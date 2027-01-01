@@ -1,6 +1,4 @@
-use super::folders::{
-    create_folder, delete_folder, normalize_path, rebase_path, rename_folder,
-};
+use super::folders::{create_folder, delete_folder, normalize_path, rebase_path, rename_folder};
 use super::models::RdpConnection;
 
 fn conn(id: &str, group: &str) -> RdpConnection {

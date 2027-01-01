@@ -97,7 +97,13 @@ fn shared_mode_reassigns_every_session_row() {
     assert_eq!(changed, 4);
 
     let conn = rusqlite::Connection::open(&db_path).unwrap();
-    for key in ["session:1", "session:2", "session:3", "session:4", "session:5"] {
+    for key in [
+        "session:1",
+        "session:2",
+        "session:3",
+        "session:4",
+        "session:5",
+    ] {
         let raw: String = conn
             .query_row(
                 "SELECT value FROM ItemTable WHERE key = ?1",
@@ -133,10 +139,10 @@ fn shared_mode_reassign_is_idempotent() {
     {
         let conn = rusqlite::Connection::open(&db_path).unwrap();
         conn.execute_batch(
-                "CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            "CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 INSERT INTO ItemTable VALUES ('session:1', '{\"userId\":\"target\"}');",
-            )
-            .unwrap();
+        )
+        .unwrap();
     }
     let backup_root = dest.join("backup");
     assert_eq!(
@@ -154,15 +160,14 @@ fn non_shared_mode_still_only_touches_source_uid() {
     {
         let conn = rusqlite::Connection::open(&db_path).unwrap();
         conn.execute_batch(
-                "CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            "CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 INSERT INTO ItemTable VALUES ('session:1', '{\"userId\":\"source\"}');
                 INSERT INTO ItemTable VALUES ('session:2', '{\"userId\":\"other\"}');",
-            )
-            .unwrap();
+        )
+        .unwrap();
     }
     let backup_root = dest.join("backup");
-    let changed =
-        remap_session_vscdb_user_id(&db_path, "source", "target", &backup_root).unwrap();
+    let changed = remap_session_vscdb_user_id(&db_path, "source", "target", &backup_root).unwrap();
     assert_eq!(changed, 1);
 
     let conn = rusqlite::Connection::open(&db_path).unwrap();
@@ -199,14 +204,9 @@ fn pins_are_injected_into_vscdb_records() {
     pins.insert("1".to_string(), 1_700_000_000_000i64);
 
     let backup_root = dest.join("backup");
-    let changed = remap_session_vscdb_user_id_with_pins(
-        &db_path,
-        "source",
-        "target",
-        &backup_root,
-        &pins,
-    )
-    .unwrap();
+    let changed =
+        remap_session_vscdb_user_id_with_pins(&db_path, "source", "target", &backup_root, &pins)
+            .unwrap();
     assert_eq!(changed, 2);
 
     let conn = rusqlite::Connection::open(&db_path).unwrap();

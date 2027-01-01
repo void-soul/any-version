@@ -30,7 +30,9 @@ fn cipher_shape_is_32_chars_base64_without_padding() {
 #[test]
 fn parses_rdp_connection_and_keeps_cipher_verbatim() {
     let text = sample(101, CIPHER);
-    let (conn, raw) = parse_finalshell(&text).expect("解析应成功").expect("RDP 类型应被接受");
+    let (conn, raw) = parse_finalshell(&text)
+        .expect("解析应成功")
+        .expect("RDP 类型应被接受");
     assert_eq!(conn.name, "Demo RDP");
     assert_eq!(conn.host, "192.0.2.10");
     assert_eq!(conn.port, 3389);
@@ -38,13 +40,18 @@ fn parses_rdp_connection_and_keeps_cipher_verbatim() {
     assert_eq!(conn.finalshell_cipher.as_deref(), Some(CIPHER));
     assert_eq!(conn.source, "finalshell");
     assert_eq!(raw, text);
-    assert!(conn.password.is_none(), "FinalShell 密文不能塞进自有密码字段");
+    assert!(
+        conn.password.is_none(),
+        "FinalShell 密文不能塞进自有密码字段"
+    );
 }
 
 #[test]
 fn ssh_connections_are_imported_as_ssh_kind() {
     let text = sample(100, CIPHER).replace("\"port\":3389", "\"port\":22");
-    let (conn, raw) = parse_finalshell(&text).expect("解析应成功").expect("SSH 类型应被接受");
+    let (conn, raw) = parse_finalshell(&text)
+        .expect("解析应成功")
+        .expect("SSH 类型应被接受");
     assert_eq!(conn.kind, "ssh");
     assert_eq!(conn.port, 22);
     assert_eq!(conn.finalshell_cipher.as_deref(), Some(CIPHER));
@@ -87,7 +94,10 @@ fn edited_export_keeps_cipher_and_all_original_keys() {
     let out = export_finalshell(&conn).unwrap();
     let value: serde_json::Value = serde_json::from_str(&out).unwrap();
     let original: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(value["password"], original["password"], "密文必须逐字节不变");
+    assert_eq!(
+        value["password"], original["password"],
+        "密文必须逐字节不变"
+    );
     assert_eq!(value["id"], original["id"]);
     assert_eq!(value["create_time"], original["create_time"]);
     assert_eq!(value["conection_type"], original["conection_type"]);
@@ -114,14 +124,13 @@ fn local_connection_cannot_be_exported_as_finalshell() {
 
 // ─── 分组维护：重命名 / 删除（批量改连接上的 group 标签） ───
 
-
-
 // ─── 驱动器映射（对应 FinalShell 的 drivestoredirect） ───
 
 /// FinalShell 里开了磁盘映射的连接，导入后必须保留，否则用户会觉得「功能丢了」。
 #[test]
 fn finalshell_drive_redirection_is_imported() {
-    let text = sample(101, CIPHER).replace("\"port\":3389,", "\"port\":3389,\"drivestoredirect\":true,");
+    let text =
+        sample(101, CIPHER).replace("\"port\":3389,", "\"port\":3389,\"drivestoredirect\":true,");
     let (conn, _) = parse_finalshell(&text).unwrap().unwrap();
     assert!(conn.map_drives, "FinalShell 开了磁盘映射，导入后应保留");
 }

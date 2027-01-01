@@ -105,8 +105,13 @@ mod tests {
     #[test]
     fn failures_are_returned_per_job_not_swallowed() {
         let jobs: Vec<usize> = (0..8).collect();
-        let results: Vec<Result<usize, String>> =
-            run_bounded(jobs, |job| if *job % 2 == 0 { Ok(*job) } else { Err(format!("boom {job}")) });
+        let results: Vec<Result<usize, String>> = run_bounded(jobs, |job| {
+            if *job % 2 == 0 {
+                Ok(*job)
+            } else {
+                Err(format!("boom {job}"))
+            }
+        });
         assert_eq!(results.len(), 8);
         assert_eq!(results[0], Ok(0));
         assert_eq!(results[1], Err("boom 1".to_string()));

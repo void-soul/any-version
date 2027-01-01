@@ -65,10 +65,7 @@ fn links_to(path: &Path, target: &Path) -> bool {
     if !is_reparse_point(path) {
         return false;
     }
-    match (
-        std::fs::canonicalize(path),
-        std::fs::canonicalize(target),
-    ) {
+    match (std::fs::canonicalize(path), std::fs::canonicalize(target)) {
         (Ok(actual), Ok(expected)) => actual == expected,
         _ => false,
     }
@@ -82,7 +79,13 @@ fn merge_missing(source: &Path, target: &Path) -> Result<(), String> {
     let entries = match std::fs::read_dir(source) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(format!("读取目录失败: path={}, error={}", source.display(), error)),
+        Err(error) => {
+            return Err(format!(
+                "读取目录失败: path={}, error={}",
+                source.display(),
+                error
+            ))
+        }
     };
     for entry in entries.flatten() {
         let from = entry.path();
@@ -105,8 +108,9 @@ fn merge_missing(source: &Path, target: &Path) -> Result<(), String> {
                 .map_err(|error| format!("创建目录失败: path={}, error={}", to.display(), error))?;
             merge_missing(&from, &to)?;
         } else {
-            std::fs::copy(&from, &to)
-                .map_err(|error| format!("复制文件失败: from={}, error={}", from.display(), error))?;
+            std::fs::copy(&from, &to).map_err(|error| {
+                format!("复制文件失败: from={}, error={}", from.display(), error)
+            })?;
         }
     }
     Ok(())
@@ -146,7 +150,13 @@ fn remove_tree_without_following_links(path: &Path) -> Result<(), String> {
     let metadata = match std::fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(format!("读取目录失败: path={}, error={}", path.display(), error)),
+        Err(error) => {
+            return Err(format!(
+                "读取目录失败: path={}, error={}",
+                path.display(),
+                error
+            ))
+        }
     };
     if is_reparse_point(path) {
         return remove_link(path);

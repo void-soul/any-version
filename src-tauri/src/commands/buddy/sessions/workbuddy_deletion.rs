@@ -49,14 +49,7 @@ pub(super) fn delete_workbuddy_sessions_at(
     ids: &[String],
     report: &mut BuddySessionDeleteReport,
 ) {
-    delete_workbuddy_sessions_at_with_token(
-        data_root,
-        extension_roots,
-        ids,
-        None,
-        "",
-        report,
-    );
+    delete_workbuddy_sessions_at_with_token(data_root, extension_roots, ids, None, "", report);
 }
 
 /// WorkBuddy 删除核心（带「备份失败放行令牌」）。

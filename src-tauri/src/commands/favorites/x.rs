@@ -247,7 +247,11 @@ pub fn parse_timeline_page(body: &Value) -> Result<TimelinePage, String> {
             collect_entry(entry, &mut items, &mut cursor, &mut entry_count);
         }
     }
-    Ok(TimelinePage { items, next_cursor: cursor, entry_count })
+    Ok(TimelinePage {
+        items,
+        next_cursor: cursor,
+        entry_count,
+    })
 }
 
 /// 兼容旧签名：返回（条目，下一页 cursor）。

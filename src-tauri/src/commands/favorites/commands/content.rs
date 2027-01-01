@@ -13,9 +13,9 @@ pub fn fav_credential_status() -> Result<Vec<db::CredentialStatus>, String> {
             x::COOKIE_KEY,
             x_oauth::OAUTH_KEY,
         ]
-            .iter()
-            .map(|source| db::credential_status(conn, source))
-            .collect()
+        .iter()
+        .map(|source| db::credential_status(conn, source))
+        .collect()
     })
 }
 

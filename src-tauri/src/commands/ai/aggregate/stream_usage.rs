@@ -56,12 +56,9 @@ mod tests {
     #[test]
     fn strips_on_422_include_usage() {
         let sent = json!({ "stream": true, "stream_options": { "include_usage": true } });
-        let fixed = strip_stream_options_for_retry(
-            Some(422),
-            "include_usage is not supported",
-            &sent,
-        )
-        .expect("422 点名 include_usage 应触发兜底");
+        let fixed =
+            strip_stream_options_for_retry(Some(422), "include_usage is not supported", &sent)
+                .expect("422 点名 include_usage 应触发兜底");
         assert!(fixed.get("stream_options").is_none(), "{fixed}");
     }
 

@@ -88,13 +88,19 @@ mod tests {
 
     #[test]
     fn empty_stop_with_zero_usage_is_empty() {
-        assert!(is_empty_chat_completion(&base(json!({"role": "assistant", "content": null}))));
-        assert!(is_empty_chat_completion(&base(json!({"role": "assistant", "content": "  "}))));
+        assert!(is_empty_chat_completion(&base(
+            json!({"role": "assistant", "content": null})
+        )));
+        assert!(is_empty_chat_completion(&base(
+            json!({"role": "assistant", "content": "  "})
+        )));
     }
 
     #[test]
     fn real_answer_is_not_empty() {
-        assert!(!is_empty_chat_completion(&base(json!({"role": "assistant", "content": "hi"}))));
+        assert!(!is_empty_chat_completion(&base(
+            json!({"role": "assistant", "content": "hi"})
+        )));
     }
 
     #[test]

@@ -308,9 +308,17 @@ fn normal_page_keeps_paging() {
 
 #[test]
 fn missing_cursor_stops_paging() {
-    let page = TimelinePage { items: Vec::new(), next_cursor: None, entry_count: 20 };
+    let page = TimelinePage {
+        items: Vec::new(),
+        next_cursor: None,
+        entry_count: 20,
+    };
     assert!(should_stop_paging(&page, "PREV"));
-    let blank = TimelinePage { items: Vec::new(), next_cursor: Some("  ".into()), entry_count: 20 };
+    let blank = TimelinePage {
+        items: Vec::new(),
+        next_cursor: Some("  ".into()),
+        entry_count: 20,
+    };
     assert!(should_stop_paging(&blank, "PREV"), "空白 cursor 等同没有");
 }
 

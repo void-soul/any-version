@@ -97,8 +97,14 @@ fn token_needs_refresh_inside_safety_margin() {
 /// 手动粘贴 token 时最常见的错误是漏字符/带空格，保存前必须挡住空值。
 #[test]
 fn manual_token_requires_client_id_and_access_token() {
-    assert!(validate_manual_token("", "at").is_err(), "缺 client_id 应拒绝");
-    assert!(validate_manual_token("cid", "").is_err(), "缺 access_token 应拒绝");
+    assert!(
+        validate_manual_token("", "at").is_err(),
+        "缺 client_id 应拒绝"
+    );
+    assert!(
+        validate_manual_token("cid", "").is_err(),
+        "缺 access_token 应拒绝"
+    );
     assert!(validate_manual_token("  ", "  ").is_err(), "纯空白应拒绝");
     assert!(validate_manual_token("cid", "at").is_ok(), "两项齐全应通过");
 }
@@ -108,8 +114,14 @@ fn manual_token_requires_client_id_and_access_token() {
 fn encode_token_encrypts_at_rest() {
     let encoded = encode_token(&sample_token(1000)).expect("编码应成功");
     assert!(encoded.starts_with("ENC_V2:"), "必须是密文形态: {encoded}");
-    assert!(!encoded.contains("\"access_token\""), "密文里不能出现明文字段");
-    assert_eq!(decode_token(&encoded).expect("解码应成功").access_token, "at");
+    assert!(
+        !encoded.contains("\"access_token\""),
+        "密文里不能出现明文字段"
+    );
+    assert_eq!(
+        decode_token(&encoded).expect("解码应成功").access_token,
+        "at"
+    );
 }
 
 /// 旧版本把 token 明文写进 DB，升级后必须还能读出来（下次保存会自动转密文）。

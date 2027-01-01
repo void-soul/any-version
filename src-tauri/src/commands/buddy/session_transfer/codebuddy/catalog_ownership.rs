@@ -105,17 +105,15 @@ fn read_catalog_pins_at(
         return Ok(pins);
     }
     // 只读打开：这一步只是读源账号的置顶状态，绝不能顺手写库
-    let connection = rusqlite::Connection::open_with_flags(
-        db_path,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )
-    .map_err(|e| {
-        format!(
-            "打开 CodeBuddy CN catalog 库失败: path={}, error={}",
-            db_path.display(),
-            e
-        )
-    })?;
+    let connection =
+        rusqlite::Connection::open_with_flags(db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|e| {
+                format!(
+                    "打开 CodeBuddy CN catalog 库失败: path={}, error={}",
+                    db_path.display(),
+                    e
+                )
+            })?;
     let columns = {
         let mut statement = connection
             .prepare("PRAGMA table_info(conversations)")
@@ -403,12 +401,9 @@ mod tests {
     #[test]
     fn missing_catalog_db_is_a_no_op() {
         let dir = temp_dir("missing");
-        let changed = reassign_catalog_user_id_at(
-            &dir.join("codebuddy.db"),
-            "target",
-            &dir.join("backup"),
-        )
-        .expect("库不存在不应报错");
+        let changed =
+            reassign_catalog_user_id_at(&dir.join("codebuddy.db"), "target", &dir.join("backup"))
+                .expect("库不存在不应报错");
         assert_eq!(changed, 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -419,12 +414,7 @@ mod tests {
         let db = dir.join("codebuddy.db");
         seed_catalog(
             &db,
-            &[
-                ("a", "uid-a"),
-                ("b", "uid-b"),
-                ("c", "target"),
-                ("d", ""),
-            ],
+            &[("a", "uid-a"), ("b", "uid-b"), ("c", "target"), ("d", "")],
         );
         let backup_root = dir.join("backup");
         let changed = reassign_catalog_user_id_at(&db, "target", &backup_root).expect("收敛");

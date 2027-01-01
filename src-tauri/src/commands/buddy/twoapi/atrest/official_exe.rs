@@ -78,7 +78,8 @@ mod tests {
     use super::*;
 
     fn temp_root(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("kira-official-exe-{tag}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("kira-official-exe-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -106,7 +107,12 @@ mod tests {
         let launcher = root.join("WorkBuddy.exe");
         touch(&launcher);
         for version in ["5.12.1", "5.12.3", "5.9.10"] {
-            touch(&root.join("versions").join(version).join("WorkBuddy-app.exe"));
+            touch(
+                &root
+                    .join("versions")
+                    .join(version)
+                    .join("WorkBuddy-app.exe"),
+            );
         }
         // 占位目录与缺可执行文件的版本目录都要被跳过
         std::fs::create_dir_all(root.join("versions/.5.12.3.stub")).unwrap();

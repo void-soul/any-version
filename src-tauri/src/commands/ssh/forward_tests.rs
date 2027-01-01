@@ -1,7 +1,11 @@
 //! 阶段 3 纯逻辑回归测试：转发规则、主机信任库解析、SOCKS5 目标解析。
-use super::forward::{parse_socks5_target, resolve_assigned_port, validate_rule, ForwardKind, ForwardRule};
+use super::forward::{
+    parse_socks5_target, resolve_assigned_port, validate_rule, ForwardKind, ForwardRule,
+};
 use super::forward_runtime::{filter_for, OwnedRule};
-use super::host_keys::{list_trusted, parse_trusted, remove_host, trust_key, upsert, TrustDecision};
+use super::host_keys::{
+    list_trusted, parse_trusted, remove_host, trust_key, upsert, TrustDecision,
+};
 
 fn rule(kind: ForwardKind, bind: u16, target_host: &str, target_port: u16) -> ForwardRule {
     ForwardRule {
@@ -33,7 +37,11 @@ fn dynamic_rule_needs_no_target_but_still_needs_a_port() {
 
 #[test]
 fn bind_port_zero_is_rejected_for_all_kinds() {
-    for kind in [ForwardKind::Local, ForwardKind::Remote, ForwardKind::Dynamic] {
+    for kind in [
+        ForwardKind::Local,
+        ForwardKind::Remote,
+        ForwardKind::Dynamic,
+    ] {
         assert!(validate_rule(&rule(kind, 0, "h", 1)).is_err());
     }
 }
@@ -41,8 +49,14 @@ fn bind_port_zero_is_rejected_for_all_kinds() {
 #[test]
 fn trust_store_matches_host_and_port_exactly() {
     let text = "example.com:22 SHA256:AAA\nexample.com:2222 SHA256:BBB\nother:22 SHA256:CCC\n";
-    assert_eq!(parse_trusted(text, "example.com", 22), Some("SHA256:AAA".into()));
-    assert_eq!(parse_trusted(text, "example.com", 2222), Some("SHA256:BBB".into()));
+    assert_eq!(
+        parse_trusted(text, "example.com", 22),
+        Some("SHA256:AAA".into())
+    );
+    assert_eq!(
+        parse_trusted(text, "example.com", 2222),
+        Some("SHA256:BBB".into())
+    );
     assert_eq!(parse_trusted(text, "example.com", 80), None);
     assert_eq!(parse_trusted(text, "unknown", 22), None);
 }
@@ -50,26 +64,47 @@ fn trust_store_matches_host_and_port_exactly() {
 #[test]
 fn comments_and_blank_lines_are_ignored() {
     let text = "# comment\n\n example.com:22 SHA256:AAA \nmalformed-line\n";
-    assert_eq!(parse_trusted(text, "example.com", 22), Some("SHA256:AAA".into()));
+    assert_eq!(
+        parse_trusted(text, "example.com", 22),
+        Some("SHA256:AAA".into())
+    );
 }
 
 #[test]
 fn trust_decision_detects_changed_key() {
-    assert_eq!(trust_key("host:22 SHA256:OLD\n", "host", 22, "SHA256:OLD"), TrustDecision::Trusted);
-    assert_eq!(trust_key("host:22 SHA256:OLD\n", "host", 22, "SHA256:NEW"), TrustDecision::Changed);
-    assert_eq!(trust_key("", "host", 22, "SHA256:NEW"), TrustDecision::Unknown);
+    assert_eq!(
+        trust_key("host:22 SHA256:OLD\n", "host", 22, "SHA256:OLD"),
+        TrustDecision::Trusted
+    );
+    assert_eq!(
+        trust_key("host:22 SHA256:OLD\n", "host", 22, "SHA256:NEW"),
+        TrustDecision::Changed
+    );
+    assert_eq!(
+        trust_key("", "host", 22, "SHA256:NEW"),
+        TrustDecision::Unknown
+    );
 }
 
 #[test]
 fn trust_key_is_stable_and_quoted() {
-    assert_eq!(trust_key("h:22 SHA256:A\n", "h", 22, "SHA256:A"), TrustDecision::Trusted);
+    assert_eq!(
+        trust_key("h:22 SHA256:A\n", "h", 22, "SHA256:A"),
+        TrustDecision::Trusted
+    );
     assert_eq!(super::host_keys::host_key("h", 22), "h:22");
-    assert_eq!(super::host_keys::host_key("2001:db8::1", 22), "2001:db8::1:22");
+    assert_eq!(
+        super::host_keys::host_key("2001:db8::1", 22),
+        "2001:db8::1:22"
+    );
 }
 
 #[test]
 fn socks5_ipv4_domain_and_ipv6_targets_are_parsed() {
-    assert_eq!(parse_socks5_target(&[1, 10, 0, 0, 2, 0, 80]), Some(("10.0.0.2".into(), 80)));
+    assert_eq!(
+        parse_socks5_target(&[1, 10, 0, 0, 2, 0, 80]),
+        Some(("10.0.0.2".into(), 80))
+    );
     let mut dom = vec![3, 4];
     dom.extend_from_slice(b"test");
     dom.extend_from_slice(&[1, 187]);
@@ -92,15 +127,27 @@ fn malformed_socks5_targets_are_rejected() {
 #[test]
 fn forward_list_is_scoped_to_one_connection() {
     let owned = vec![
-        OwnedRule { connection_id: "conn_a".into(), rule: rule(ForwardKind::Local, 8080, "h", 80) },
-        OwnedRule { connection_id: "conn_b".into(), rule: rule(ForwardKind::Local, 8081, "h", 80) },
-        OwnedRule { connection_id: "conn_a".into(), rule: rule(ForwardKind::Local, 8082, "h", 80) },
+        OwnedRule {
+            connection_id: "conn_a".into(),
+            rule: rule(ForwardKind::Local, 8080, "h", 80),
+        },
+        OwnedRule {
+            connection_id: "conn_b".into(),
+            rule: rule(ForwardKind::Local, 8081, "h", 80),
+        },
+        OwnedRule {
+            connection_id: "conn_a".into(),
+            rule: rule(ForwardKind::Local, 8082, "h", 80),
+        },
     ];
     let a = filter_for(&owned, "conn_a");
     assert_eq!(a.len(), 2);
     assert_eq!(a[0].bind_port, 8080);
     assert_eq!(a[1].bind_port, 8082, "过滤后应保持原有顺序");
-    assert!(filter_for(&owned, "conn_c").is_empty(), "没有转发的连接应返回空");
+    assert!(
+        filter_for(&owned, "conn_c").is_empty(),
+        "没有转发的连接应返回空"
+    );
 }
 
 /// 信任库管理：列表要能跳过注释、空行与坏行，不能因为一行脏数据整个列表打不开。
@@ -122,7 +169,10 @@ fn remove_host_deletes_only_target_entry() {
     let text = "h1:22 SHA256:aaa\nh2:22 SHA256:bbb\nh3:2222 SHA256:ccc\n";
     let out = remove_host(text, "h2", 22);
     assert!(!out.contains("h2:22"), "目标主机应被删除");
-    assert!(out.contains("h1:22") && out.contains("h3:2222"), "其它主机不能丢");
+    assert!(
+        out.contains("h1:22") && out.contains("h3:2222"),
+        "其它主机不能丢"
+    );
 }
 
 #[test]

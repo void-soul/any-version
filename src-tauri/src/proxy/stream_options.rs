@@ -75,9 +75,15 @@ mod tests {
             400,
             "{\"error\":{\"message\":\"Unknown parameter: 'stream_options'\"}}"
         ));
-        assert!(is_stream_options_rejected(422, "include_usage is not supported"));
+        assert!(is_stream_options_rejected(
+            422,
+            "include_usage is not supported"
+        ));
         // 字段无关的 400 不算（去掉字段重发只是多打一次上游）
-        assert!(!is_stream_options_rejected(400, "{\"error\":{\"message\":\"bad model\"}}"));
+        assert!(!is_stream_options_rejected(
+            400,
+            "{\"error\":{\"message\":\"bad model\"}}"
+        ));
         // 其它状态码一律不算
         assert!(!is_stream_options_rejected(401, "stream_options"));
         assert!(!is_stream_options_rejected(500, "stream_options"));

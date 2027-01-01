@@ -78,7 +78,10 @@ fn managed_home_becomes_a_junction_to_the_user_home() {
     assert!(links_to(&managed, &user), "受管 home 必须指向用户家目录");
     // 会话正文零拷贝：受管路径下能直接看到用户家目录里的内容。
     std::fs::write(user.join("codebuddy.db"), b"db").unwrap();
-    assert!(managed.join("codebuddy.db").exists(), "受管路径应看到用户家目录的数据");
+    assert!(
+        managed.join("codebuddy.db").exists(),
+        "受管路径应看到用户家目录的数据"
+    );
 }
 
 #[cfg(windows)]
@@ -109,7 +112,10 @@ fn legacy_managed_directory_is_merged_into_the_user_home() {
     ensure_managed_home_at(&managed, &user).expect("接管受管目录");
 
     assert_eq!(std::fs::read(user.join("codebuddy.db")).unwrap(), b"legacy");
-    assert_eq!(std::fs::read(user.join("projects").join("a.jsonl")).unwrap(), b"{}");
+    assert_eq!(
+        std::fs::read(user.join("projects").join("a.jsonl")).unwrap(),
+        b"{}"
+    );
     assert!(links_to(&managed, &user));
 }
 

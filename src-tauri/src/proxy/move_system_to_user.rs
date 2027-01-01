@@ -197,7 +197,10 @@ mod tests {
         let parts = out["messages"][1]["content"].as_array().unwrap();
         assert_eq!(parts.len(), 2);
         assert_eq!(parts[0]["type"], json!("image_url"));
-        assert_eq!(parts[0]["image_url"]["url"], json!("data:image/png;base64,AAA"));
+        assert_eq!(
+            parts[0]["image_url"]["url"],
+            json!("data:image/png;base64,AAA")
+        );
         let text = parts[1]["text"].as_str().unwrap();
         assert!(text.contains("PERSONA"));
         assert!(text.ends_with("看这张图"));

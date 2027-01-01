@@ -12,15 +12,24 @@ fn base_lines_always_present() {
     let text = build_rdp_file(&conn(), None);
     assert!(text.contains("full address:s:10.0.0.1:3389\r\n"), "{text}");
     assert!(text.contains("username:s:admin\r\n"), "{text}");
-    assert!(text.contains("prompt for credentials:i:1\r\n"), "没有密码行时应要求系统凭据");
+    assert!(
+        text.contains("prompt for credentials:i:1\r\n"),
+        "没有密码行时应要求系统凭据"
+    );
 }
 
 /// 对齐 FinalShell：驱动器与剪贴板默认都开。
 #[test]
 fn drives_and_clipboard_are_enabled_by_default() {
     let text = build_rdp_file(&conn(), None);
-    assert!(text.contains("drivestoredirect:s:*\r\n"), "默认应映射全部驱动器: {text}");
-    assert!(text.contains("redirectclipboard:i:1\r\n"), "默认应共享剪贴板: {text}");
+    assert!(
+        text.contains("drivestoredirect:s:*\r\n"),
+        "默认应映射全部驱动器: {text}"
+    );
+    assert!(
+        text.contains("redirectclipboard:i:1\r\n"),
+        "默认应共享剪贴板: {text}"
+    );
 }
 
 #[test]
@@ -39,7 +48,10 @@ fn password_line_replaces_the_credential_prompt() {
     let line = "password 51:b:00ff\r\n".to_string();
     let text = build_rdp_file(&conn(), Some(&line));
     assert!(text.contains("password 51:b:00ff\r\n"), "{text}");
-    assert!(!text.contains("prompt for credentials"), "有密码时不能再弹凭据框");
+    assert!(
+        !text.contains("prompt for credentials"),
+        "有密码时不能再弹凭据框"
+    );
 }
 
 #[test]

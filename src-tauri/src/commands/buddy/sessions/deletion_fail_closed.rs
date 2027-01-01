@@ -122,7 +122,10 @@ fn delete_workbuddy_sessions_at_still_deletes_when_cache_healthy() {
     assert!(!project.join(id).exists());
     assert_eq!(report.db_deleted, 1);
     let cache = std::fs::read_to_string(app.join("sessions.json")).unwrap();
-    assert!(!cache.contains(id), "缓存条目必须被清掉，否则客户端会复活会话");
+    assert!(
+        !cache.contains(id),
+        "缓存条目必须被清掉，否则客户端会复活会话"
+    );
 
     let _ = std::fs::remove_dir_all(&root);
 }

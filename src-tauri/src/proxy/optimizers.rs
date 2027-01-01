@@ -113,7 +113,6 @@ pub fn is_thinking_signature_error(status: u16, body: &str) -> bool {
     // Pattern 8: Chinese/i18n error messages
     || lower.contains("非法请求") || lower.contains("illegal request") || lower.contains("invalid request")
 }
-
 /// 从消息历史中剥离所有 thinking/redacted_thinking 块。
 /// 同时移除非 thinking 块中的 signature 字段。
 ///
@@ -160,7 +159,6 @@ pub fn is_thinking_budget_error(status: u16, body: &str) -> bool {
     lower.contains("budget_tokens")
         && (lower.contains("too small") || lower.contains("less than") || lower.contains("minimum"))
 }
-
 /// 修正 thinking 预算：设置 budget_tokens 为 32000，确保 max_tokens 足够。
 pub fn fix_thinking_budget(body: &mut Value) {
     if let Some(thinking) = body.get_mut("thinking") {
@@ -195,7 +193,6 @@ pub fn is_deepseek_url(url: &str) -> bool {
         || lower.contains("mimo")
         || lower.contains("xiaomimimo")
 }
-
 /// 为 DeepSeek 兼容端点规范化 thinking 块。
 /// - 如果 assistant 有 tool_use 但没有 thinking，注入占位 thinking
 /// - 从 thinking 块中剥离签名
@@ -251,7 +248,6 @@ pub fn normalize_deepseek_thinking(body: &mut Value, upstream_url: &str) {
         }
     }
 }
-
 /// OpenAI 形态的 DeepSeek 规范化（对应 Anthropic 形态的 `normalize_deepseek_thinking`）。
 /// 在 P_out=openai 时调用：Anthropic→OpenAI 转换后 thinking 已表达为 `reasoning_content`，
 /// 这里处理 DeepSeek 兼容端点的特有约束：
@@ -367,7 +363,6 @@ pub enum ImageInputCapability {
     /// 不知道（注册表没覆盖，且用户没有显式声明）
     Unknown,
 }
-
 /// 解析模型的图片输入能力。
 ///
 /// 优先级：**显式声明 > 注册表启发式**（cc-switch `resolve_image_input_capability` 同款）。
@@ -415,7 +410,6 @@ pub fn strip_images_for_text_only_model(body: &mut Value) -> usize {
     }
     n
 }
-
 /// 替换所有图片内容块为文本标记。
 /// 保留 cache_control 字段以维持 prompt cache 连续性。
 /// 返回被替换的块数。
@@ -426,7 +420,16 @@ pub fn replace_image_blocks(body: &mut Value) -> usize {
             if let Some(content) = msg.get_mut("content").and_then(|v| v.as_array_mut()) {
                 for block in content.iter_mut() {
                     let btype = block.get("type").and_then(|v| v.as_str()).unwrap_or("");
-                    if matches!(btype, "image" | "image_url" | "input_image" | "file" | "input_file" | "input_audio" | "document") {
+                    if matches!(
+                        btype,
+                        "image"
+                            | "image_url"
+                            | "input_image"
+                            | "file"
+                            | "input_file"
+                            | "input_audio"
+                            | "document"
+                    ) {
                         let cache_control = block.get("cache_control").cloned();
                         let mut replacement = json!({"type": "text", "text": if matches!(btype, "image" | "image_url" | "input_image") { "[Unsupported Image]" } else { "[Unsupported Attachment]" }});
                         if let Some(cc) = cache_control {
@@ -549,7 +552,6 @@ fn model_basename(model: &str) -> String {
     let lower = model.trim().to_ascii_lowercase();
     lower.rsplit('/').next().unwrap_or(&lower).to_string()
 }
-
 /// 是否为 OpenAI o 系列推理模型（o1 / o3 / o4-mini 等）。
 fn is_openai_o_series(model: &str) -> bool {
     model
@@ -602,7 +604,6 @@ fn supports_max_reasoning_effort(model: &str) -> bool {
         _ => false,
     }
 }
-
 /// 从 Anthropic 形态请求体解析出应发给 OpenAI 上游的 `reasoning_effort`。
 ///
 /// `model` 必须是**解析后的上游模型名**（不能直接读 body.model：跨协议转换时
@@ -646,7 +647,6 @@ pub fn resolve_reasoning_effort(model: &str, body: &Value) -> Option<&'static st
         _ => None,
     }
 }
-
 /// OpenAI 形态 thinking 优化：对支持 reasoning 的模型设置 `reasoning_effort`。
 ///
 /// 已经带 `reasoning_effort` 时直接放行：转换阶段（`transform::anthropic_to_openai` 第 8 步）
@@ -793,7 +793,6 @@ pub fn rectify_thinking_signature(body: &Value) -> Option<Value> {
     let mut fixed = body.clone();
     (strip_thinking_blocks(&mut fixed) > 0).then_some(fixed)
 }
-
 /// 反应式整流：上游报错后尝试修正一次。
 /// 返回 Some(修正后 body) 表示可以重试，None 表示无法修正。
 pub fn try_reactive_rectify(

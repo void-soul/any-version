@@ -29,12 +29,18 @@ pub fn build_ffmpeg_args(
     // 1. 输入源定义与选项
     if config.source_type == "testsrc" {
         let res = config.resolution.as_deref().unwrap_or("");
-        let size = if !res.is_empty() && res != "default" { res.to_string() } else { "1280x720".to_string() };
+        let size = if !res.is_empty() && res != "default" {
+            res.to_string()
+        } else {
+            "1280x720".to_string()
+        };
         let rate = config.fps.unwrap_or(30).max(1);
         args.extend(vec![
             "-re".to_string(),
-            "-f".to_string(), "lavfi".to_string(),
-            "-i".to_string(), format!("testsrc=size={}:rate={}", size, rate),
+            "-f".to_string(),
+            "lavfi".to_string(),
+            "-i".to_string(),
+            format!("testsrc=size={}:rate={}", size, rate),
         ]);
         // 测试画幅没有音频输入设备，用 lavfi 合成测试音作为第二个输入，
         // 便于在没有麦克风的情况下验证音频链路（开启「包含音频」时生效）。
@@ -51,19 +57,27 @@ pub fn build_ffmpeg_args(
         }
 
         args.extend(vec![
-            "-f".to_string(), "dshow".to_string(),
-            "-rtbufsize".to_string(), "100M".to_string(),
-            "-i".to_string(), format!("video={}", cam),
+            "-f".to_string(),
+            "dshow".to_string(),
+            "-rtbufsize".to_string(),
+            "100M".to_string(),
+            "-i".to_string(),
+            format!("video={}", cam),
         ]);
 
         let use_audio = config.include_audio
-            && config.audio_device.as_ref().map_or(false, |a| !a.trim().is_empty());
+            && config
+                .audio_device
+                .as_ref()
+                .map_or(false, |a| !a.trim().is_empty());
 
         if use_audio {
             let aud = config.audio_device.as_ref().unwrap().trim();
             args.extend(vec![
-                "-f".to_string(), "dshow".to_string(),
-                "-i".to_string(), format!("audio={}", aud),
+                "-f".to_string(),
+                "dshow".to_string(),
+                "-i".to_string(),
+                format!("audio={}", aud),
             ]);
         }
     } else {
@@ -90,7 +104,10 @@ pub fn build_ffmpeg_args(
     if gpu != "copy" {
         if let Some(ref res) = config.resolution {
             if !res.is_empty() && res != "default" {
-                args.extend(vec!["-vf".to_string(), format!("scale={}", res.replace('x', ":"))]);
+                args.extend(vec![
+                    "-vf".to_string(),
+                    format!("scale={}", res.replace('x', ":")),
+                ]);
             }
         }
     }
@@ -108,39 +125,74 @@ pub fn build_ffmpeg_args(
     if gpu == "copy" {
         args.extend(vec!["-c:v".to_string(), "copy".to_string()]);
     } else if gpu == "nvenc" {
-        let v_encoder = if codec == "h265" { "hevc_nvenc" } else { "h264_nvenc" };
+        let v_encoder = if codec == "h265" {
+            "hevc_nvenc"
+        } else {
+            "h264_nvenc"
+        };
         args.extend(vec![
-            "-c:v".to_string(), v_encoder.to_string(),
-            "-preset".to_string(), "p1".to_string(),
-            "-tune".to_string(), "ll".to_string(),
-            "-g".to_string(), gop.clone(),
-            "-pix_fmt".to_string(), "yuv420p".to_string(),
+            "-c:v".to_string(),
+            v_encoder.to_string(),
+            "-preset".to_string(),
+            "p1".to_string(),
+            "-tune".to_string(),
+            "ll".to_string(),
+            "-g".to_string(),
+            gop.clone(),
+            "-pix_fmt".to_string(),
+            "yuv420p".to_string(),
         ]);
     } else if gpu == "qsv" {
-        let v_encoder = if codec == "h265" { "hevc_qsv" } else { "h264_qsv" };
+        let v_encoder = if codec == "h265" {
+            "hevc_qsv"
+        } else {
+            "h264_qsv"
+        };
         args.extend(vec![
-            "-c:v".to_string(), v_encoder.to_string(),
-            "-g".to_string(), gop.clone(),
-            "-pix_fmt".to_string(), "nv12".to_string(),
+            "-c:v".to_string(),
+            v_encoder.to_string(),
+            "-g".to_string(),
+            gop.clone(),
+            "-pix_fmt".to_string(),
+            "nv12".to_string(),
         ]);
     } else if gpu == "amf" {
-        let v_encoder = if codec == "h265" { "hevc_amf" } else { "h264_amf" };
+        let v_encoder = if codec == "h265" {
+            "hevc_amf"
+        } else {
+            "h264_amf"
+        };
         args.extend(vec![
-            "-c:v".to_string(), v_encoder.to_string(),
-            "-g".to_string(), gop.clone(),
-            "-pix_fmt".to_string(), "yuv420p".to_string(),
+            "-c:v".to_string(),
+            v_encoder.to_string(),
+            "-g".to_string(),
+            gop.clone(),
+            "-pix_fmt".to_string(),
+            "yuv420p".to_string(),
         ]);
     } else {
-        let v_encoder = if codec == "h265" { "libx265" } else { "libx264" };
+        let v_encoder = if codec == "h265" {
+            "libx265"
+        } else {
+            "libx264"
+        };
         args.extend(vec![
-            "-c:v".to_string(), v_encoder.to_string(),
-            "-preset".to_string(), "ultrafast".to_string(),
-            "-tune".to_string(), "zerolatency".to_string(),
-            "-g".to_string(), gop.clone(),
-            "-keyint_min".to_string(), gop.clone(),
-            "-bf".to_string(), "0".to_string(),
-            "-flags".to_string(), "+global_header".to_string(),
-            "-pix_fmt".to_string(), "yuv420p".to_string(),
+            "-c:v".to_string(),
+            v_encoder.to_string(),
+            "-preset".to_string(),
+            "ultrafast".to_string(),
+            "-tune".to_string(),
+            "zerolatency".to_string(),
+            "-g".to_string(),
+            gop.clone(),
+            "-keyint_min".to_string(),
+            gop.clone(),
+            "-bf".to_string(),
+            "0".to_string(),
+            "-flags".to_string(),
+            "+global_header".to_string(),
+            "-pix_fmt".to_string(),
+            "yuv420p".to_string(),
         ]);
     }
 
@@ -157,10 +209,13 @@ pub fn build_ffmpeg_args(
     // 4. 音频编码
     if config.include_audio {
         args.extend(vec![
-            "-c:a".to_string(), "aac".to_string(),
-            "-ar".to_string(), "44100".to_string(),
+            "-c:a".to_string(),
+            "aac".to_string(),
+            "-ar".to_string(),
+            "44100".to_string(),
             // 固定降混为立体声：多声道源（如 5.1）不加 -ac 会让 aac 编码器打开失败
-            "-ac".to_string(), AUDIO_CHANNELS.to_string(),
+            "-ac".to_string(),
+            AUDIO_CHANNELS.to_string(),
         ]);
         // 测试画幅：按所选音源类型应用音量衰减 / 滴声门控滤镜
         if let Some(af) = testsrc_audio_af {
@@ -176,17 +231,26 @@ pub fn build_ffmpeg_args(
     if has_mediamtx {
         let rtsp_target = format!("rtsp://127.0.0.1:{}/{}", config.port, path_clean);
         args.extend(vec![
-            "-f".to_string(), "rtsp".to_string(),
-            "-rtsp_transport".to_string(), transport.to_string(),
+            "-f".to_string(),
+            "rtsp".to_string(),
+            "-rtsp_transport".to_string(),
+            transport.to_string(),
             rtsp_target,
         ]);
     } else {
-        let bind_host = if config.allow_lan { "0.0.0.0" } else { "127.0.0.1" };
+        let bind_host = if config.allow_lan {
+            "0.0.0.0"
+        } else {
+            "127.0.0.1"
+        };
         let rtsp_target = format!("rtsp://{}:{}/{}", bind_host, config.port, path_clean);
         args.extend(vec![
-            "-f".to_string(), "rtsp".to_string(),
-            "-rtsp_transport".to_string(), transport.to_string(),
-            "-rtsp_flags".to_string(), "listen".to_string(),
+            "-f".to_string(),
+            "rtsp".to_string(),
+            "-rtsp_transport".to_string(),
+            transport.to_string(),
+            "-rtsp_flags".to_string(),
+            "listen".to_string(),
             rtsp_target,
         ]);
     }

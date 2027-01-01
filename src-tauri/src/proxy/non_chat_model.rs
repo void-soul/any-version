@@ -52,8 +52,14 @@ pub const NON_CHAT_ID_MARKERS: &[&str] = &[
 pub const NON_CHAT_ID_SUFFIXES: &[&str] = &["-video", "-tts", "-audio"];
 
 /// 明确是**多模态对话**的 id 片段（先于非对话规则判定）。
-pub const CHAT_MULTIMODAL_MARKERS: &[&str] =
-    &["understanding", "-vl", "vl-", "vision", "multimodal", "omni"];
+pub const CHAT_MULTIMODAL_MARKERS: &[&str] = &[
+    "understanding",
+    "-vl",
+    "vl-",
+    "vision",
+    "multimodal",
+    "omni",
+];
 
 /// `tags` 数组是否命中非对话 tag（大小写不敏感、去首尾空白）。
 pub fn has_non_chat_tag(tags: Option<&Value>) -> bool {

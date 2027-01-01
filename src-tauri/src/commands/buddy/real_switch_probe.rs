@@ -19,11 +19,9 @@ fn session_ownership() -> Vec<(String, usize)> {
     let db = codebuddy_cn::default_data_dir()
         .expect("CN 数据目录")
         .join("codebuddy-sessions.vscdb");
-    let conn = rusqlite::Connection::open_with_flags(
-        &db,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )
-    .unwrap_or_else(|e| panic!("打开 {} 失败：{e}", db.display()));
+    let conn =
+        rusqlite::Connection::open_with_flags(&db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap_or_else(|e| panic!("打开 {} 失败：{e}", db.display()));
     let mut statement = conn
         .prepare("SELECT value FROM ItemTable WHERE key LIKE 'session:%'")
         .expect("准备查询");
@@ -151,12 +149,18 @@ fn cn_switch_round_trip_converges_all_session_ownership() {
     eprintln!("[switch] 备份目录：{}", backup.display());
 
     let baseline = session_ownership();
-    eprintln!("[switch] 基线归属：{baseline:?}（共 {} 条）", total(&baseline));
+    eprintln!(
+        "[switch] 基线归属：{baseline:?}（共 {} 条）",
+        total(&baseline)
+    );
 
     // ── 切到另一个账号 ──
     switch_to(platform, &other).expect("切到另一个账号");
     let after = session_ownership();
-    eprintln!("[switch] 切到目标后归属：{after:?}（共 {} 条）", total(&after));
+    eprintln!(
+        "[switch] 切到目标后归属：{after:?}（共 {} 条）",
+        total(&after)
+    );
     assert!(
         after.iter().all(|(uid, _)| *uid == uid_label(&other)),
         "共享模式必须把全部 session:* 收敛到目标 uid，实际：{after:?}"
@@ -172,7 +176,10 @@ fn cn_switch_round_trip_converges_all_session_ownership() {
     // ── 切回原账号 ──
     switch_to(platform, &original).expect("切回原账号");
     let back = session_ownership();
-    eprintln!("[switch] 切回原账号后归属：{back:?}（共 {} 条）", total(&back));
+    eprintln!(
+        "[switch] 切回原账号后归属：{back:?}（共 {} 条）",
+        total(&back)
+    );
     assert!(
         back.iter().all(|(uid, _)| *uid == uid_label(&original)),
         "切回后必须全部归属原账号，实际：{back:?}"
@@ -189,5 +196,8 @@ fn cn_switch_round_trip_converges_all_session_ownership() {
         Some(original_id.as_str()),
         "当前账号标记应回到原账号"
     );
-    eprintln!("[switch] ✅ 往返通过；如需回滚，备份目录：{}", backup.display());
+    eprintln!(
+        "[switch] ✅ 往返通过；如需回滚，备份目录：{}",
+        backup.display()
+    );
 }

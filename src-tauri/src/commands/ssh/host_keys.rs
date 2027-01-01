@@ -25,14 +25,22 @@ pub struct HostKeyPrompt {
     pub decision: HostKeyDecision,
 }
 
-pub fn encode_host_key_prompt(host: &str, port: u16, fingerprint: &str, decision: HostKeyDecision) -> String {
+pub fn encode_host_key_prompt(
+    host: &str,
+    port: u16,
+    fingerprint: &str,
+    decision: HostKeyDecision,
+) -> String {
     let prompt = HostKeyPrompt {
         host: host.to_string(),
         port,
         fingerprint: fingerprint.to_string(),
         decision,
     };
-    format!("{HOST_KEY_PROMPT_PREFIX}{}", serde_json::to_string(&prompt).unwrap_or_default())
+    format!(
+        "{HOST_KEY_PROMPT_PREFIX}{}",
+        serde_json::to_string(&prompt).unwrap_or_default()
+    )
 }
 
 pub fn decode_host_key_prompt(err: &str) -> Option<HostKeyPrompt> {

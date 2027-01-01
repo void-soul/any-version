@@ -10,9 +10,7 @@
 //! 出来再转回 Responses。这样不为一个端点复制一整套转发逻辑。
 //!
 //! 转换规则抄 CodexPlusPlus `protocol_proxy.rs`（Responses↔Chat 双向转换与事件序列）。
-
 use serde_json::{json, Map, Value};
-
 /// Responses 请求 → Chat Completions 请求。
 ///
 /// **白名单重建**（抄 CodexPlusPlus `protocol_proxy.rs:227-329`）：只挑认识的键搬过去，
@@ -436,7 +434,9 @@ pub fn chat_to_responses(chat: &Value, request: &Value) -> Value {
 
     if let Some(tool_calls) = message.get("tool_calls").and_then(|v| v.as_array()) {
         for call in tool_calls {
-            let call_id = crate::proxy::tool_call_id::resolve_tool_call_id(call.get("id").and_then(|v| v.as_str()).unwrap_or(""));
+            let call_id = crate::proxy::tool_call_id::resolve_tool_call_id(
+                call.get("id").and_then(|v| v.as_str()).unwrap_or(""),
+            );
             let name = call
                 .get("function")
                 .and_then(|f| f.get("name"))
