@@ -837,12 +837,9 @@ mod tests {
         // 用必然存在的变量（PATH）验证展开。注意占位符两端都要有 `%`
         let value = std::env::var("PATH").expect("PATH 必然存在");
         let out = expand_tool_path("%PATH%/probe/x");
-        assert!(
-            out.contains(&value),
-            "占位符未展开: out={:?} value={:?}",
-            out,
-            value
-        );
+        // Windows 会把 `/` 归一成 `\`，CI runner 的 PATH 可能自带 `/`。
+        let expected = if cfg!(windows) { value.replace('/', "\\") } else { value.clone() };
+        assert!(out.contains(&expected), "占位符未展开: out={:?} expected={:?}", out, expected);
         if !value.contains('%') {
             assert!(!out.contains('%'), "占位符应被完全展开: {:?}", out);
         }

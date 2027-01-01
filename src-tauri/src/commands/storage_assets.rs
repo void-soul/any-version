@@ -32,6 +32,8 @@ pub const MODULE_ASSETS: &[ModuleAssets] = &[
     ModuleAssets { module: "node_manager", files: &[], directories: &[], migration_roots: &["node-projects"] },
     ModuleAssets { module: "docker", files: &[], directories: &["docker"], migration_roots: &["docker"] },
     ModuleAssets { module: "state_sync", files: &["sync_state_config.json", "translate_history.json", "translate_config.json"], directories: &[], migration_roots: &["sync_state_config.json", "translate_history.json", "translate_config.json"] },
+    ModuleAssets { module: "desktop", files: &["desktop_widgets.json"], directories: &[], migration_roots: &["desktop_widgets.json"] },
+    ModuleAssets { module: "screenshot", files: &[], directories: &["screenshot/history"], migration_roots: &["screenshot"] },
 ];
 
 /// These adapters have no separately owned persistent payload. Their owners above
@@ -41,6 +43,10 @@ const SHARED_OR_EPHEMERAL_MODULES: &[&str] = &[
     "hidden_cmd", "utils", "conflict", "http_server", "img_base64", "ai_registry", "tool_version", "cert_receiver",
     "rtsp_server", "file_io", "secrets", "s3_common", "autostart_admin", "serialtool", "wstool",
     "storage_assets", "storage_maintenance", "storage_migration", "storage_commands", "foundation", "module_lifecycle",
+    // 运行组件（ffmpeg/lego/mediamtx/mihomo/ocr）首次启动按需下载到 data_dir/bin，可重建，不入备份。
+    "bin_assets",
+    // 仅提供 WebView 脚本/开发者工具入口，无持久化数据。
+    "webview_tools",
 ];
 
 pub fn snapshot_files() -> impl Iterator<Item = &'static str> {
